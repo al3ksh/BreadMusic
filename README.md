@@ -384,7 +384,7 @@ migrated into SQLite on first start and renamed with a `.migrated` suffix.
 ## License
 
 Bread is free software under the [GNU Affero General Public License v3.0](LICENSE)
-(`AGPL-3.0-only`), © 2026 Aleks Szotek. If you run a modified version for others
+(`AGPL-3.0-only`), © 2026 al3ksh. If you run a modified version for others
 over a network, you must offer them its source under the same license.
 Third-party dependencies and the bundled Lavalink plugins keep their own licenses.
 
