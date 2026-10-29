@@ -29,6 +29,9 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
 
   bot:
     build:
@@ -97,6 +100,9 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
 
   web:
     build:
@@ -135,6 +141,9 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
 
 networks:
   breadmusic-network:
