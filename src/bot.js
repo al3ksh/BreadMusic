@@ -60,6 +60,7 @@ const {
 } = require('./music/voiceStatus');
 const { createRadioNowPlaying } = require('./music/radioNowPlaying');
 const { buildAccessDeniedMessage, isGuildAllowed } = require('./access/guildAccess');
+const { createNodeRecovery } = require('./music/nodeRecovery');
 const { createPlaybackRecovery } = require('./music/playbackRecovery');
 const { createPlaybackFallback } = require('./music/playbackFallback');
 const { getGeminiStatus } = require('./music/autoplayAi');
@@ -77,7 +78,6 @@ const { createMusicButtons } = require('./music/buttons');
 const HELP_BUTTON_PREFIX = 'help:';
 
 const ACTIVITY_ROTATION_INTERVAL = 30_000;
-const NODE_RECONNECT_DELAY = 5_000;
 const AUTOCOMPLETE_TIMEOUT = 2_500;
 const MAX_AUTOCOMPLETE_RESULTS = 5;
 const SHUTDOWN_TEARDOWN_TIMEOUT_MS = 6_000;
@@ -384,8 +384,10 @@ client.once(Events.ClientReady, safeEventHandler('ClientReady', async (readyClie
   if (addedIcons) console.log(`Uploaded ${addedIcons} player icons.`);
 
   startActivityRotation();
-  await restoreTwentyFourSevenPlayers();
   startAlertMonitoring();
+  // On a cold start Lavalink can take longer to come up than the bot does.
+  await nodeRecovery.whenReady();
+  await restoreTwentyFourSevenPlayers();
 }));
 
 client.on(Events.InteractionCreate, safeEventHandler('InteractionCreate', async (interaction) => {
@@ -629,32 +631,20 @@ client.lavalink.on('playerDestroy', safeEventHandler('playerDestroy', async (pla
   broadcastPlayerUpdate(player.guildId);
 }));
 
-const nodeReconnectAttempts = new Map();
+const nodeRecovery = createNodeRecovery({
+  lavalink: client.lavalink,
+  isPlayerStopping,
+  onPlayerRestored: (player) => broadcastPlayerUpdate(player.guildId),
+});
+nodeRecovery.attach();
 
+// The library reconnects on its own; see retryAmount in config.js.
 client.lavalink.nodeManager.on('disconnect', (node, reason) => {
   console.warn(`Node ${node.id} disconnected:`, reason?.message ?? reason);
-  
-  const attempts = nodeReconnectAttempts.get(node.id) ?? 0;
-  const delay = Math.min(NODE_RECONNECT_DELAY * Math.pow(2, attempts), 60_000);
-  
-  nodeReconnectAttempts.set(node.id, attempts + 1);
-  
-  const reconnectTimer = setTimeout(() => {
-    if (isShuttingDown) return;
-    if (node?.connected === false && typeof node?.connect === 'function') {
-      const result = node.connect();
-      if (result && typeof result.catch === 'function') {
-        result.catch((err) => console.warn(`Failed to reconnect node ${node.id}:`, err.message));
-      }
-
-    }
-  }, delay);
-  reconnectTimer.unref?.();
 });
 
 client.lavalink.nodeManager.on('connect', (node) => {
   console.log(`Node ${node.id} connected.`);
-  nodeReconnectAttempts.set(node.id, 0);
 });
 
 client.lavalink.nodeManager.on('error', (node, error) => {
@@ -850,7 +840,7 @@ async function restoreTwentyFourSevenPlayers() {
     if (!isGuildAllowed(config.guildAccess, guildId)) continue;
     if (!guildConfig.stayInChannel || !guildConfig.twentyFourSevenChannelId) continue;
     const guild = client.guilds.cache.get(guildId);
-    if (!guild) continue;
+    if (!guild || client.lavalink.getPlayer(guildId)) continue;
 
     const textChannelId = resolvePlayerTextChannelId(guild, guildConfig.playerTextChannelId);
 
@@ -860,6 +850,7 @@ async function restoreTwentyFourSevenPlayers() {
         voiceChannelId: guildConfig.twentyFourSevenChannelId,
         textChannelId,
         selfDeaf: true,
+        volume: guildConfig.defaultVolume ?? 60,
       });
       await player.connect();
       await hydratePlayer(player, client);

@@ -74,6 +74,9 @@ function loadConfig() {
     throw new Error('The default Lavalink password is not allowed in production.');
   }
 
+  // By default the library gives up after five tries and removes the node until the bot restarts.
+  nodes = nodes.map((node) => ({ ...node, retryAmount: Infinity, retryDelay: 10_000 }));
+
   const enabledSources = ['youtube', 'soundcloud', 'bandcamp', 'spotify'];
 
   const alertUserId = String(process.env.DISCORD_ALERT_DM_USER_ID || '').trim();
