@@ -120,3 +120,10 @@ test('findReplacementTrack returns null without a searchable track', async () =>
   assert.equal(await fallback.findReplacementTrack({ player: { guildId: 'g' }, track: {} }), null);
   assert.equal(await fallback.findReplacementTrack({ player: null, track: makeTrack('x', 0) }), null);
 });
+
+test('a dead radio station is not swapped for a search result', async () => {
+  const fallback = createPlaybackFallback({ search: async () => assert.fail('should not search') });
+  const station = makeTrack('station', 0);
+  station.info.isStream = true;
+  assert.equal(await fallback.findReplacementTrack({ player: { guildId: 'guild' }, track: station }), null);
+});

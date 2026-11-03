@@ -179,3 +179,68 @@ test('a failing replacement lookup does not break recovery', async () => {
   assert.equal(await recover({ player, track: {}, payload: {} }), true);
   assert.deepEqual(events, ['notice', 'skip']);
 });
+
+// Mirrors lavalink-client: the failed track has already been replaced by the next one.
+function movedOnPlayer(failed, tracks = [{ info: { identifier: 'C' } }]) {
+  const events = [];
+  const player = {
+    guildId: 'guild',
+    playing: true,
+    paused: false,
+    queue: {
+      current: failed,
+      tracks,
+      add: async (track, index) => {
+        events.push(`add:${index ?? 'end'}:${track.info.identifier}`);
+        if (index === 0) tracks.unshift(track);
+        else tracks.push(track);
+      },
+    },
+    skip: async () => events.push('skip'),
+    play: async () => events.push('play'),
+    stopPlaying: async () => events.push('stop'),
+  };
+  const advance = (next) => { player.queue.current = next; };
+  return { player, events, advance };
+}
+
+for (const upcoming of [1, 0]) {
+  for (const withReplacement of [true, false]) {
+    test(`the track playing after a failure is left alone (${upcoming} queued, ${withReplacement ? 'with' : 'no'} replacement)`, async () => {
+      const failed = { info: { title: 'A' } };
+      const { player, events, advance } = movedOnPlayer(failed, upcoming ? [{ info: { identifier: 'C' } }] : []);
+      const recover = createPlaybackRecovery({
+        ...baseDeps(),
+        sendPlaybackError: async () => advance({ info: { title: 'B' } }),
+        findReplacement: async () => (withReplacement ? { info: { identifier: 'mirror' } } : null),
+      });
+      assert.equal(await recover({ player, track: failed, payload: {} }), true);
+      assert.deepEqual(events, withReplacement ? [`add:${upcoming ? 0 : 'end'}:mirror`] : []);
+    });
+  }
+}
+
+test('recovery waits for the library to advance before it skips', async () => {
+  const failed = { info: { title: 'A' } };
+  const { player, events, advance } = movedOnPlayer(failed);
+  const recover = createPlaybackRecovery({ ...baseDeps(), advanceGraceMs: 30 });
+  setTimeout(() => advance({ info: { title: 'B' } }), 5);
+  await recover({ player, track: failed, payload: {} });
+  assert.deepEqual(events, []);
+
+  const stuck = movedOnPlayer(failed);
+  await recover({ player: stuck.player, track: failed, payload: {} });
+  assert.deepEqual(stuck.events, ['skip'], 'a track that really hangs is still skipped');
+});
+
+test('an already ended queue starts the replacement without stopping anything', async () => {
+  const failed = { info: { title: 'A' } };
+  const { player, events, advance } = movedOnPlayer(failed, []);
+  const recover = createPlaybackRecovery({
+    ...baseDeps(),
+    sendPlaybackError: async () => advance(null),
+    findReplacement: async () => ({ info: { identifier: 'mirror' } }),
+  });
+  await recover({ player, track: failed, payload: {} });
+  assert.deepEqual(events, ['add:end:mirror', 'play']);
+});

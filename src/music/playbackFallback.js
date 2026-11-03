@@ -110,7 +110,8 @@ function createPlaybackFallback({
 
   async function findReplacementTrack({ player, track }) {
     const guildId = player?.guildId;
-    if (!guildId || !track?.info?.title) return null;
+    // A radio station has no copy elsewhere; a search for its name finds some unrelated video.
+    if (!guildId || !track?.info?.title || track.info.isStream) return null;
     if (!shouldAttemptFallback(guildId)) return null;
 
     recordFallbackAttempt(guildId);

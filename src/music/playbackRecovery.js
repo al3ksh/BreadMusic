@@ -11,10 +11,21 @@ function createPlaybackRecovery({
   suspendAutoplay = (_guildId, _context) => {},
   findReplacement = null,
   notifyReplacement = null,
+  advanceGraceMs = 250,
   onError = (error, label, guildId) => console.error(`[${label}] Failed to recover guild ${guildId}:`, error),
 }) {
   if (!(recoverySet instanceof Set)) {
     throw new TypeError('recoverySet must be a Set');
+  }
+
+  // lavalink-client moves past a failed track by itself, usually while the notice is being sent.
+  // Skipping again would then throw away the healthy track that has just started.
+  async function hasMovedOn(player, track) {
+    if (track && player.queue?.current === track) {
+      await new Promise((resolve) => setTimeout(resolve, advanceGraceMs));
+    }
+    const current = player.queue?.current;
+    return Boolean(current && track && current !== track);
   }
 
   return async function recoverPlaybackFailure({ player, track, payload, label = 'Playback' }) {
@@ -40,14 +51,18 @@ function createPlaybackRecovery({
         if (replacement && !isPlayerStopping(player)) {
           // A stand-in keeps the original request's origin for the stats.
           if (track?.origin && !replacement.origin) replacement.origin = track.origin;
+          const movedOn = await hasMovedOn(player, track);
           const upcomingBeforeAdd = player.queue?.tracks?.length ?? 0;
           await player.queue.add(replacement, upcomingBeforeAdd > 0 ? 0 : undefined);
+          // Read after the add: with nothing current the replacement has to be started by hand.
+          const idle = player.queue.current === null;
 
           await Promise.resolve(notifyReplacement?.(player, track, replacement)).catch((error) => {
             console.warn(`[${label}] Failed to send replacement notice for guild ${guildId}:`, error.message);
           });
 
-          if (upcomingBeforeAdd > 0 || player.playing || player.paused) {
+          if (movedOn) return true;
+          if (!idle && (upcomingBeforeAdd > 0 || player.playing || player.paused)) {
             await player.skip();
           } else {
             await player.play();
@@ -56,12 +71,14 @@ function createPlaybackRecovery({
         }
       }
 
+      if (await hasMovedOn(player, track)) return true;
+
       if (player.queue?.tracks?.length > 0) {
         await player.skip();
         return true;
       }
 
-      await player.stopPlaying(false, false);
+      if (player.queue?.current !== null) await player.stopPlaying(false, false);
       const recovered = await handleAutoplay(player, track);
       if (!recovered) {
         await clearVoiceTrackStatus(player);
