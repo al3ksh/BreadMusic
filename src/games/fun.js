@@ -46,8 +46,9 @@ function createChallenge(challengerId, challengerName, targetId, targetName, bet
       if (onChallengeExpire) {
         onChallengeExpire(ch);
       }
-      rpsChallenges.delete(challengeId);
     }
+    // Closed challenges stay until now so a late second click is recognised and ignored.
+    rpsChallenges.delete(challengeId);
     challengeTimers.delete(challengeId);
   }, RPS_CHALLENGE_TIMEOUT);
   
@@ -77,6 +78,23 @@ function cancelChallenge(challengeId) {
   rpsChallenges.delete(challengeId);
 }
 
+function findPendingChallenge(challengerId, targetId) {
+  for (const challenge of rpsChallenges.values()) {
+    if (challenge.status === 'pending' && challenge.challengerId === challengerId && challenge.targetId === targetId) {
+      return challenge;
+    }
+  }
+  return null;
+}
+
+/** Closes a pending challenge exactly once; returns null when something else already did. */
+function closeChallenge(challengeId, status) {
+  const challenge = rpsChallenges.get(challengeId);
+  if (!challenge || challenge.status !== 'pending') return null;
+  challenge.status = status;
+  return challenge;
+}
+
 function setTargetChoice(challengeId, choice) {
   const challenge = rpsChallenges.get(challengeId);
   if (!challenge || challenge.status !== 'pending') return null;
@@ -99,15 +117,6 @@ function determineWinner(challenge) {
   }
   
   return { result: 'target_wins', winnerId: targetId, loserId: challengerId };
-}
-
-function cleanupChallenge(challengeId) {
-  const timer = challengeTimers.get(challengeId);
-  if (timer) {
-    clearTimeout(timer);
-    challengeTimers.delete(challengeId);
-  }
-  rpsChallenges.delete(challengeId);
 }
 
 const MAGIC_8BALL_RESPONSES = [
@@ -201,59 +210,22 @@ function buildRPSChallengeEmbed(challenge) {
   return embed;
 }
 
-function buildRPSChallengeComponents(challengeOrId, targetId) {
-  if (typeof challengeOrId === 'string') {
-    const challengeId = challengeOrId;
-    return [
-      new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId(`${RPS_BUTTON_PREFIX}:play:${challengeId}:${targetId}:rock`)
-          .setLabel('Rock')
-          .setEmoji('🪨')
-          .setStyle(ButtonStyle.Primary),
-        new ButtonBuilder()
-          .setCustomId(`${RPS_BUTTON_PREFIX}:play:${challengeId}:${targetId}:paper`)
-          .setLabel('Paper')
-          .setEmoji('📄')
-          .setStyle(ButtonStyle.Primary),
-        new ButtonBuilder()
-          .setCustomId(`${RPS_BUTTON_PREFIX}:play:${challengeId}:${targetId}:scissors`)
-          .setLabel('Scissors')
-          .setEmoji('✂️')
-          .setStyle(ButtonStyle.Primary),
-        new ButtonBuilder()
-          .setCustomId(`${RPS_BUTTON_PREFIX}:decline:${challengeId}:${targetId}`)
-          .setLabel('Decline')
-          .setEmoji('❌')
-          .setStyle(ButtonStyle.Danger),
-      ),
-    ];
-  }
-
-  const challenge = challengeOrId;
-  const challengeId = challenge.id;
-  const encodedChoice = challenge.challengerChoice;
-  const encodedBet = Math.max(0, challenge.bet || 0);
-
+// The ids carry only the challenge and the target's own move: anyone can read a button's id, so
+// the challenger's move stays on the server.
+function buildRPSChallengeComponents(challenge) {
+  const moveButton = (move, label) =>
+    new ButtonBuilder()
+      .setCustomId(`${RPS_BUTTON_PREFIX}:play:${challenge.id}:${move}`)
+      .setLabel(label)
+      .setEmoji(RPS_EMOJIS[move])
+      .setStyle(ButtonStyle.Primary);
   return [
     new ActionRowBuilder().addComponents(
+      moveButton('rock', 'Rock'),
+      moveButton('paper', 'Paper'),
+      moveButton('scissors', 'Scissors'),
       new ButtonBuilder()
-        .setCustomId(`${RPS_BUTTON_PREFIX}:play:${challengeId}:${encodedChoice}:${encodedBet}:rock`)
-        .setLabel('Rock')
-        .setEmoji('🪨')
-        .setStyle(ButtonStyle.Primary),
-      new ButtonBuilder()
-        .setCustomId(`${RPS_BUTTON_PREFIX}:play:${challengeId}:${encodedChoice}:${encodedBet}:paper`)
-        .setLabel('Paper')
-        .setEmoji('📄')
-        .setStyle(ButtonStyle.Primary),
-      new ButtonBuilder()
-        .setCustomId(`${RPS_BUTTON_PREFIX}:play:${challengeId}:${encodedChoice}:${encodedBet}:scissors`)
-        .setLabel('Scissors')
-        .setEmoji('✂️')
-        .setStyle(ButtonStyle.Primary),
-      new ButtonBuilder()
-        .setCustomId(`${RPS_BUTTON_PREFIX}:decline:${challengeId}:${encodedChoice}:${encodedBet}`)
+        .setCustomId(`${RPS_BUTTON_PREFIX}:decline:${challenge.id}`)
         .setLabel('Decline')
         .setEmoji('❌')
         .setStyle(ButtonStyle.Danger),
@@ -538,11 +510,12 @@ module.exports = {
   RPS_EMOJIS,
   createChallenge,
   getChallenge,
+  findPendingChallenge,
+  closeChallenge,
   cancelChallenge,
   setTargetChoice,
   setMessageInfo,
   determineWinner,
-  cleanupChallenge,
   setExpireCallback,
   buildRPSChallengeEmbed,
   buildRPSChallengeComponents,

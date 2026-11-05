@@ -10,10 +10,10 @@ process.env.BREAD_DB_PATH = path.join(tempDir, 'bread.sqlite');
 
 const { closeDatabases } = require('../src/state/sqliteStore');
 const { handleBlackjackButton, handleArcadeReplayButton, handleRPSButton } = require('../src/games/buttons');
-const { startGame, getGame, endGame } = require('../src/games/blackjack');
-const { addBalance, getBalance, checkGamblingCooldown } = require('../src/games/economy');
+const { startGame, getGame, hit, doubleDown, expireGame } = require('../src/games/blackjack');
+const { addBalance, getBalance, checkGamblingCooldown, refundOpenStakes } = require('../src/games/economy');
 const { buildReplayComponents } = require('../src/games/arcadeControls');
-const { createChallenge, getChallenge, cleanupChallenge } = require('../src/games/fun');
+const { createChallenge, getChallenge, cancelChallenge, buildRPSChallengeComponents } = require('../src/games/fun');
 
 let nextUserId = 100000000000000000n;
 const newUserId = () => String(nextUserId++);
@@ -46,6 +46,16 @@ function createInteraction({ customId, userId, username = 'player', users = {}, 
   };
 }
 
+// A natural blackjack finishes on the deal, so redeal until the hand is still live.
+function startLiveGame(userId, bet = 0) {
+  for (;;) {
+    const before = getBalance(userId);
+    const game = startGame(userId, bet, 'game-guild');
+    if (!game.finished) return game;
+    addBalance(userId, before - getBalance(userId));
+  }
+}
+
 function replayCustomId(components) {
   return components[0].components[0].data.custom_id;
 }
@@ -74,8 +84,7 @@ test('blackjack controls report a finished game instead of throwing', async () =
 
 test('blackjack hit and stand update the same message', async () => {
   const userId = newUserId();
-  // A natural blackjack finishes on the deal, so redeal until the hand is still live.
-  while (startGame(userId, 0, 'game-guild').finished) endGame(userId);
+  startLiveGame(userId);
   try {
     const hit = createInteraction({ customId: `bj:hit:${userId}`, userId });
     await handleBlackjackButton(hit);
@@ -89,19 +98,19 @@ test('blackjack hit and stand update the same message', async () => {
     }
     assert.equal(getGame(userId), undefined, 'a finished game is cleared');
   } finally {
-    endGame(userId);
+    expireGame(userId);
   }
 });
 
 test('blackjack replay refuses to start over an active game', async () => {
   const userId = newUserId();
-  startGame(userId, 0, 'game-guild');
+  startLiveGame(userId);
   try {
     const interaction = createInteraction({ customId: `bj:replay:${userId}:0`, userId });
     await handleBlackjackButton(interaction);
     assert.match(interaction.last().payload.content, /already have an active game/);
   } finally {
-    endGame(userId);
+    expireGame(userId);
   }
 });
 
@@ -198,17 +207,120 @@ test('rps duel sends the challenge, then settles the bet when the target plays',
   const challengeId = sent[0].components[0].components[0].data.custom_id.split(':')[2];
   assert.equal(getChallenge(challengeId).status, 'pending');
 
-  const stranger = createInteraction({ customId: `rps:play:${challengeId}:rock:20:paper`, userId: challenger });
+  const stranger = createInteraction({ customId: `rps:play:${challengeId}:paper`, userId: challenger });
   await handleRPSButton(stranger);
   assert.match(stranger.last().payload.content, /not for you/);
 
-  const play = createInteraction({ customId: `rps:play:${challengeId}:rock:20:scissors`, userId: target, username: 'bob' });
+  const play = createInteraction({ customId: `rps:play:${challengeId}:scissors`, userId: target, username: 'bob' });
   await handleRPSButton(play);
-  assert.equal(play.last().name, 'update');
+  assert.deepEqual(play.calls.map((call) => call.name), ['deferUpdate', 'editReply']);
   assert.deepEqual(play.last().payload.components, []);
-  assert.equal(getChallenge(challengeId), undefined);
   assert.equal(getBalance(challenger), 70);
   assert.equal(getBalance(target), 30);
+
+  const late = createInteraction({ customId: `rps:play:${challengeId}:scissors`, userId: target, username: 'bob' });
+  await handleRPSButton(late);
+  assert.deepEqual(late.calls.map((call) => call.name), ['deferUpdate'], 'the result stays on screen');
+  cancelChallenge(challengeId);
+});
+
+test('two fast clicks settle an rps duel once', async () => {
+  const challenger = newUserId();
+  const target = newUserId();
+  addBalance(challenger, 1000);
+  addBalance(target, 1000);
+  const challenge = createChallenge(challenger, 'alice', target, 'bob', 100, 'rock');
+  try {
+    const click = () => createInteraction({ customId: `rps:play:${challenge.id}:paper`, userId: target, username: 'bob' });
+    await Promise.all([handleRPSButton(click()), handleRPSButton(click())]);
+    assert.equal(getBalance(challenger), 900);
+    assert.equal(getBalance(target), 1100);
+  } finally {
+    cancelChallenge(challenge.id);
+  }
+});
+
+test('the challenger move never leaves the server', () => {
+  const challenge = createChallenge(newUserId(), 'alice', newUserId(), 'bob', 20, 'rock');
+  const ids = buildRPSChallengeComponents(challenge)[0].components.map((button) => button.data.custom_id);
+  cancelChallenge(challenge.id);
+  assert.deepEqual(ids, [
+    `rps:play:${challenge.id}:rock`,
+    `rps:play:${challenge.id}:paper`,
+    `rps:play:${challenge.id}:scissors`,
+    `rps:decline:${challenge.id}`,
+  ]);
+});
+
+test('a second challenge to the same player waits for the first', async () => {
+  const challenger = newUserId();
+  const target = newUserId();
+  const challenge = createChallenge(challenger, 'alice', target, 'bob', 0, 'rock');
+  try {
+    const again = createInteraction({
+      customId: `rps:choice:${challenger}:${target}:0:paper`,
+      userId: challenger,
+      channel: { send: async () => assert.fail('no second message') },
+      users: { [target]: { id: target, username: 'bob', bot: false } },
+    });
+    await handleRPSButton(again);
+    assert.match(again.last().payload.content, /still waiting/);
+  } finally {
+    cancelChallenge(challenge.id);
+  }
+});
+
+test('two fast replay clicks take one blackjack stake', async () => {
+  const userId = newUserId();
+  addBalance(userId, 1000);
+  const click = () => createInteraction({ customId: `bj:replay:${userId}:100`, userId });
+  await Promise.all([handleBlackjackButton(click()), handleBlackjackButton(click())]);
+  const live = getGame(userId);
+  if (live) {
+    assert.equal(getBalance(userId), 900);
+    expireGame(userId);
+  } else {
+    // Dealt a natural: one hand or two can have finished, but neither may leave a stake behind.
+    assert.ok(getBalance(userId) >= 900);
+  }
+  assert.equal(refundOpenStakes(), 0);
+});
+
+test('an abandoned blackjack hand is stood and paid out', async () => {
+  const userId = newUserId();
+  addBalance(userId, 1000);
+  const game = startLiveGame(userId, 100);
+  game.player = [{ rank: 'K', suit: 'S' }, { rank: 'Q', suit: 'S' }];
+  game.dealer = [{ rank: 'K', suit: 'S' }, { rank: '7', suit: 'S' }];
+  let shown = null;
+  game.onTimeout = async () => { shown = game.result; };
+  expireGame(userId);
+  assert.equal(getBalance(userId), 1100);
+  assert.equal(getGame(userId), undefined);
+  assert.match(shown, /Time's up/);
+});
+
+test('bets left open by a restart are returned once', () => {
+  const userId = newUserId();
+  addBalance(userId, 1000);
+  startLiveGame(userId, 100);
+  assert.equal(getBalance(userId), 900);
+  assert.equal(refundOpenStakes(), 1);
+  assert.equal(getBalance(userId), 1000);
+  assert.equal(refundOpenStakes(), 0);
+});
+
+test('doubling settles both stakes', () => {
+  const userId = newUserId();
+  addBalance(userId, 1000);
+  const game = startLiveGame(userId, 100);
+  game.player = [{ rank: '5', suit: 'S' }, { rank: '6', suit: 'S' }];
+  game.dealer = [{ rank: 'K', suit: 'S' }, { rank: '7', suit: 'S' }];
+  game.deck.push({ rank: 'K', suit: 'S' });
+  assert.equal(doubleDown(userId).winnings, 400);
+  assert.equal(getBalance(userId), 1200);
+  assert.equal(hit(userId), null);
+  assert.equal(refundOpenStakes(), 0);
 });
 
 test('rps decline clears a pending challenge without moving bread', async () => {
@@ -219,9 +331,9 @@ test('rps decline clears a pending challenge without moving bread', async () => 
     const decline = createInteraction({ customId: `rps:decline:${challenge.id}`, userId: target, username: 'bob' });
     await handleRPSButton(decline);
     assert.match(decline.last().payload.content, /declined/);
-    assert.equal(getChallenge(challenge.id), undefined);
+    assert.notEqual(getChallenge(challenge.id).status, 'pending');
   } finally {
-    cleanupChallenge(challenge.id);
+    cancelChallenge(challenge.id);
   }
 });
 
@@ -229,7 +341,7 @@ test('rps buttons on an old challenge say it expired', async () => {
   const challenger = newUserId();
   const target = newUserId();
   const staleId = `${challenger}-${target}-${Date.now() - 5 * 60_000}`;
-  const play = createInteraction({ customId: `rps:play:${staleId}:rock:0:paper`, userId: target });
+  const play = createInteraction({ customId: `rps:play:${staleId}:paper`, userId: target });
   await handleRPSButton(play);
   assert.match(play.last().payload.content, /expired or was cancelled/);
 });

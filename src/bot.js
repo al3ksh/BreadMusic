@@ -71,6 +71,7 @@ const {
   LIVE_LYRICS_BUTTON_PREFIX,
   PAGE_LYRICS_BUTTON_PREFIX,
 } = require('./music/lyricsUi');
+const { refundOpenStakes } = require('./games/economy');
 const { RPS_BUTTON_PREFIX, setExpireCallback, buildRPSExpiredMessage } = require('./games/fun');
 const { handleBlackjackButton, handleArcadeReplayButton, handleRPSButton } = require('./games/buttons');
 const { createMusicButtons } = require('./music/buttons');
@@ -362,6 +363,9 @@ client.once(Events.ClientReady, safeEventHandler('ClientReady', async (readyClie
     id: readyClient.user.id,
     username: readyClient.user.username,
   });
+
+  const refundedStakes = refundOpenStakes();
+  if (refundedStakes) console.log(`Returned ${refundedStakes} open blackjack bets from the last run.`);
 
   setExpireCallback(async (challenge) => {
     if (challenge.channelId && challenge.messageId) {

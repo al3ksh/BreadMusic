@@ -4,7 +4,7 @@ const createBlackjackCommands = (context) => {
     SlashCommandBuilder,
     MessageFlags,
     startBlackjack,
-    endBlackjack,
+    showBlackjackTimeout,
     buildBlackjackMessage,
     getBlackjackGame,
     getBalance,
@@ -31,18 +31,18 @@ const createBlackjackCommands = (context) => {
         return;
       }
 
+      // Acknowledged before the bet is taken, so a dead interaction cannot cost anyone bread.
+      await interaction.deferReply();
       const game = startBlackjack(interaction.user.id, bet, interaction.guildId);
       if (game.error) {
-        await interaction.reply({ content: game.error, flags: MessageFlags.Ephemeral });
+        await interaction.editReply({ content: game.error });
         return;
       }
+      showBlackjackTimeout(interaction, game);
 
       const canDouble = game.player.length === 2 && !game.finished && bet > 0 && hasBalance(interaction.user.id, bet);
       const message = await buildBlackjackMessage(interaction.user, game, canDouble);
-      await interaction.reply(message);
-      if (game.finished) {
-        endBlackjack(interaction.user.id);
-      }
+      await interaction.editReply(message);
     },
   },
   ];

@@ -33,12 +33,12 @@ const { isTrackSeekable, isUnseekableTrackError, seekTrack } = require('../music
 const { getSelection, deleteSelection } = require('../state/searchCache');
 const {
   startGame: startBlackjack,
-  endGame: endBlackjack,
   buildEmbed: buildBlackjackEmbed,
   buildMessage: buildBlackjackMessage,
   buildComponents: buildBlackjackComponents,
   getGame: getBlackjackGame,
 } = require('../games/blackjack');
+const { showBlackjackTimeout } = require('../games/buttons');
 const {
   getBalance,
   addBalance,
@@ -330,7 +330,7 @@ const commandContext = {
   getSelection,
   deleteSelection,
   startBlackjack,
-  endBlackjack,
+  showBlackjackTimeout,
   buildBlackjackEmbed,
   buildBlackjackMessage,
   buildBlackjackComponents,

@@ -6,7 +6,6 @@ const {
   hit: hitBlackjack,
   stand: standBlackjack,
   doubleDown: doubleBlackjack,
-  endGame: endBlackjack,
   buildMessage: buildBlackjackMessage,
 } = require('./blackjack');
 const { hasBalance, addBalance, removeBalance, getBalance } = require('./economy');
@@ -35,11 +34,20 @@ const {
   cancelChallenge,
   setTargetChoice,
   determineWinner,
-  cleanupChallenge,
+  closeChallenge,
+  findPendingChallenge,
   buildRPSDuelResultMessage,
 } = require('./fun');
 
 // Buttons on game messages. Each handler answers the interaction itself.
+
+// A hand left alone is stood automatically; this shows how it ended on the same message.
+function showBlackjackTimeout(interaction, game) {
+  game.onTimeout = async () => {
+    const message = await buildBlackjackMessage(interaction.user, game, false);
+    await interaction.editReply({ ...message, attachments: [] });
+  };
+}
 
 async function handleBlackjackButton(interaction) {
   const [, action, userId, replayBetString] = interaction.customId.split(':');
@@ -61,11 +69,9 @@ async function handleBlackjackButton(interaction) {
       return;
     }
 
+    showBlackjackTimeout(interaction, replayGame);
     const canDouble = replayGame.player.length === 2 && !replayGame.finished && replayBet > 0 && hasBalance(userId, replayBet);
     const message = await buildBlackjackMessage(interaction.user, replayGame, canDouble);
-    if (replayGame.finished) {
-      endBlackjack(userId);
-    }
     await interaction.editReply({ ...message, attachments: [] }).catch(() => {});
     return;
   }
@@ -94,6 +100,7 @@ async function handleBlackjackButton(interaction) {
     return;
   }
 
+  if (updatedGame) showBlackjackTimeout(interaction, updatedGame);
   if (!updatedGame) {
     await interaction.followUp({ content: 'This blackjack game has ended.', flags: MessageFlags.Ephemeral }).catch(() => {});
     return;
@@ -101,10 +108,6 @@ async function handleBlackjackButton(interaction) {
 
   const canDouble = updatedGame.player && updatedGame.player.length === 2 && !updatedGame.finished && updatedGame.bet > 0 && hasBalance(userId, updatedGame.bet);
   const message = await buildBlackjackMessage(interaction.user, updatedGame, canDouble);
-
-  if (updatedGame.finished) {
-    endBlackjack(userId);
-  }
 
   await interaction.editReply({ ...message, attachments: [] }).catch(() => {});
 }
@@ -266,6 +269,15 @@ async function handleRPSButton(interaction) {
       return;
     }
 
+    if (findPendingChallenge(challengerId, targetId)) {
+      await interaction.update({
+        content: `Your challenge to <@${targetId}> is still waiting for an answer.`,
+        embeds: [],
+        components: [],
+      }).catch(() => {});
+      return;
+    }
+
     const challenge = createChallenge(
       challengerId,
       interaction.user.username,
@@ -294,197 +306,78 @@ async function handleRPSButton(interaction) {
   }
 
   const challengeId = parts[2];
-  const parsedMeta = parseChallengeMeta(challengeId);
-  const targetId = parsedMeta?.targetId || parts[3];
+  const targetId = parseChallengeTarget(challengeId);
+  const choice = action === 'play' ? parts.at(-1) : null;
 
   if (!targetId) {
     await interaction.reply({ content: 'Invalid RPS interaction payload.', flags: MessageFlags.Ephemeral }).catch(() => {});
     return;
   }
 
-  const hasExtendedPayload = action === 'play' ? parts.length >= 6 : parts.length >= 5;
-  const encodedChallengerChoice = hasExtendedPayload ? parts[3] : null;
-  const encodedBet = hasExtendedPayload ? Math.max(0, parseInt(parts[4], 10) || 0) : 0;
-  const choice = action === 'play'
-    ? (hasExtendedPayload ? parts[5] : parts[4])
-    : null;
-
-  const challenge = getChallenge(challengeId);
-  
   if (interaction.user.id !== targetId) {
     await interaction.reply({ content: 'This challenge is not for you!', flags: MessageFlags.Ephemeral }).catch(() => {});
     return;
   }
-  
-  if (!challenge || challenge.status !== 'pending') {
-    const canFallbackResolve = Boolean(
-      parsedMeta &&
-      encodedChallengerChoice &&
-      RPS_CHOICES.includes(encodedChallengerChoice) &&
-      Date.now() - parsedMeta.createdAt <= 60_000,
-    );
 
-    if (canFallbackResolve && action === 'decline') {
-      await interaction.update({
-        content: `❌ **${interaction.user.username}** declined the challenge.`,
-        embeds: [],
-        components: [],
-      }).catch(() => {});
-      return;
-    }
-
-    if (canFallbackResolve && action === 'play' && choice && RPS_CHOICES.includes(choice)) {
-      const fallbackChallenge = {
-        id: challengeId,
-        challengerId: parsedMeta.challengerId,
-        challengerName: 'Challenger',
-        targetId: parsedMeta.targetId,
-        targetName: interaction.user.username,
-        bet: encodedBet,
-        challengerChoice: encodedChallengerChoice,
-        targetChoice: choice,
-      };
-
-      const challengerUser = await interaction.client.users.fetch(parsedMeta.challengerId).catch(() => null);
-      if (challengerUser) {
-        fallbackChallenge.challengerName = challengerUser.username;
-      }
-
-      if (fallbackChallenge.bet > 0) {
-        if (!hasBalance(fallbackChallenge.challengerId, fallbackChallenge.bet)) {
-          await interaction.update({
-            content: `Challenge cancelled - **${fallbackChallenge.challengerName}** no longer has enough 🍞!`,
-            embeds: [],
-            components: [],
-          }).catch(() => {});
-          return;
-        }
-
-        if (!hasBalance(fallbackChallenge.targetId, fallbackChallenge.bet)) {
-          await interaction.update({
-            content: `Challenge cancelled - **${fallbackChallenge.targetName}** doesn't have enough 🍞!`,
-            embeds: [],
-            components: [],
-          }).catch(() => {});
-          return;
-        }
-
-        removeBalance(fallbackChallenge.challengerId, fallbackChallenge.bet);
-        removeBalance(fallbackChallenge.targetId, fallbackChallenge.bet);
-      }
-
-      const outcome = determineWinner(fallbackChallenge);
-
-      if (fallbackChallenge.bet > 0) {
-        if (outcome.result === 'draw') {
-          addBalance(fallbackChallenge.challengerId, fallbackChallenge.bet);
-          addBalance(fallbackChallenge.targetId, fallbackChallenge.bet);
-        } else {
-          addBalance(outcome.winnerId, fallbackChallenge.bet * 2);
-        }
-      }
-
-      const resultMessage = await buildRPSDuelResultMessage(fallbackChallenge, outcome);
-      await interaction.update({ ...resultMessage, components: [] }).catch(() => {});
-      recordRpsDuel(fallbackChallenge, outcome, interaction.guildId);
-      return;
-    }
-
-    await interaction.update({ 
-      content: 'This challenge has expired or was cancelled.', 
-      embeds: [], 
-      components: [] 
-    }).catch(() => {});
+  const challenge = getChallenge(challengeId);
+  if (challenge && challenge.status !== 'pending' && challenge.status !== 'expired') {
+    // A second click on a duel that is already closed; its result message stays as it is.
+    await interaction.deferUpdate().catch(() => {});
     return;
   }
-  
+
+  const closeWith = (content) => interaction.update({ content, embeds: [], components: [] }).catch(() => {});
+
+  if (!challenge || challenge.status === 'expired') {
+    await closeWith('This challenge has expired or was cancelled.');
+    return;
+  }
+
   if (action === 'decline') {
-    cleanupChallenge(challengeId);
-    await interaction.update({ 
-      content: `❌ **${interaction.user.username}** declined the challenge.`, 
-      embeds: [], 
-      components: [] 
-    }).catch(() => {});
+    closeChallenge(challengeId, 'declined');
+    await closeWith(`❌ **${interaction.user.username}** declined the challenge.`);
     return;
   }
-  
-  if (action === 'play') {
-    if (!choice || !RPS_CHOICES.includes(choice)) {
-      await interaction.update({ content: 'Invalid move selected.', embeds: [], components: [] }).catch(() => {});
-      return;
-    }
 
-    if (challenge.bet > 0) {
-      if (!hasBalance(challenge.challengerId, challenge.bet)) {
-        await interaction.update({ 
-          content: `Challenge cancelled - **${challenge.challengerName}** no longer has enough 🍞!`, 
-          embeds: [], 
-          components: [] 
-        }).catch(() => {});
-        cleanupChallenge(challengeId);
-        return;
-      }
-      if (!hasBalance(challenge.targetId, challenge.bet)) {
-        await interaction.update({ 
-          content: `Challenge cancelled - **${challenge.targetName}** doesn't have enough 🍞!`, 
-          embeds: [], 
-          components: [] 
-        }).catch(() => {});
-        cleanupChallenge(challengeId);
-        return;
-      }
-      
-      removeBalance(challenge.challengerId, challenge.bet);
-      removeBalance(challenge.targetId, challenge.bet);
-    }
-    
-    const updatedChallenge = setTargetChoice(challengeId, choice);
-    
-    if (!updatedChallenge) {
-      await interaction.update({ content: 'Error saving choice.', embeds: [], components: [] }).catch(() => {});
-      return;
-    }
-    
-    const outcome = determineWinner(updatedChallenge);
-    
-    if (updatedChallenge.bet > 0) {
-      if (outcome.result === 'draw') {
-        addBalance(updatedChallenge.challengerId, updatedChallenge.bet);
-        addBalance(updatedChallenge.targetId, updatedChallenge.bet);
-      } else {
-        addBalance(outcome.winnerId, updatedChallenge.bet * 2);
-      }
-    }
-    
-    const resultMessage = await buildRPSDuelResultMessage(updatedChallenge, outcome);
-    
-    await interaction.update({ 
-      ...resultMessage,
-      components: [] 
-    }).catch(() => {});
-    recordRpsDuel(updatedChallenge, outcome, interaction.guildId);
-    
-    cleanupChallenge(challengeId);
+  if (action !== 'play') return;
+
+  if (!RPS_CHOICES.includes(choice)) {
+    await closeWith('Invalid move selected.');
     return;
   }
+
+  const { bet } = challenge;
+  if (bet > 0 && !hasBalance(challenge.challengerId, bet)) {
+    closeChallenge(challengeId, 'cancelled');
+    await closeWith(`Challenge cancelled - **${challenge.challengerName}** no longer has enough 🍞!`);
+    return;
+  }
+  if (bet > 0 && !hasBalance(challenge.targetId, bet)) {
+    closeChallenge(challengeId, 'cancelled');
+    await closeWith(`Challenge cancelled - **${challenge.targetName}** doesn't have enough 🍞!`);
+    return;
+  }
+
+  // Everything that moves bread happens before the first await, so a double click cannot settle twice.
+  setTargetChoice(challengeId, choice);
+  const outcome = determineWinner(challenge);
+  if (bet > 0 && outcome.result !== 'draw') {
+    removeBalance(outcome.loserId, bet);
+    addBalance(outcome.winnerId, bet);
+  }
+  recordRpsDuel(challenge, outcome, interaction.guildId);
+
+  await interaction.deferUpdate().catch(() => {});
+  const resultMessage = await buildRPSDuelResultMessage(challenge, outcome);
+  await interaction.editReply({ ...resultMessage, components: [] }).catch(() => {});
 }
 
-function parseChallengeMeta(challengeId) {
-  if (!challengeId || typeof challengeId !== 'string') return null;
-  const match = challengeId.match(/^(\d+)-(\d+)-(\d+)$/);
-  if (!match) return null;
-
-  const createdAt = Number(match[3]);
-  if (!Number.isFinite(createdAt)) return null;
-
-  return {
-    challengerId: match[1],
-    targetId: match[2],
-    createdAt,
-  };
+function parseChallengeTarget(challengeId) {
+  return String(challengeId || '').match(/^\d+-(\d+)-\d+$/)?.[1] ?? null;
 }
 
 module.exports = {
+  showBlackjackTimeout,
   handleBlackjackButton,
   handleArcadeReplayButton,
   handleRPSButton,

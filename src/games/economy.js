@@ -37,6 +37,41 @@ function hasBalance(userId, amount) {
   return getBalance(userId) >= amount;
 }
 
+/**
+ * Takes a bet that stays open until the hand ends. The amount is kept next to the balance, so a
+ * restart in the middle of a hand can give it back.
+ * @param {string} userId
+ * @param {number} amount
+ */
+function placeStake(userId, amount) {
+  const data = getUserData(userId);
+  data.balance = Math.max(0, data.balance - amount);
+  data.openStake = (data.openStake || 0) + amount;
+  saveUserData(userId, data);
+}
+
+/**
+ * @param {string} userId
+ * @param {number} payout
+ */
+function settleStake(userId, payout) {
+  const data = getUserData(userId);
+  data.balance += Math.max(0, payout);
+  delete data.openStake;
+  saveUserData(userId, data);
+}
+
+/** Returns bets whose hands were lost with the previous process. */
+function refundOpenStakes() {
+  let refunded = 0;
+  for (const [userId, data] of economyStore.entries()) {
+    if (!(data?.openStake > 0)) continue;
+    settleStake(userId, data.openStake);
+    refunded += 1;
+  }
+  return refunded;
+}
+
 function checkGamblingCooldown(userId) {
   const lastGamble = gamblingCooldowns.get(userId) || 0;
   const now = Date.now();
@@ -81,6 +116,9 @@ module.exports = {
   addBalance,
   removeBalance,
   hasBalance,
+  placeStake,
+  settleStake,
+  refundOpenStakes,
   claimHourly,
   getLeaderboard,
   getUserData,

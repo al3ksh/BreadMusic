@@ -6,7 +6,7 @@ const {
   ButtonStyle,
   AttachmentBuilder,
 } = require('discord.js');
-const { getBalance, addBalance, removeBalance, hasBalance } = require('./economy');
+const { getBalance, hasBalance, placeStake, settleStake } = require('./economy');
 const { renderBlackjackImage } = require('./blackjackRenderer');
 const { recordArcadeGame } = require('./arcadeStats');
 
@@ -20,11 +20,18 @@ const gameTimers = new Map();
 
 function scheduleGameCleanup(userId) {
   clearGameTimer(userId);
-  const timer = setTimeout(() => {
-    games.delete(userId);
-    gameTimers.delete(userId);
-  }, GAME_TIMEOUT);
+  const timer = setTimeout(() => expireGame(userId), GAME_TIMEOUT);
+  timer.unref?.();
   gameTimers.set(userId, timer);
+}
+
+// Standing is what the dealer would do with a player who walked off, and unlike a refund it
+// gives nobody a way out of a bad hand.
+function expireGame(userId) {
+  const game = stand(userId);
+  if (!game) return;
+  game.result = `Time's up, you stood. ${game.result}`;
+  Promise.resolve(game.onTimeout?.()).catch(() => {});
 }
 
 function clearGameTimer(userId) {
@@ -93,12 +100,23 @@ function recordFinishedGame(userId, game) {
   });
 }
 
+function finishGame(userId, game) {
+  game.finished = true;
+  if (game.bet > 0) settleStake(userId, game.winnings);
+  recordFinishedGame(userId, game);
+  clearGameTimer(userId);
+  games.delete(userId);
+}
+
 function startGame(userId, bet = 0, guildId = null) {
+  if (games.has(userId)) {
+    return { error: 'You already have an active game! Finish it first.' };
+  }
   if (bet > 0) {
     if (!hasBalance(userId, bet)) {
       return { error: "You don't have enough 🍞!" };
     }
-    removeBalance(userId, bet);
+    placeStake(userId, bet);
   }
 
   const deck = createDeck();
@@ -119,7 +137,6 @@ function startGame(userId, bet = 0, guildId = null) {
   const dealerValue = handValue(game.dealer);
   
   if (playerValue === 21) {
-    game.finished = true;
     if (dealerValue === 21) {
       game.result = '🤝 Push! Both have Blackjack - bet returned!';
       game.winnings = bet;
@@ -129,12 +146,12 @@ function startGame(userId, bet = 0, guildId = null) {
       game.winnings = Math.floor(bet * 2.5);
       game.outcome = 'win';
     }
-    addBalance(userId, game.winnings);
+    finishGame(userId, game);
+    return game;
   }
 
   games.set(userId, game);
   scheduleGameCleanup(userId);
-  recordFinishedGame(userId, game);
   return game;
 }
 
@@ -150,6 +167,7 @@ function hit(userId) {
   if (total >= 21) {
     return stand(userId, { autoStand: true });
   }
+  scheduleGameCleanup(userId);
   return game;
 }
 
@@ -184,18 +202,8 @@ function stand(userId, options = {}) {
     game.outcome = 'draw';
   }
 
-  if (game.winnings > 0) {
-    addBalance(userId, game.winnings);
-  }
-
-  game.finished = true;
-  recordFinishedGame(userId, game);
+  finishGame(userId, game);
   return game;
-}
-
-function endGame(userId) {
-  clearGameTimer(userId);
-  games.delete(userId);
 }
 
 function buildEmbedData(game) {
@@ -323,7 +331,7 @@ function doubleDown(userId) {
     return { error: "You don't have enough 🍞 to double!" };
   }
 
-  removeBalance(userId, game.bet);
+  placeStake(userId, game.bet);
   game.bet *= 2;
   game.player.push(game.deck.pop());
 
@@ -336,7 +344,7 @@ module.exports = {
   hit,
   stand,
   doubleDown,
-  endGame,
+  expireGame,
   buildEmbed,
   buildMessage,
   buildComponents,
