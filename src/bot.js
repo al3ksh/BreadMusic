@@ -22,6 +22,7 @@ const { MusicUI, BUTTON_PREFIX } = require('./music/ui');
 const { clearVoteSkip, VOTE_SKIP_BUTTON_PREFIX } = require('./music/skipManager');
 const { isPlayerStopping } = require('./music/playerLifecycle');
 const { savePlayerState, hydratePlayer, flushQueueStore } = require('./state/queueStore');
+const { flushPendingSaves, closeDatabases } = require('./state/sqliteStore');
 const { recordTrackPlay, getUserInsights } = require('./state/analyticsStore');
 const { isStreamTrack } = require('./music/autoplay/normalize');
 const { VOLUME_DECREMENTER, capLavalinkVolume, syncGainStage } = require('./music/volume');
@@ -918,6 +919,7 @@ async function gracefulShutdown(signal) {
   flushAutoplayProfiles();
   flushAutoplayUserTaste();
   flushLibrary();
+  flushPendingSaves();
 
   const players = [...(client.lavalink?.players?.values() ?? [])];
   for (const player of players) {
@@ -942,6 +944,8 @@ async function gracefulShutdown(signal) {
     // Shutting down anyway.
   }
 
+  // The teardown itself saves a few things, such as the last listening stats.
+  closeDatabases();
   console.log('Shutdown complete.');
   process.exit(0);
 }

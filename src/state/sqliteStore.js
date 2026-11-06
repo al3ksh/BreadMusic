@@ -56,8 +56,12 @@ function getDatabase(databasePath = resolveDatabasePath()) {
   return database;
 }
 
-function closeDatabases() {
+function flushPendingSaves() {
   for (const store of [...storesWithPendingSave]) store.saveImmediate();
+}
+
+function closeDatabases() {
+  flushPendingSaves();
   for (const database of databaseByPath.values()) {
     try {
       database.close();
@@ -208,5 +212,6 @@ module.exports = {
   SqliteStore,
   getDatabase,
   resolveDatabasePath,
+  flushPendingSaves,
   closeDatabases,
 };
