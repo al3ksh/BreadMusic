@@ -20,6 +20,8 @@ const createMusicCommands = (context) => {
     buildTrackEmbed,
     buildNowPlayingEmbed,
     assertDJ,
+    getConfig,
+    hasDJPermissions,
     buildQueueEmbed,
     buildQueueComponents,
     formatDuration,
@@ -358,7 +360,9 @@ const createMusicCommands = (context) => {
       .setDMPermission(false),
     async execute(interaction) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      const { player, config } = await ensurePlayer(interaction);
+      // DJs and moderators can free the bot from anywhere; everyone else has to be listening.
+      const requireSameChannel = !hasDJPermissions(interaction.member, getConfig(interaction.guildId));
+      const { player, config } = await ensurePlayer(interaction, { requireSameChannel });
       assertDJ(interaction, config);
       clearAutoplayState(player.guildId);
       await player.destroy('manual-leave', true);
