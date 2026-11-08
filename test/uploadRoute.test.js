@@ -297,3 +297,25 @@ test('dashboard upload still supports a connected bot without the requester in v
       assert.ok(!calls.includes('connect'));
     });
 });
+
+test('an upload whose client left while waiting fails instead of hanging', async () => {
+  const { PassThrough } = require('node:stream');
+  const { streamUploadToFile } = require('../src/api/uploadStorage');
+  const filePath = path.join(testDataDir, 'aborted.tmp');
+
+  const gone = Object.assign(new PassThrough(), { headers: {} });
+  gone.destroy();
+  await assert.rejects(streamUploadToFile(gone, filePath, 1024), { code: 'ECONNABORTED' });
+  assert.equal(fs.existsSync(filePath), false);
+
+  const leaving = Object.assign(new PassThrough(), { headers: {} });
+  leaving.write('partial');
+  const pending = streamUploadToFile(leaving, filePath, 1024);
+  setTimeout(() => leaving.destroy(), 10);
+  await assert.rejects(pending, { code: 'ECONNABORTED' });
+  assert.equal(fs.existsSync(filePath), false);
+
+  const complete = Object.assign(new PassThrough(), { headers: {} });
+  complete.end('whole file');
+  assert.equal((await streamUploadToFile(complete, filePath, 1024)).size, 10);
+});

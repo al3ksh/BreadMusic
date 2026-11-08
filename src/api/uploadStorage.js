@@ -112,6 +112,18 @@ function streamUploadToFile(request, filePath, maxBytes) {
       return;
     }
 
+    const abortedError = () => {
+      const error = /** @type {NodeJS.ErrnoException} */ (new Error('Upload request was aborted'));
+      error.code = 'ECONNABORTED';
+      return error;
+    };
+    // The client may have left while this upload waited for its turn. Its events are long gone, so
+    // waiting for them would hold the guild's lock until a restart.
+    if (request.destroyed) {
+      reject(abortedError());
+      return;
+    }
+
     const hash = crypto.createHash('sha256');
     let size = 0;
     let settled = false;
@@ -143,10 +155,9 @@ function streamUploadToFile(request, filePath, maxBytes) {
       cleanup().finally(() => reject(error));
     };
 
-    request.once('aborted', () => {
-      const error = /** @type {NodeJS.ErrnoException} */ (new Error('Upload request was aborted'));
-      error.code = 'ECONNABORTED';
-      fail(error);
+    request.once('aborted', () => fail(abortedError()));
+    request.once('close', () => {
+      if (!request.readableEnded) fail(abortedError());
     });
     request.once('error', fail);
     transform.once('error', fail);
