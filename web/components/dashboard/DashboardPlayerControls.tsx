@@ -46,7 +46,7 @@ export function DashboardPlayerControls({
         <CtrlBtn onClick={() => onAction('back')} title="Previous" disabled={!canUseDJControls || !canControlTrack}>
           <SkipBack size={16} />
         </CtrlBtn>
-        <CtrlBtn onClick={() => onAction('toggle')} title={status.paused ? 'Play' : 'Pause'} primary disabled={!canControlTrack}>
+        <CtrlBtn onClick={() => onAction('toggle')} title={status.paused ? 'Play' : 'Pause'} primary disabled={!canUseDJControls || !canControlTrack}>
           {status.paused ? <Play size={18} /> : <Pause size={18} />}
         </CtrlBtn>
         <CtrlBtn onClick={() => onAction('skip')} title={status.voteSkip ? `Vote skip ${status.voteSkip.votes}/${status.voteSkip.requiredVotes}` : 'Skip'} disabled={!canControlTrack}>

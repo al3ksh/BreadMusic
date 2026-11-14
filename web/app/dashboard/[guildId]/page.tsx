@@ -178,6 +178,7 @@ function ViewHeader({ view, missing, onBack }: { view: DashboardView | null; mis
   );
 }
 
+const SEEK_KEYS = new Set(['Enter', ' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
 const TRACK_TRANSITION_GRACE_MS = 3500;
 
 function formatFileSize(bytes: number) {
@@ -336,6 +337,11 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
   useEffect(() => {
     statusRef.current = status;
   }, [status]);
+
+  // Skipping or clearing can empty the page being viewed; step back to the last one that exists.
+  useEffect(() => {
+    if (queue && queuePage > 0 && queuePage >= queue.totalPages) setQueuePage(Math.max(0, queue.totalPages - 1));
+  }, [queue, queuePage]);
 
   const fetchData = useCallback(async () => {
     await Promise.allSettled([
@@ -537,6 +543,7 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
       setSearchResults(res.tracks || []);
       setSearchedQuery(query);
     } catch {
+      // Left unanswered on purpose: the same query can be sent again.
       setSearchResults([]);
       setSearchedQuery(query);
       toast.error('Search failed', 'Could not load search results for this query.');
@@ -550,12 +557,13 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
   const handleInputSubmit = useCallback(async () => {
     const query = searchQuery.trim();
     if (!query) return;
-    if (searchedQuery === query) return;
+    if (searching || (searchedQuery === query && searchResults.length > 0)) return;
 
     if (isLikelyLink(query)) {
       setSearching(true);
       try {
-        await playerAction('play', { query });
+        // A refused link stays in the box so it can be fixed or sent again.
+        if (!await playerAction('play', { query })) return;
         setSearchQuery('');
         setSearchResults([]);
         setSearchedQuery('');
@@ -566,7 +574,7 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
     }
 
     await handleSearch(query);
-  }, [handleSearch, playerAction, searchQuery, searchedQuery]);
+  }, [handleSearch, playerAction, searchQuery, searchResults.length, searchedQuery, searching]);
 
   const handleUploadFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] || null;
@@ -636,7 +644,7 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
 
   const handleClearQueue = useCallback(async () => {
     if (!confirm('Clear the entire upcoming queue?')) return;
-    await playerAction('clearqueue');
+    if (!await playerAction('clearqueue')) return;
     setQueue((prev) => {
       if (!prev) return prev;
       return {
@@ -856,7 +864,7 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
                           setSeekPreview(null);
                         }}
                         onKeyUp={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') handleSeekCommit(Number(e.currentTarget.value));
+                          if (SEEK_KEYS.has(e.key)) handleSeekCommit(Number(e.currentTarget.value));
                         }}
                         onBlur={(e) => {
                           if (localSeek !== null) handleSeekCommit(Number(e.currentTarget.value));
