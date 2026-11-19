@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight, GripVertical, ListMusic, Play, Trash2, X } from 'lucide-react';
 import type { DragEvent } from 'react';
 import type { AutoplayNextTrack, QueueTrack } from '@/lib/api';
-import { formatDuration, formatTrackCount } from '@/lib/api';
+import { formatTrackCount, formatTrackLength } from '@/lib/api';
 import { EmptyState } from '@/components/dashboard/DashboardPrimitives';
 import { ArtworkImage } from '@/components/ArtworkImage';
 import { AutoplayUpNext } from '@/components/dashboard/DashboardAutoplay';
@@ -86,7 +86,7 @@ export function DashboardQueue({
               <p className="text-sm font-medium truncate">{queue.current.title}</p>
               <p className="text-xs text-text-muted truncate">{queue.current.author}{queue.current.requester ? ` • Requested by ${queue.current.requester}` : ''}</p>
             </div>
-            <span className="text-xs text-text-muted tabular-nums">{formatDuration(queue.current.duration)}</span>
+            <span className="text-xs text-text-muted tabular-nums">{formatTrackLength(queue.current)}</span>
           </div>
         )}
 
@@ -137,7 +137,7 @@ export function DashboardQueue({
                 <p className="text-sm truncate select-none">{track.title}</p>
                 <p className="text-xs text-text-muted truncate select-none">{track.author}{track.requester ? ` • Requested by ${track.requester}` : ''}</p>
               </div>
-              <span className="text-xs text-text-muted tabular-nums">{formatDuration(track.duration)}</span>
+              <span className="text-xs text-text-muted tabular-nums">{formatTrackLength(track)}</span>
               {canUseDJControls && <button type="button" onClick={() => onRemove(index)} className="p-1.5 ml-2 text-text-muted hover:text-danger hover:bg-danger/10 rounded-md transition-colors opacity-70 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/50 cursor-pointer" title="Remove track" aria-label={`Remove ${track.title}`}>
                 <X size={14} />
               </button>}

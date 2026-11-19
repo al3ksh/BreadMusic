@@ -82,7 +82,7 @@ export function ActivityQueuePanel({
           <div className="activity-queue-index">{index + 1}</div>
           <ActivityArtwork src={track.artwork} />
           <div className="activity-queue-copy"><strong>{track.title}</strong><span>{track.author} - {track.requester || 'Unknown requester'}</span></div>
-          <time>{formatDuration(track.duration)}</time>
+          <time>{track.isStream ? 'Live' : formatDuration(track.duration)}</time>
           <button type="button" className="activity-queue-remove" disabled={!canDj || Boolean(leaving)} onClick={(event) => { event.stopPropagation(); void removeWithCollapse(index, keys[index]); }} aria-label={`Remove ${track.title}`} title="Remove from queue"><Trash2 size={14} /></button>
         </div>
       ))}

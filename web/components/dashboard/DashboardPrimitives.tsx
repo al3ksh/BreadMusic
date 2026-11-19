@@ -38,6 +38,16 @@ export function EmptyState({ icon: Icon, title, description, action, compact, cl
   );
 }
 
+// Marks radio and other endless streams where a track would show its length.
+export function LiveBadge({ paused }: { paused?: boolean }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${paused ? 'bg-bg-hover text-text-muted' : 'bg-danger/15 text-danger'}`}>
+      <span className={`h-1.5 w-1.5 rounded-full bg-current ${paused ? '' : 'motion-safe:animate-pulse'}`} aria-hidden="true" />
+      Live
+    </span>
+  );
+}
+
 export function Skeleton({ className }: { className?: string }) {
   return <div aria-hidden="true" className={`dashboard-skeleton rounded-md ${className || ''}`} />;
 }

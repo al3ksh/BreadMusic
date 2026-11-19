@@ -178,6 +178,8 @@ export interface PlayerStatus {
   repeatMode: string;
   volume: number;
   filters: string | null;
+  // How fast the song moves against real time: 1.2 with nightcore, below 1 when slowed.
+  speed?: number;
   sound?: SoundState;
   autoplay: boolean;
   autoplayNext?: AutoplayNextTrack | null;
@@ -197,6 +199,7 @@ export interface PlayerStatus {
     uri: string;
     duration: number;
     artwork?: string;
+    isStream?: boolean;
   }[];
 }
 
@@ -330,6 +333,11 @@ export function formatDuration(ms: number): string {
     return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
   }
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+// Live streams have no end, so they read Live instead of a length.
+export function formatTrackLength(track: { duration: number; isStream?: boolean }): string {
+  return track.isStream ? 'Live' : formatDuration(track.duration);
 }
 
 export function formatTrackCount(count: number): string {

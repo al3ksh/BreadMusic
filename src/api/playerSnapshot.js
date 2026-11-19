@@ -123,7 +123,8 @@ function buildPlayerStatusSnapshot(client, guildId, viewerId = null) {
         title: info.title || 'Unknown',
         author: info.author || 'Unknown',
         uri: info.uri || '',
-        duration: info.duration || 0,
+        duration: isStreamTrack(track) ? 0 : info.duration || 0,
+        isStream: isStreamTrack(track),
         artwork: extractArtwork(info),
       };
     });
@@ -226,7 +227,8 @@ function formatQueueTrack(track) {
     title: info.title || track?.localUpload?.fileName || 'Unknown',
     author: isLocalUpload && isUnknownTrackAuthor(info.author) ? 'Local upload' : info.author || 'Unknown',
     uri: info.uri || '',
-    duration: info.duration || 0,
+    duration: isStreamTrack(track) ? 0 : info.duration || 0,
+    isStream: isStreamTrack(track),
     requester: formatRequester(track?.requester),
     artwork: extractArtwork(info),
   };

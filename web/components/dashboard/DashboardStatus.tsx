@@ -2,9 +2,9 @@
 import { ArtworkImage } from '@/components/ArtworkImage';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiFetch, type GuildHealth, type GuildInsights, type GuildInsightsRange, type PlayerStatus, formatDuration, formatTrackCount } from '@/lib/api';
+import { apiFetch, type GuildHealth, type GuildInsights, type GuildInsightsRange, type PlayerStatus, formatDuration, formatTrackCount, formatTrackLength } from '@/lib/api';
 import { BarChart3, History, ListMusic, Play, Unplug } from 'lucide-react';
-import { EmptyState, SectionSkeleton, Skeleton } from '@/components/dashboard/DashboardPrimitives';
+import { EmptyState, LiveBadge, SectionSkeleton, Skeleton } from '@/components/dashboard/DashboardPrimitives';
 
 export function DashboardStatus({ guildId, onOpenPlayer }: { guildId: string; onOpenPlayer?: () => void }) {
   const [status, setStatus] = useState<PlayerStatus | null>(null);
@@ -78,24 +78,25 @@ export function DashboardStatus({ guildId, onOpenPlayer }: { guildId: string; on
     details,
   }: {
     label: string;
-    ok: boolean;
+    ok: boolean | null;
     details: string;
   }) => (
     <div className="flex items-start justify-between py-2.5 border-b border-border/50 last:border-0 gap-3">
       <div className="min-w-0 flex items-start gap-2.5">
-        <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${ok ? 'bg-success' : 'bg-danger'}`} />
+        <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${ok === null ? 'bg-text-muted' : ok ? 'bg-success' : 'bg-danger'}`} />
         <div className="min-w-0">
           <p className="text-sm font-medium text-text-primary">{label}</p>
           <p className="text-xs text-text-secondary mt-0.5 truncate">{details}</p>
         </div>
       </div>
-      <span className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-1 rounded-full ${ok ? 'bg-success/15 text-success' : 'bg-danger/15 text-danger'}`}>
-        {ok ? 'OK' : 'Issue'}
+      <span className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-1 rounded-full ${ok === null ? 'bg-bg-hover text-text-secondary' : ok ? 'bg-success/15 text-success' : 'bg-danger/15 text-danger'}`}>
+        {ok === null ? 'Default' : ok ? 'OK' : 'Issue'}
       </span>
     </div>
   );
 
-  const healthRows = health
+  // A row with ok null is a setting left at its default: worth showing, nothing to fix.
+  const healthRows: { label: string; ok: boolean | null; details: string }[] = health
     ? [
         {
           label: 'API',
@@ -116,12 +117,12 @@ export function DashboardStatus({ guildId, onOpenPlayer }: { guildId: string; on
         },
         {
           label: 'Player Message Channel',
-          ok: health.playerMessageChannel.configured && health.playerMessageChannel.sendable === true,
+          ok: health.playerMessageChannel.configured ? health.playerMessageChannel.sendable === true : null,
           details: !health.playerMessageChannel.configured
-            ? 'Disabled in settings'
+            ? 'Player messages go wherever /play was used'
             : health.playerMessageChannel.sendable
               ? `#${health.playerMessageChannel.channelName || health.playerMessageChannel.channelId || 'unknown'}`
-              : 'Configured channel is not sendable',
+              : 'Bread cannot post in the channel you picked',
         },
       ]
     : [];
@@ -158,8 +159,8 @@ export function DashboardStatus({ guildId, onOpenPlayer }: { guildId: string; on
         <div className="bg-bg-card rounded-lg border border-border overflow-hidden">
           <div className="bg-bg-secondary px-5 py-3.5 border-b border-border flex items-center justify-between">
             <h3 className="text-[15px] font-medium">Health Panel</h3>
-            <span className={`text-xs font-semibold uppercase tracking-wider ${healthRows.every((row) => row.ok) && healthRows.length > 0 ? 'text-success' : 'text-warning'}`}>
-              {healthRows.every((row) => row.ok) && healthRows.length > 0 ? 'Healthy' : 'Needs Attention'}
+            <span className={`text-xs font-semibold uppercase tracking-wider ${healthRows.every((row) => row.ok !== false) && healthRows.length > 0 ? 'text-success' : 'text-warning'}`}>
+              {healthRows.every((row) => row.ok !== false) && healthRows.length > 0 ? 'Healthy' : 'Needs Attention'}
             </span>
           </div>
           <div className="p-5">
@@ -344,8 +345,8 @@ export function DashboardStatus({ guildId, onOpenPlayer }: { guildId: string; on
                 )}
                 <div className="flex-1 min-w-0">
                   <p className="font-medium truncate">{status.currentTrack.title}</p>
-                  <p className="text-sm text-text-secondary truncate">{status.currentTrack.author}</p>
-                  <div className="mt-3">
+                  <p className="text-sm text-text-secondary truncate">{status.currentTrack.nowPlaying ? `♪ ${status.currentTrack.nowPlaying}` : status.currentTrack.author}</p>
+                  {status.currentTrack.isStream ? <div className="mt-3"><LiveBadge paused={status.paused} /></div> : <div className="mt-3">
                     <div className="h-1.5 rounded-full bg-border overflow-hidden">
                       <div
                         className="h-full bg-accent rounded-full transition-all duration-1000"
@@ -356,7 +357,7 @@ export function DashboardStatus({ guildId, onOpenPlayer }: { guildId: string; on
                       <span>{formatDuration(status.currentTrack.position)}</span>
                       <span>{formatDuration(status.currentTrack.duration)}</span>
                     </div>
-                  </div>
+                  </div>}
                 </div>
               </div>
             ) : (
@@ -399,7 +400,7 @@ export function DashboardStatus({ guildId, onOpenPlayer }: { guildId: string; on
                     </div>
 
                     <div className="text-right shrink-0">
-                      <p className="text-[11px] tabular-nums text-text-secondary">{formatDuration(track.duration)}</p>
+                      <p className="text-[11px] tabular-nums text-text-secondary">{formatTrackLength(track)}</p>
                       <p className="text-[10px] text-text-muted">#{index + 1}</p>
                     </div>
                   </div>
