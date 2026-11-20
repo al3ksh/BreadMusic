@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, type LyricsResult, type PlayerStatus, formatDuration } from '@/lib/api';
+import { clockPosition, type SongClock } from '@/lib/playerClock';
 import { BookOpenText, Play, Search, SearchX } from 'lucide-react';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, Skeleton, Spinner } from '@/components/dashboard/DashboardPrimitives';
@@ -43,13 +44,7 @@ export function DashboardLyrics({ guildId, onOpenPlayer }: { guildId: string; on
   const [livePosition, setLivePosition] = useState(0);
   const activeLineRef = useRef<HTMLParagraphElement | null>(null);
   const lastLiveTrackRef = useRef('');
-  const liveClockRef = useRef<{
-    trackKey: string;
-    position: number;
-    duration: number;
-    capturedAt: number;
-    paused: boolean;
-  } | null>(null);
+  const liveClockRef = useRef<(SongClock & { trackKey: string; duration: number }) | null>(null);
 
   const loadLyrics = useCallback(async (manual: boolean, requestedArtist = artist, requestedTitle = title) => {
     setLoading(true);
@@ -99,14 +94,13 @@ export function DashboardLyrics({ guildId, onOpenPlayer }: { guildId: string; on
         let stablePosition = incomingPosition;
 
         if (previousClock?.trackKey === trackKey) {
-          const estimatedPrevious = previousClock.position +
-            (previousClock.paused ? 0 : now - previousClock.capturedAt);
+          const estimatedPrevious = clockPosition(previousClock, now);
           const movedBackwards = incomingPosition < estimatedPrevious - 5000;
 
           if (status.paused && !previousClock.paused) {
             stablePosition = Math.max(incomingPosition, estimatedPrevious);
           } else if (status.paused && previousClock.paused && !movedBackwards) {
-            stablePosition = previousClock.position;
+            stablePosition = previousClock.base;
           } else if (!status.paused && !movedBackwards) {
             stablePosition = Math.max(incomingPosition, estimatedPrevious);
           }
@@ -115,10 +109,11 @@ export function DashboardLyrics({ guildId, onOpenPlayer }: { guildId: string; on
         stablePosition = Math.min(track.duration || Infinity, Math.max(0, stablePosition));
         liveClockRef.current = {
           trackKey,
-          position: stablePosition,
+          base: stablePosition,
           duration: track.duration || 0,
-          capturedAt: now,
+          startedAt: now,
           paused: status.paused,
+          speed: status.speed,
         };
         setLivePosition(stablePosition);
         setPlayerStatus({
@@ -150,8 +145,7 @@ export function DashboardLyrics({ guildId, onOpenPlayer }: { guildId: string; on
     const updatePosition = () => {
       const clock = liveClockRef.current;
       if (!clock) return;
-      const elapsed = clock.paused ? 0 : Date.now() - clock.capturedAt;
-      setLivePosition(Math.min(clock.duration || Infinity, clock.position + elapsed));
+      setLivePosition(Math.min(clock.duration || Infinity, clockPosition(clock)));
     };
     updatePosition();
     const timer = setInterval(updatePosition, 250);

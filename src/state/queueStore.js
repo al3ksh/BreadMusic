@@ -140,7 +140,7 @@ async function savePlayerState(player) {
     current: packTrack(player.queue.current),
     tracks: player.queue.tracks.map((track) => packTrack(track)).filter(Boolean),
     previous: player.queue.previous.map((track) => packTrack(track)).filter(Boolean),
-    position: player.paused ? player.lastPosition ?? player.position : player.position,
+    position: player.position,
     paused: Boolean(player.paused),
     repeatMode: player.repeatMode || 'off',
     volume: Number.isFinite(player.volume) ? player.volume : null,

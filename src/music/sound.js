@@ -3,6 +3,7 @@
 // Every change rebuilds the whole Lavalink filter payload from this state, so presets never
 // stack on top of each other and the dashboard, Activity and /sound always agree.
 
+const { syncSongClock } = require('./songClock');
 const { buildGainStage, volumeOf, writeGainStage } = require('./volume');
 
 const BAND_COUNT = 15;
@@ -168,6 +169,7 @@ async function applySound(player, input) {
   manager.filters.nightcore = false;
   manager.filters.vaporwave = false;
   manager.data = { ...manager.data, ...data };
+  syncSongClock(player);
   manager.equalizerBands = equalizer;
   writeGainStage(manager, buildGainStage(equalizer, volumeOf(player)));
   await manager.applyPlayerFilters();

@@ -9,6 +9,7 @@ const {
   getTrackFeedback,
 } = require('../music/autoplay');
 const { getSoundState } = require('../music/sound');
+const { playbackSpeed } = require('../music/songClock');
 const library = require('../music/library');
 const { getVoteSkipSnapshot } = require('../music/skipManager');
 const { isTrackSeekable } = require('../music/trackCapabilities');
@@ -139,6 +140,8 @@ function buildPlayerStatusSnapshot(client, guildId, viewerId = null) {
     queueLength: player.queue.tracks.length,
     repeatMode: player.repeatMode || 'off',
     volume: player.volume ?? 100,
+    // How fast the position moves, so clients can run their own clock between updates.
+    speed: playbackSpeed(player),
     filters: player.filterManager?.activePreset || null,
     sound: getSoundState(player),
     autoplay: config.autoplay ?? false,

@@ -2,6 +2,8 @@
 // Keeps music going through a Lavalink restart. A new Lavalink session knows nothing about the
 // players the bot still has, so their voice connection, track, position and filters are sent again.
 
+const { resetSongClock } = require('./songClock');
+
 function isNodeReady(node) {
   return Boolean(node?.connected && node?.sessionId);
 }
@@ -54,6 +56,7 @@ function createNodeRecovery({
       : Math.min(position ?? (Number(player.lastPosition) || 0), Math.max(0, duration - 1_000));
     // The library derives the volume from what it sends, which is capped at unity for loud settings.
     const { volume } = player;
+    resetSongClock(player);
     await node.updatePlayer({
       guildId: player.guildId,
       noReplace: false,

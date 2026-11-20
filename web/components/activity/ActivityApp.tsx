@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import type { DashboardCapabilities, HistoryPage, LyricsResult, PlayerStatus, QueueTrack, SoundState } from '@/lib/api';
+import { clockPosition, type SongClock } from '@/lib/playerClock';
 import { ActivityArtwork, ActivitySpinner } from '@/components/activity/ActivityArtwork';
 import { ActivityPlayerControls } from '@/components/activity/ActivityPlayerControls';
 import { ActivityOutageScreen } from '@/components/activity/ActivityOutageScreen';
@@ -110,12 +111,7 @@ type SearchPlaylist = {
   truncated?: boolean;
 };
 type SyncedLine = { time: number; text: string };
-type PlayerClock = {
-  trackKey: string;
-  base: number;
-  startedAt: number;
-  paused: boolean;
-};
+type PlayerClock = SongClock & { trackKey: string };
 
 // Entrance animations the karaoke and game morphs replace (see .activity-vt-karaoke and
 // .activity-vt-game in globals.css).
@@ -287,8 +283,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   }, []);
 
   const getClockPosition = useCallback(() => {
-    const clock = clockRef.current;
-    return clock.base + (clock.paused ? 0 : Date.now() - clock.startedAt);
+    return clockPosition(clockRef.current);
   }, []);
 
   const setClockPosition = useCallback((nextPosition: number) => {
@@ -352,7 +347,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
         }
 
         if (previous.trackKey === trackKey && !seekDraggingRef.current && seekPendingRef.current === null) {
-          const estimated = previous.base + (previous.paused ? 0 : now - previous.startedAt);
+          const estimated = clockPosition(previous, now);
           const intentionalBackwardsMove = incoming < estimated - 5000;
 
           if (incomingStatus.paused && !previous.paused) {
@@ -370,6 +365,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
           base: stablePosition,
           startedAt: now,
           paused: incomingStatus.paused,
+          speed: incomingStatus.speed,
         };
         setPosition(stablePosition);
         setStatus({ ...incomingStatus, currentTrack: { ...track, position: stablePosition } });

@@ -61,6 +61,7 @@ const {
 } = require('./music/voiceStatus');
 const { createRadioNowPlaying } = require('./music/radioNowPlaying');
 const { buildAccessDeniedMessage, isGuildAllowed } = require('./access/guildAccess');
+const { attachSongClock } = require('./music/songClock');
 const { createNodeRecovery } = require('./music/nodeRecovery');
 const { createPlaybackRecovery } = require('./music/playbackRecovery');
 const { createPlaybackFallback } = require('./music/playbackFallback');
@@ -556,6 +557,8 @@ const radioNowPlaying = createRadioNowPlaying({
     broadcastPlayerUpdate(player.guildId);
   },
 });
+
+attachSongClock(client.lavalink);
 
 // A player created at a loud default volume would otherwise reach Lavalink above unity.
 client.lavalink.on('playerCreate', (player) => capLavalinkVolume(player));

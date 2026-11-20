@@ -63,10 +63,12 @@ export function buildActivityRichPresence(
   };
 
   if (!status.paused && track.duration > 0) {
+    // Discord runs this bar on real time, which nightcore and slowed stretch.
+    const speed = status.speed || 1;
     const safePosition = Math.max(0, Math.min(track.duration, position));
     activity.timestamps = {
-      start: Math.floor((now - safePosition) / 1000),
-      end: Math.floor((now + track.duration - safePosition) / 1000),
+      start: Math.floor((now - safePosition / speed) / 1000),
+      end: Math.floor((now + (track.duration - safePosition) / speed) / 1000),
     };
   }
 

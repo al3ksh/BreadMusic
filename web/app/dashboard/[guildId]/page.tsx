@@ -3,10 +3,11 @@ import { ArtworkImage } from '@/components/ArtworkImage';
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
-import { apiFetch, type GuildConfig, type PlayerStatus, type QueueTrack, type GuildHealth, type GuildInsights, type GuildInsightsRange, type FilterPreset, type EconomyLeaderboardEntry, type EconomyMember, type DashboardCapabilities, type HistoryPage, type LyricsResult, formatDuration } from '@/lib/api';
+import { apiFetch, type GuildConfig, type PlayerStatus, type QueueTrack, type GuildHealth, type GuildInsights, type GuildInsightsRange, type FilterPreset, type EconomyLeaderboardEntry, type EconomyMember, type DashboardCapabilities, type HistoryPage, type LyricsResult, formatDuration, formatTrackLength } from '@/lib/api';
+import { clockPosition, type SongClock } from '@/lib/playerClock';
 import { Search, ArrowLeft, X, Upload, FileAudio, Unplug } from 'lucide-react';
 import { useToast } from '@/components/ui/ToastProvider';
-import { CtrlBtn, EmptyState, Row, Section, SectionSkeleton, Skeleton, Spinner, ToggleSwitch } from '@/components/dashboard/DashboardPrimitives';
+import { CtrlBtn, EmptyState, Row, Section, SectionSkeleton, LiveBadge, Skeleton, Spinner, ToggleSwitch } from '@/components/dashboard/DashboardPrimitives';
 import { dashboardViews, isDashboardView, type DashboardView } from '@/components/dashboard/dashboardViews';
 import { DashboardPlayerControls } from '@/components/dashboard/DashboardPlayerControls';
 import { DashboardQueue } from '@/components/dashboard/DashboardQueue';
@@ -223,13 +224,7 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
   const lastTrackSeenAtRef = useRef(0);
   const pausedTrackKeyRef = useRef<string | null>(null);
   const pausedTrackPositionRef = useRef<number | null>(null);
-  const playerClockRef = useRef<{
-    trackKey: string;
-    base: number;
-    startedAt: number;
-    duration: number;
-    paused: boolean;
-  }>({ trackKey: '', base: 0, startedAt: Date.now(), duration: 0, paused: true });
+  const playerClockRef = useRef<SongClock & { trackKey: string; duration: number }>({ trackKey: '', base: 0, startedAt: Date.now(), duration: 0, paused: true });
 
   const applyIncomingStatus = useCallback((incomingStatus: PlayerStatus) => {
     const previousStatus = statusRef.current;
@@ -280,7 +275,7 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
       let stablePosition = incomingPosition;
 
       if (previousClock.trackKey === trackKey) {
-        const estimatedPosition = previousClock.base + (previousClock.paused ? 0 : now - previousClock.startedAt);
+        const estimatedPosition = clockPosition(previousClock, now);
         const movedBackwards = incomingPosition < estimatedPosition - 5000;
 
         if (nextStatus.paused && !previousClock.paused) {
@@ -306,6 +301,7 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
         startedAt: now,
         duration: incomingTrack.duration || 0,
         paused: nextStatus.paused,
+        speed: nextStatus.speed,
       };
       setLivePosition(stablePosition);
       statusRef.current = nextStatus;
@@ -418,7 +414,7 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
     const updatePosition = () => {
       const clock = playerClockRef.current;
       if (!clock.trackKey || clock.paused || localSeek !== null) return;
-      setLivePosition(Math.min(clock.duration || Infinity, clock.base + Date.now() - clock.startedAt));
+      setLivePosition(Math.min(clock.duration || Infinity, clockPosition(clock)));
     };
 
     updatePosition();
@@ -468,7 +464,7 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
         const clock = playerClockRef.current;
         const position = Math.min(
           status.currentTrack.duration || Infinity,
-          clock.trackKey ? clock.base + (clock.paused ? 0 : Date.now() - clock.startedAt) : status.currentTrack.position,
+          clock.trackKey ? clockPosition(clock) : status.currentTrack.position,
         );
         playerClockRef.current = {
           trackKey: clock.trackKey || `${status.currentTrack.uri}|${status.currentTrack.title}|${status.currentTrack.author}`,
@@ -476,6 +472,7 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
           startedAt: Date.now(),
           duration: status.currentTrack.duration || 0,
           paused: !status.paused,
+          speed: status.speed,
         };
         setLivePosition(position);
       }
@@ -545,8 +542,8 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
     } catch {
       // Left unanswered on purpose: the same query can be sent again.
       setSearchResults([]);
-      setSearchedQuery(query);
-      toast.error('Search failed', 'Could not load search results for this query.');
+      setSearchedQuery('');
+      toast.error('Search failed', 'Could not load results. Try again in a moment.');
     } finally {
       setSearching(false);
     }
@@ -680,6 +677,7 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
         startedAt: Date.now(),
         duration: track.duration || 0,
         paused: status.paused,
+        speed: status.speed,
       };
       setLivePosition(pos);
     }
@@ -699,7 +697,7 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
       setLocalSeek(null);
       seekCommitTimerRef.current = null;
     }, 1500);
-  }, [playerAction, status?.currentTrack]);
+  }, [playerAction, status?.currentTrack, status?.paused, status?.speed]);
 
   const resetDragState = useCallback(() => {
     setDraggedIdx(null);
@@ -771,7 +769,10 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
     </div>
   );
 
-  const currentDuration = status.currentTrack?.duration || 0;
+  // Radio has no length: it reads Live, with the song on air where the artist usually goes.
+  const isLiveTrack = Boolean(status.currentTrack?.isStream);
+  const onAir = status.currentTrack?.nowPlaying || '';
+  const currentDuration = isLiveTrack ? 0 : status.currentTrack?.duration || 0;
   const currentPos = localSeek !== null ? localSeek : livePosition;
   const hasCurrentTrack = Boolean(status.connected && status.currentTrack);
   const canUsePlayerControls = Boolean(status.connected);
@@ -828,11 +829,16 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
                   <div className="flex items-start gap-3">
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-base truncate">{status.currentTrack.title}</p>
-                      <p className="text-sm text-text-secondary truncate mt-0.5">{status.currentTrack.author}</p>
+                      <p className="text-sm text-text-secondary truncate mt-0.5" title={onAir || undefined}>{onAir ? `♪ ${onAir}` : status.currentTrack.author}</p>
                     </div>
                     {status.autoplayRateable && <AutoplayRating feedback={status.autoplayFeedback ?? null} onAction={playerAction} />}
                   </div>
-                  <div className="mt-4 group/slider">
+                  {isLiveTrack ? (
+                    <div className="mt-4 flex items-center gap-2.5 text-xs text-text-muted tabular-nums">
+                      <LiveBadge paused={status.paused} />
+                      <span>{status.paused ? 'Paused' : `Listening for ${formatDuration(currentPos)}`}</span>
+                    </div>
+                  ) : <div className="mt-4 group/slider">
                     <div className="relative">
                       {seekPreview && canSeekTrack && (
                         <div
@@ -882,7 +888,7 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
                       <span>{formatDuration(currentPos)}</span>
                       <span>{formatDuration(currentDuration)}</span>
                     </div>
-                  </div>
+                  </div>}
                 </>
               ) : (
                 <div className="flex h-full flex-col justify-center">
@@ -1016,7 +1022,7 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
                       <p className="text-sm truncate">{track.title}</p>
                       <p className="text-xs text-text-muted truncate">{track.author}</p>
                     </div>
-                    <span className="text-xs text-text-muted tabular-nums">{formatDuration(track.duration)}</span>
+                    <span className="text-xs text-text-muted tabular-nums">{formatTrackLength(track)}</span>
                   </button>
                 ))}
               </div>
