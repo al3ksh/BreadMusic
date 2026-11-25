@@ -40,12 +40,12 @@ test('play events are exposed as paginated history', async () => {
     const userInsights = getUserInsights('guild-1', 'user-1', { range: 'all', limit: 5 });
     assert.equal(userInsights.totalRequests, 1);
     assert.equal(userInsights.topTracks[0].title, 'Test Track');
-    assert.equal(userInsights.details.estimatedDuration, 180000);
+    assert.equal(userInsights.details.listenedMs, 0);
     assert.equal(userInsights.details.topArtists[0].name, 'Test Artist');
     assert.equal(userInsights.details.topSources[0].name, 'youtube');
     assert.equal(userInsights.details.activeDays, 1);
     const guildInsights = getGuildInsights('guild-1', { range: 'all', limit: 5 });
-    assert.equal(guildInsights.details.estimatedDuration, 180000);
+    assert.equal(guildInsights.details.listenedMs, 0);
     assert.equal(guildInsights.details.autoplayPlays, 1);
     assert.equal(guildInsights.details.topSources[0].name, 'youtube');
   } finally {

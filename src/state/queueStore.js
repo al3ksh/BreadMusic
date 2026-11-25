@@ -175,6 +175,8 @@ async function hydratePlayer(player, client) {
     const duration = Number(current.info?.duration ?? current.info?.length ?? 0);
     const requestedPosition = Number(payload.position) || 0;
     const startTime = duration > 0 ? Math.min(duration, Math.max(0, requestedPosition)) : Math.max(0, requestedPosition);
+    // Continues a play the stats already know about.
+    if (startTime > 0) current.resumed = true;
     await player.play({
       clientTrack: current,
       startTime,

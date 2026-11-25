@@ -6,7 +6,7 @@ const { buildCustomId, loadModel, parseCustomId, VIEW_KEYS } = require('../src/s
 const { buildView } = require('../src/stats/views');
 
 const emptyDetails = {
-  estimatedDuration: 0,
+  listenedMs: 0,
   autoplayPlays: 0,
   activeDays: 0,
   averagePerActiveDay: 0,

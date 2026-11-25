@@ -37,6 +37,13 @@ const clockFormat = new Intl.DateTimeFormat('en-US', {
   hourCycle: 'h23',
   weekday: 'short',
 });
+// Days are cut at local midnight too, or an evening in the server's zone could fall on two days.
+const dayFormat = new Intl.DateTimeFormat('en-CA', {
+  timeZone: STATS_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
 
 function localClock(timestamp) {
   const parts = clockFormat.formatToParts(new Date(timestamp));
@@ -338,43 +345,28 @@ function buildTopUsersFromRange(rangeUsers, usersMap, limit) {
     });
 }
 
-function toUtcDayStart(timestamp) {
-  const date = new Date(timestamp);
-  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
-}
-
+// The calendar day in the stats zone, as YYYY-MM-DD.
 function toDayKey(timestamp) {
-  const date = new Date(timestamp);
-  const year = date.getUTCFullYear();
-  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(date.getUTCDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function toDayLabel(timestamp) {
-  const date = new Date(timestamp);
-  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(date.getUTCDate()).padStart(2, '0');
-  return `${month}-${day}`;
+  return dayFormat.format(new Date(timestamp));
 }
 
 function buildTrend14d(events, now) {
-  const startDay = toUtcDayStart(now) - (TREND_DAYS - 1) * DAY_MS;
+  // Counting calendar days from noon keeps clock changes from skipping or repeating one.
+  const today = Date.parse(`${toDayKey(now)}T12:00:00.000Z`);
   const dayCounts = {};
 
   for (const event of events || []) {
-    if (!Number.isFinite(event?.ts) || event.ts < startDay) continue;
+    if (!Number.isFinite(event?.ts) || event.ts < now - (TREND_DAYS + 1) * DAY_MS) continue;
     const key = toDayKey(event.ts);
     dayCounts[key] = (dayCounts[key] || 0) + 1;
   }
 
   const trend = [];
   for (let index = 0; index < TREND_DAYS; index += 1) {
-    const timestamp = startDay + index * DAY_MS;
-    const dateKey = toDayKey(timestamp);
+    const dateKey = new Date(today - (TREND_DAYS - 1 - index) * DAY_MS).toISOString().slice(0, 10);
     trend.push({
       dateKey,
-      label: toDayLabel(timestamp),
+      label: dateKey.slice(5),
       count: dayCounts[dateKey] || 0,
     });
   }
@@ -382,8 +374,9 @@ function buildTrend14d(events, now) {
   return trend;
 }
 
+// Returns the recorded play, which addListenedTime() then fills with the time actually heard.
 function recordTrackPlay(guildId, track, options = {}) {
-  if (!guildId || !track) return;
+  if (!guildId || !track) return null;
 
   const now = Date.now();
   const guild = ensureGuildBucket(guildId);
@@ -411,6 +404,9 @@ function recordTrackPlay(guildId, track, options = {}) {
     artwork: normalizedTrack.artwork || previousTrack.artwork || null,
     source: normalizedTrack.source || previousTrack.source || null,
     count: (previousTrack.count || 0) + 1,
+    // Plays from before listening time was measured count as a full play each.
+    measured: (previousTrack.measured || 0) + 1,
+    listened: previousTrack.listened || 0,
     lastPlayedAt: now,
   };
 
@@ -441,8 +437,9 @@ function recordTrackPlay(guildId, track, options = {}) {
     pruneEntries(guild.users, MAX_USERS_PER_GUILD);
   }
 
-  guild.events.push({
+  const event = {
     ts: now,
+    listened: 0,
     trackKey,
     userId: requester && requester.id && !requester.isBot && requester.id !== botUserId
       ? requester.id
@@ -451,13 +448,38 @@ function recordTrackPlay(guildId, track, options = {}) {
     origin: originOf({ origin: track.origin, autoplay: track.isAutoplay, source: normalizedTrack.source }),
     track: normalizedTrack,
     requester: requester && !requester.isBot && requester.id !== botUserId ? requester : null,
-  });
+  };
+  guild.events.push(event);
   guild.events = pruneEvents(guild.events, now);
 
   guild.summary.totalPlays = (guild.summary.totalPlays || 0) + 1;
   guild.summary.lastPlayAt = now;
 
   analyticsStore.set(guildId, guild);
+  return event;
+}
+
+// The play a track belongs to when it continues after a bot restart.
+function findOpenPlay(guildId, track) {
+  const last = ensureGuildBucket(guildId).events.at(-1);
+  return last && Number.isFinite(last.listened) && last.trackKey === makeTrackKey(track?.info || {}) ? last : null;
+}
+
+// Only changes memory: it runs every few seconds, and saveListenedTime() writes the result.
+function addListenedTime(guildId, event, ms) {
+  if (!event || !(ms > 0)) return;
+  event.listened = (event.listened || 0) + ms;
+  const track = ensureGuildBucket(guildId).tracks[event.trackKey];
+  if (track) track.listened = (track.listened || 0) + ms;
+}
+
+function saveListenedTime(guildId) {
+  analyticsStore.set(guildId, ensureGuildBucket(guildId));
+}
+
+function heardTime(event, track) {
+  if (Number.isFinite(event.listened)) return event.listened;
+  return Number.isFinite(track.duration) ? track.duration : 0;
 }
 
 function getGuildHistory(guildId, options = {}) {
@@ -545,7 +567,7 @@ function buildEventDetails(events, tracksMap, limit) {
   const hourCounts = Array.from({ length: 24 }, () => 0);
   const weekdayCounts = Array.from({ length: 7 }, () => 0);
   const activeDays = new Set();
-  let estimatedDuration = 0;
+  let listenedMs = 0;
   let autoplayPlays = 0;
 
   for (const event of events) {
@@ -554,7 +576,7 @@ function buildEventDetails(events, tracksMap, limit) {
     const artist = track.author || 'Unknown artist';
     sourceCounts[source] = (sourceCounts[source] || 0) + 1;
     artistCounts[artist] = (artistCounts[artist] || 0) + 1;
-    estimatedDuration += Number.isFinite(track.duration) ? track.duration : 0;
+    listenedMs += heardTime(event, track);
     if (event.autoplay) autoplayPlays += 1;
     if (Number.isFinite(event.ts)) {
       const clock = localClock(event.ts);
@@ -569,7 +591,7 @@ function buildEventDetails(events, tracksMap, limit) {
   ), { hour: null, count: 0 });
 
   return {
-    estimatedDuration,
+    listenedMs,
     autoplayPlays,
     activeDays: activeDays.size,
     averagePerActiveDay: activeDays.size ? events.length / activeDays.size : 0,
@@ -587,18 +609,19 @@ function buildEventDetails(events, tracksMap, limit) {
 function buildAllTimeTrackDetails(tracksMap, recentDetails, limit) {
   const sourceCounts = {};
   const artistCounts = {};
-  let estimatedDuration = 0;
+  let listenedMs = 0;
   for (const track of Object.values(tracksMap)) {
     const count = Number.isFinite(track.count) ? track.count : 0;
     const source = track.source || 'unknown';
     const artist = track.author || 'Unknown artist';
     sourceCounts[source] = (sourceCounts[source] || 0) + count;
     artistCounts[artist] = (artistCounts[artist] || 0) + count;
-    estimatedDuration += (Number.isFinite(track.duration) ? track.duration : 0) * count;
+    const unmeasured = Math.max(0, count - (track.measured || 0));
+    listenedMs += (track.listened || 0) + (Number.isFinite(track.duration) ? track.duration : 0) * unmeasured;
   }
   return {
     ...recentDetails,
-    estimatedDuration,
+    listenedMs,
     topSources: toRankedCounts(sourceCounts, limit),
     topArtists: toRankedCounts(artistCounts, limit),
     historyScoped: true,
@@ -780,6 +803,9 @@ function getOriginInsights(guildId, options = {}) {
 module.exports = {
   getOriginInsights,
   recordTrackPlay,
+  findOpenPlay,
+  addListenedTime,
+  saveListenedTime,
   getGuildInsights,
   getUserInsights,
   getGuildHistory,

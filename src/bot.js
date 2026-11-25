@@ -23,8 +23,8 @@ const { clearVoteSkip, VOTE_SKIP_BUTTON_PREFIX } = require('./music/skipManager'
 const { isPlayerStopping } = require('./music/playerLifecycle');
 const { savePlayerState, hydratePlayer, flushQueueStore } = require('./state/queueStore');
 const { flushPendingSaves, closeDatabases } = require('./state/sqliteStore');
-const { recordTrackPlay, getUserInsights } = require('./state/analyticsStore');
-const { isStreamTrack } = require('./music/autoplay/normalize');
+const { recordTrackPlay, findOpenPlay, addListenedTime, saveListenedTime, getUserInsights } = require('./state/analyticsStore');
+const { createListening } = require('./music/listening');
 const { VOLUME_DECREMENTER, capLavalinkVolume, syncGainStage } = require('./music/volume');
 const { scheduleIdleLeave, handleVoiceStateUpdate, clearEmptyChannelTimer, clearIdleTimer } = require('./music/idleTracker');
 const { getConfig, listConfigs } = require('./state/guildConfig');
@@ -560,6 +560,22 @@ const radioNowPlaying = createRadioNowPlaying({
 
 attachSongClock(client.lavalink);
 
+// People in the bot's channel who can hear it, or null when the channel is not cached.
+function listenersOf(player) {
+  const channel = client.guilds.cache.get(player.guildId)?.channels.cache.get(player.voiceChannelId);
+  if (!channel?.isVoiceBased()) return null;
+  return [...channel.members.values()].filter((member) => !member.user.bot && !member.voice?.deaf).map((member) => member.id);
+}
+
+const listening = createListening({
+  listenersOf,
+  recordPlay: (guildId, track) => recordTrackPlay(guildId, track, { botUserId: client.user?.id }),
+  resumePlay: findOpenPlay,
+  addListened: addListenedTime,
+  saveListened: saveListenedTime,
+});
+listening.run();
+
 // A player created at a loud default volume would otherwise reach Lavalink above unity.
 client.lavalink.on('playerCreate', (player) => capLavalinkVolume(player));
 
@@ -572,8 +588,7 @@ client.lavalink.on('trackStart', safeEventHandler('trackStart', async (player, t
   addToRecentTracks(player.guildId, track);
   recordTrackPlayed(player.guildId, track);
   scheduleAutoplayPrefetch(player, track, client);
-  // Live radio never finishes, so it would only skew listening stats.
-  if (!isStreamTrack(track)) recordTrackPlay(player.guildId, track, { botUserId: client.user?.id });
+  listening.start(player, track);
   await savePlayerState(player).catch((error) =>
     console.error('Failed to save queue:', error),
   );
@@ -585,6 +600,7 @@ client.lavalink.on('trackStart', safeEventHandler('trackStart', async (player, t
 }));
 
 client.lavalink.on('trackEnd', safeEventHandler('trackEnd', async (player, track, payload) => {
+  listening.end(player);
   await savePlayerState(player).catch(() => {});
   broadcastPlayerUpdate(player.guildId);
 }));
@@ -629,6 +645,7 @@ client.lavalink.on('queueEnd', safeEventHandler('queueEnd', async (player, track
 }));
 
 client.lavalink.on('playerDestroy', safeEventHandler('playerDestroy', async (player) => {
+  listening.forget(player.guildId);
   radioNowPlaying.stop(player.guildId);
   clearEmptyChannelTimer(player.guildId);
   // Players destroyed by a shutdown are restored on start, so their autoplay session is kept.
@@ -914,6 +931,7 @@ async function gracefulShutdown(signal) {
 
   clearInterval(activityIntervalId);
   radioNowPlaying.stopAll();
+  listening.stop();
   alertMonitor?.stop();
   alertMonitor = null;
 

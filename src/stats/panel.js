@@ -80,7 +80,7 @@ function playsModel(insights, isMember) {
   const { details } = insights;
   return {
     plays: isMember ? insights.totalRequests : insights.summary.totalPlays,
-    listenedMs: details.estimatedDuration,
+    listenedMs: details.listenedMs,
     uniqueTracks: insights.summary?.uniqueTracks ?? 0,
     uniqueUsers: insights.summary?.uniqueUsers ?? 0,
     activeDays: details.activeDays,
