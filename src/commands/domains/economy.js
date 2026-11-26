@@ -6,6 +6,8 @@ const createEconomyCommands = (context) => {
     MessageFlags,
     getBalance,
     claimHourly,
+    getListeningEarned,
+    LISTENING_DAILY_CAP,
     getLeaderboard,
     BRAND_COLORS,
   } = context;
@@ -51,6 +53,7 @@ const createEconomyCommands = (context) => {
         .setTitle(`💰 Balance - ${targetUser.username}`)
         .setColor(BRAND_COLORS.primary)
         .setDescription(`**${balance}** 🍞`)
+        .addFields({ name: 'Earned by listening today', value: `${getListeningEarned(targetUser.id)} / ${LISTENING_DAILY_CAP} 🍞` })
         .setThumbnail(targetUser.displayAvatarURL());
 
       await interaction.reply({ embeds: [embed] });
@@ -106,7 +109,7 @@ const createEconomyCommands = (context) => {
 
         let yourPositionText;
         if (requesterIndex === -1 || requesterBalance === 0) {
-          yourPositionText = `You're not ranked yet! Use \`/hourly\` to start.`;
+          yourPositionText = `You're not ranked yet! Listen with Bread or use \`/hourly\` to start.`;
         } else if (requesterIndex < 10) {
           yourPositionText = `You're in the **top 10**! 🎉`;
         } else {
@@ -114,7 +117,7 @@ const createEconomyCommands = (context) => {
         }
 
         // Calculate total bread on server
-        const totalBread = guildTop.reduce((sum, e) => sum + e.balance, 0).toLocaleString();
+        const totalBread = allGuildUsers.reduce((sum, e) => sum + e.balance, 0).toLocaleString();
 
         const embed = new EmbedBuilder()
           .setTitle('🏆 Bread Leaderboard')

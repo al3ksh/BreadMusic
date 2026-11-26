@@ -7,6 +7,9 @@ const HOURLY_MIN = 100;
 const HOURLY_MAX = 200;
 const HOURLY_COOLDOWN = 60 * 60 * 1000;
 const GAMBLING_COOLDOWN = 3000; 
+const LISTENING_PER_MINUTE = 2;
+// Three hours a day, so leaving the bot on overnight does not beat playing.
+const LISTENING_DAILY_CAP = 360;
 
 const gamblingCooldowns = new Map();
 
@@ -103,6 +106,33 @@ function claimHourly(userId) {
   return { success: true, reward, newBalance: data.balance };
 }
 
+// Today's listening pay; the stored day rolls over at midnight UTC.
+function listeningPay(data) {
+  const day = new Date().toISOString().slice(0, 10);
+  return data.listening?.day === day ? data.listening : { day, earned: 0 };
+}
+
+/**
+ * Pays for time spent listening, up to the daily cap.
+ * @param {string} userId
+ * @param {number} ms
+ * @returns {number} the BREAD added
+ */
+function rewardListening(userId, ms) {
+  const data = getUserData(userId);
+  const pay = listeningPay(data);
+  const reward = Math.min(Math.floor(ms / 60_000) * LISTENING_PER_MINUTE, LISTENING_DAILY_CAP - pay.earned);
+  if (!(reward > 0)) return 0;
+  data.balance += reward;
+  data.listening = { day: pay.day, earned: pay.earned + reward };
+  saveUserData(userId, data);
+  return reward;
+}
+
+function getListeningEarned(userId) {
+  return listeningPay(getUserData(userId)).earned;
+}
+
 function getLeaderboard(limit = 10) {
   const entries = economyStore.entries();
   return entries
@@ -120,9 +150,12 @@ module.exports = {
   settleStake,
   refundOpenStakes,
   claimHourly,
+  rewardListening,
+  getListeningEarned,
   getLeaderboard,
   getUserData,
   checkGamblingCooldown,
   HOURLY_COOLDOWN,
+  LISTENING_DAILY_CAP,
   GAMBLING_COOLDOWN,
 };

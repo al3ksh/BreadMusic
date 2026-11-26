@@ -88,7 +88,7 @@ export function DashboardEconomy({ guildId }: { guildId: string }) {
     <div className="space-y-5 w-full max-w-6xl mx-auto">
       <Section title="Economy Leaderboard">
         {leaderboard.length === 0 ? (
-          <EmptyState compact icon={Coins} title="No balances yet" description="Members earn bread by listening and chatting. The leaderboard fills in as they do." />
+          <EmptyState compact icon={Coins} title="No balances yet" description="Members earn BREAD by listening with Bread and playing the Arcade. The leaderboard fills in as they do." />
         ) : (
           <div className="space-y-1">
             {leaderboard.map((entry) => (

@@ -70,7 +70,7 @@ the arcade leaderboard. A menu under the image switches between the views.
 
 Slots, roulette, blackjack, rock-paper-scissors duels, dice and coin flips,
 rendered as animated cards and paid in **BREAD**, the server's own currency
-with hourly rewards and a leaderboard.
+earned by listening and hourly rewards, with a leaderboard on top.
 
 </td>
 <td width="50%">

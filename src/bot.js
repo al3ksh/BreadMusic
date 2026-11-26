@@ -73,7 +73,7 @@ const {
   LIVE_LYRICS_BUTTON_PREFIX,
   PAGE_LYRICS_BUTTON_PREFIX,
 } = require('./music/lyricsUi');
-const { refundOpenStakes } = require('./games/economy');
+const { refundOpenStakes, rewardListening } = require('./games/economy');
 const { RPS_BUTTON_PREFIX, setExpireCallback, buildRPSExpiredMessage } = require('./games/fun');
 const { handleBlackjackButton, handleArcadeReplayButton, handleRPSButton } = require('./games/buttons');
 const { createMusicButtons } = require('./music/buttons');
@@ -573,6 +573,7 @@ const listening = createListening({
   resumePlay: findOpenPlay,
   addListened: addListenedTime,
   saveListened: saveListenedTime,
+  reward: rewardListening,
 });
 listening.run();
 
