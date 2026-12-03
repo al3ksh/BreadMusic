@@ -73,6 +73,7 @@ const {
   LIVE_LYRICS_BUTTON_PREFIX,
   PAGE_LYRICS_BUTTON_PREFIX,
 } = require('./music/lyricsUi');
+const { createRecapScheduler } = require('./stats/recap');
 const { refundOpenStakes, rewardListening } = require('./games/economy');
 const { RPS_BUTTON_PREFIX, setExpireCallback, buildRPSExpiredMessage } = require('./games/fun');
 const { handleBlackjackButton, handleArcadeReplayButton, handleRPSButton } = require('./games/buttons');
@@ -366,6 +367,8 @@ client.once(Events.ClientReady, safeEventHandler('ClientReady', async (readyClie
     username: readyClient.user.username,
   });
 
+  recaps.run();
+
   const refundedStakes = refundOpenStakes();
   if (refundedStakes) console.log(`Returned ${refundedStakes} open blackjack bets from the last run.`);
 
@@ -576,6 +579,12 @@ const listening = createListening({
   reward: rewardListening,
 });
 listening.run();
+
+const recaps = createRecapScheduler({
+  client,
+  listConfigs,
+  isAllowed: (guildId) => isGuildAllowed(config.guildAccess, guildId),
+});
 
 // A player created at a loud default volume would otherwise reach Lavalink above unity.
 client.lavalink.on('playerCreate', (player) => capLavalinkVolume(player));
@@ -933,6 +942,7 @@ async function gracefulShutdown(signal) {
   clearInterval(activityIntervalId);
   radioNowPlaying.stopAll();
   listening.stop();
+  recaps.stop();
   alertMonitor?.stop();
   alertMonitor = null;
 

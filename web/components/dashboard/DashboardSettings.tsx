@@ -401,6 +401,18 @@ export function DashboardSettings({ guildId }: { guildId: string }) {
             className="w-full sm:w-64"
           />
         </Row>
+        <Row label="Monthly Recap" desc="A card with the month's favourites, posted on the 1st">
+          <Select
+            ariaLabel="Monthly Recap"
+            value={config.recapChannelId || ''}
+            onChange={(value) => setConfig({ ...config, recapChannelId: value || null })}
+            options={[
+              { value: '', label: 'Off' },
+              ...channels.filter(c => c.type === 0 || c.type === 5).map(c => ({ value: c.id, label: `#${c.name}` })),
+            ]}
+            className="w-full sm:w-64"
+          />
+        </Row>
         <Row label="24/7 Voice Channel" desc={config.twentyFourSevenChannelName || 'Not set'}>
           <Select
             ariaLabel="24/7 Voice Channel"

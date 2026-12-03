@@ -350,6 +350,19 @@ function toDayKey(timestamp) {
   return dayFormat.format(new Date(timestamp));
 }
 
+function currentMonthKey(now = Date.now()) {
+  return toDayKey(now).slice(0, 7);
+}
+
+function previousMonthKey(monthKey) {
+  const [year, month] = monthKey.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 7);
+}
+
+function monthClock(now = Date.now()) {
+  return { day: Number(toDayKey(now).slice(8)), hour: localClock(now).hour };
+}
+
 function buildTrend14d(events, now) {
   // Counting calendar days from noon keeps clock changes from skipping or repeating one.
   const today = Date.parse(`${toDayKey(now)}T12:00:00.000Z`);
@@ -754,6 +767,40 @@ function getUserInsights(guildId, userId, options = {}) {
   };
 }
 
+// One calendar month in the stats zone, for the whole server or one member.
+function getMonthInsights(guildId, monthKey, options = {}) {
+  const limit = Number.isFinite(options.limit) ? Math.max(1, Math.min(MAX_LIMIT, options.limit)) : DEFAULT_LIMIT;
+  const guild = ensureGuildBucket(guildId);
+  // Two days of slack around the month keeps the costly zone formatting to events that may match.
+  const from = Date.parse(`${monthKey}-01T00:00:00.000Z`) - 2 * DAY_MS;
+  const until = from + 35 * DAY_MS;
+  const events = guild.events.filter((event) => event?.ts >= from && event.ts < until
+    && (!options.userId || event.userId === options.userId)
+    && toDayKey(event.ts).startsWith(monthKey));
+  const aggregates = buildRangeAggregates(events);
+  const dayCounts = {};
+  for (const event of events) {
+    const key = toDayKey(event.ts);
+    dayCounts[key] = (dayCounts[key] || 0) + 1;
+  }
+  const [busiestDay = null, busiestDayPlays = 0] = Object.entries(dayCounts).sort((a, b) => b[1] - a[1])[0] ?? [];
+  return {
+    month: monthKey,
+    summary: {
+      totalPlays: aggregates.totalPlays,
+      uniqueTracks: Object.keys(aggregates.tracks).length,
+      uniqueUsers: Object.keys(aggregates.users).length,
+      lastPlayAt: aggregates.lastPlayAt,
+    },
+    topTracks: buildTopTracksFromRange(aggregates.tracks, guild.tracks, limit),
+    topUsers: buildTopUsersFromRange(aggregates.users, guild.users, limit),
+    details: { ...buildEventDetails(events, guild.tracks, limit), historyScoped: false },
+    busiestDay,
+    busiestDayPlays,
+    detailedHistoryDays: EVENT_RETENTION_DAYS,
+  };
+}
+
 // Counts how plays were requested (link, search, upload, library, autoplay...).
 // Only the retained detailed history knows this, so "all" means the last 35 days.
 function getOriginInsights(guildId, options = {}) {
@@ -808,5 +855,9 @@ module.exports = {
   saveListenedTime,
   getGuildInsights,
   getUserInsights,
+  getMonthInsights,
+  currentMonthKey,
+  previousMonthKey,
+  monthClock,
   getGuildHistory,
 };

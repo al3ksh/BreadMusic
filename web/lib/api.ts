@@ -89,6 +89,8 @@ export interface GuildConfig {
   openWithoutDJ: boolean;
   fairQueue: boolean;
   maxQueuedPerUser: number;
+  recapChannelId: string | null;
+  recapChannelName: string | null;
   dashboardAccess: 'admin' | 'mod' | 'members';
 }
 

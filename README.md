@@ -329,7 +329,7 @@ every member counts as a DJ.
 | Everything else | |
 | --- | --- |
 | `/lyrics [query]` | Lyrics for the current track or `artist - title` |
-| `/stats` | Overview, top, sources, rhythm and arcade views as an image |
+| `/stats` | Overview, top, monthly recap, sources, rhythm and arcade views as an image |
 | `/slots` · `/roulette` · `/blackjack` · `/rps` · `/dice` · `/coinflip` | The Arcade |
 | `/balance` · `/hourly` · `/leaderboard` | BREAD economy |
 | `/dashboard` · `/config` · `/help` | Open the dashboard, change settings, list every command |

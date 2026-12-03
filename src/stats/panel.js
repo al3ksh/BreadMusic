@@ -1,10 +1,10 @@
 // @ts-check
 const { AttachmentBuilder } = require('discord.js');
-const { getGuildInsights, getOriginInsights, getUserInsights } = require('../state/analyticsStore');
+const { currentMonthKey, getGuildInsights, getMonthInsights, getOriginInsights, getUserInsights } = require('../state/analyticsStore');
 const { getArcadeStats, getGuildArcadeStats } = require('../games/arcadeStats');
 const { attachArtwork } = require('./artwork');
 const { renderSvg } = require('./card');
-const { VIEWS, buildView } = require('./views');
+const { VIEWS, buildView, monthLabel } = require('./views');
 
 const COMPONENT_PREFIX = 'stats:';
 const RANGES = {
@@ -12,6 +12,8 @@ const RANGES = {
   '7d': 'Last 7 days',
   all: 'All time',
 };
+// These views have a period of their own, so the range buttons would do nothing there.
+const FIXED_RANGE_LABELS = { arcade: 'All time', month: 'This month' };
 const VIEW_KEYS = Object.keys(VIEWS);
 
 function normalizeView(view) {
@@ -54,12 +56,11 @@ function buildComponents(context, state) {
       value: key,
       default: key === state.view,
     })));
-  // Arcade records are all-time, so the range buttons would do nothing there.
   const rangeButtons = Object.entries(RANGES).map(([range, label]) => new ButtonBuilder()
     .setCustomId(buildCustomId('range', { ...state, range }))
     .setLabel(label)
     .setStyle(range === state.range ? ButtonStyle.Primary : ButtonStyle.Secondary)
-    .setDisabled(state.view === 'arcade' || range === state.range));
+    .setDisabled(Object.hasOwn(FIXED_RANGE_LABELS, state.view) || range === state.range));
   return [
     new ActionRowBuilder().addComponents(select),
     new ActionRowBuilder().addComponents(rangeButtons),
@@ -102,13 +103,18 @@ const defaultData = {
   getGuildInsights,
   getUserInsights,
   getOriginInsights,
+  getMonthInsights,
   getArcadeStats,
   getGuildArcadeStats,
   attachArtwork,
 };
 
 // Gathers the numbers one view needs; kept separate from drawing so it can be tested.
-async function loadModel({ guild, guildId, target, view, range, getBalance, data = defaultData }) {
+/**
+ * @param {{ guild?: any, guildId: string, target?: any, view: string, range: string, getBalance?: Function, month?: string, data?: any }} options
+ * @returns {Promise<any>}
+ */
+async function loadModel({ guild, guildId, target, view, range, getBalance, month, data = defaultData }) {
   const isMember = Boolean(target);
   const base = {
     isMember,
@@ -127,6 +133,25 @@ async function loadModel({ guild, guildId, target, view, range, getBalance, data
       name: await resolveName(guild, player.userId),
     })));
     return { ...base, stats, players, playerCount: stats.playerCount };
+  }
+
+  if (view === 'month') {
+    const monthKey = month || currentMonthKey();
+    const insights = data.getMonthInsights(guildId, monthKey, { userId: target?.user.id, limit: 5 });
+    const requesters = isMember ? [] : await Promise.all(insights.topUsers.slice(0, 3).map(async (entry) => ({
+      name: await resolveName(guild, entry.userId, entry.displayName),
+      count: entry.count,
+    })));
+    return {
+      ...base,
+      ...playsModel({ ...insights, totalRequests: insights.summary.totalPlays }, isMember),
+      monthLabel: monthLabel(monthKey),
+      busiestDay: insights.busiestDay,
+      busiestDayPlays: insights.busiestDayPlays,
+      tracks: await data.attachArtwork(insights.topTracks.slice(0, 4)),
+      artists: insights.details.topArtists.slice(0, 5),
+      requesters,
+    };
   }
 
   if (view === 'sources') {
@@ -178,7 +203,7 @@ async function buildStatsReply(context, state, { guild, target, getBalance, data
     console.warn('[Stats] Image render failed, sending text instead:', error.message);
     const embed = new EmbedBuilder()
       .setTitle(`${VIEWS[state.view].emoji} ${VIEWS[state.view].label} - ${model.subject}`)
-      .setDescription(`📅 ${state.view === 'arcade' ? 'All time' : model.rangeLabel}\n\n${text}`.slice(0, 4000))
+      .setDescription(`📅 ${FIXED_RANGE_LABELS[state.view] ?? model.rangeLabel}\n\n${text}`.slice(0, 4000))
       .setColor(BRAND_COLORS.primary);
     return { content: '', embeds: [embed], files: [], attachments: [], components };
   }

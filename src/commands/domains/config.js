@@ -1,4 +1,5 @@
 // @ts-check
+const { ChannelType } = require('discord.js');
 const { setPlayerVolume } = require('../../music/volume');
 const createConfigCommands = (context) => {
   const {
@@ -29,8 +30,8 @@ const createConfigCommands = (context) => {
         sub
           .setName('set')
           .setDescription('Set selected options (dashboard available).')
-          .addRoleOption((option) => option.setName('dj_role').setDescription('Rola DJ (tylko muzyka, np. Activity).'))
-          .addRoleOption((option) => option.setName('mod_role').setDescription('Rola moderatora dashboardu.'))
+          .addRoleOption((option) => option.setName('dj_role').setDescription('DJ role (music only, for example in the Activity).'))
+          .addRoleOption((option) => option.setName('mod_role').setDescription('Role that can moderate through the dashboard.'))
           .addIntegerOption((option) =>
             option
               .setName('max_volume')
@@ -72,6 +73,12 @@ const createConfigCommands = (context) => {
               .setDescription('Tracks one person can have waiting (0 = no limit, DJs exempt).')
               .setMinValue(0)
               .setMaxValue(50),
+          )
+          .addChannelOption((option) =>
+            option
+              .setName('recap_channel')
+              .setDescription('Post a music recap here at the start of every month (turn off in the dashboard).')
+              .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
           )
           .addStringOption((option) =>
             option
@@ -172,6 +179,12 @@ const createConfigCommands = (context) => {
       if (fairQueue !== null) updates.fairQueue = fairQueue;
       const maxQueued = interaction.options.getInteger('max_queued_per_user');
       if (maxQueued !== null) updates.maxQueuedPerUser = maxQueued;
+      const recapChannel = interaction.options.getChannel('recap_channel');
+      if (recapChannel) {
+        const channel = interaction.guild.channels.cache.get(recapChannel.id);
+        if (!channel?.isTextBased() || !channel.isSendable()) throw new CommandError('Bread cannot post in that channel.');
+        updates.recapChannelId = channel.id;
+      }
       const dashboardAccess = interaction.options.getString('dashboard_access');
       if (dashboardAccess) updates.dashboardAccess = dashboardAccess;
       const prefSource = interaction.options.getString('preferred_source');

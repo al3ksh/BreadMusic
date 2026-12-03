@@ -151,6 +151,7 @@ function createGuildConfigRouter({
     let modRoleName = null;
     let twentyFourSevenChannelName = null;
     let playerTextChannelName = null;
+    const recapChannelName = guild?.channels.cache.get(config.recapChannelId)?.name ?? null;
 
     if (config.djRoleId && guild) {
       const role = guild.roles.cache.get(config.djRoleId);
@@ -187,6 +188,8 @@ function createGuildConfigRouter({
       twentyFourSevenChannelName,
       playerTextChannelId: config.playerTextChannelId,
       playerTextChannelName,
+      recapChannelId: config.recapChannelId,
+      recapChannelName,
       defaultVolume: config.defaultVolume,
       autoplay: config.autoplay,
       lastfm: getLastfmStatus(),
@@ -217,6 +220,14 @@ function createGuildConfigRouter({
         }
       }
       updates.playerTextChannelId = channelId;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, 'recapChannelId')) {
+      const channelId = body.recapChannelId || null;
+      // The page sends every setting back, so a channel deleted since then must not block saving.
+      if (channelId && channelId !== previousConfig.recapChannelId && !isUsableTextChannel(guild?.channels?.cache?.get(channelId))) {
+        return res.status(400).json({ error: 'Bread cannot post in the recap channel' });
+      }
+      updates.recapChannelId = channelId;
     }
     if (typeof body.maxVolume === 'number') updates.maxVolume = Math.max(10, Math.min(500, body.maxVolume));
     if (typeof body.voteSkipPercent === 'number') updates.voteSkipPercent = Math.min(Math.max(body.voteSkipPercent, 0.1), 1);

@@ -32,6 +32,7 @@ function fakeData(overrides = {}) {
       detailedHistoryDays: 35,
     }),
     getUserInsights: () => ({ totalRequests: 0, topTracks: [], details: emptyDetails, trend14d: [], detailedHistoryDays: 35 }),
+    getMonthInsights: () => ({ summary: { totalPlays: 0, uniqueTracks: 0, uniqueUsers: 0 }, topTracks: [], topUsers: [], details: emptyDetails, busiestDay: null, busiestDayPlays: 0, detailedHistoryDays: 35 }),
     getOriginInsights: () => ({ total: 0, tracked: 0, untracked: 0, origins: [], platforms: [], detailedHistoryDays: 35 }),
     getArcadeStats: () => ({ games: 0, wins: 0, losses: 0, draws: 0, totalWagered: 0, totalPayout: 0, biggestPayout: 0, byGame: {} }),
     getGuildArcadeStats: () => ({ games: 0, wins: 0, losses: 0, draws: 0, totalWagered: 0, totalPayout: 0, biggestPayout: 0, byGame: {}, players: [], playerCount: 0 }),

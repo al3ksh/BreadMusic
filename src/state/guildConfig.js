@@ -22,6 +22,7 @@ const { CommandError } = require('../utils/commandError');
  * @property {boolean} openWithoutDJ
  * @property {boolean} fairQueue
  * @property {number} maxQueuedPerUser
+ * @property {string | null} recapChannelId
  */
 
 /** @type {GuildConfig} */
@@ -48,6 +49,8 @@ const DEFAULT_CONFIG = {
   fairQueue: false,
   // How many tracks one person may have waiting in the queue at once. 0 means no limit; DJs are never limited.
   maxQueuedPerUser: 0,
+  // Where the monthly recap card is posted; null keeps it off.
+  recapChannelId: null,
 };
 
 const DASHBOARD_ACCESS_LEVELS = new Set(['admin', 'mod', 'members']);
@@ -178,6 +181,7 @@ function formatConfig(config) {
     `afkTimeout: ${(config.afkTimeout / 60000).toFixed(1)} min`,
     `persistentQueue: ${config.persistentQueue ? 'yes' : 'no'}`,
     `twentyFourSevenChannelId: ${config.twentyFourSevenChannelId ?? 'none'}`,
+    `recapChannelId: ${config.recapChannelId ?? 'off'}`,
     `defaultVolume: ${config.defaultVolume}`,
     `autoplay: ${config.autoplay ? 'yes' : 'no'}`,
     `activityControl: ${config.activityControl}`,
@@ -186,6 +190,7 @@ function formatConfig(config) {
   ].join('\n');
 }
 
+/** @returns {[string, GuildConfig][]} */
 function listConfigs() {
   return configStore.entries().map(([guildId, data]) => [guildId, normalizeVolumeConfig({ ...DEFAULT_CONFIG, ...data })]);
 }

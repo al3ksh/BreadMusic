@@ -21,12 +21,14 @@ const {
 const VIEWS = {
   overview: { label: 'Overview', description: 'Plays, time listened and the last 14 days', emoji: '📊' },
   top: { label: 'Top tracks & artists', description: 'Most played songs, artists and requesters', emoji: '🏆' },
+  month: { label: 'Monthly recap', description: 'This month so far: favourites, hours and best day', emoji: '🗓️' },
   sources: { label: 'Sources', description: 'Links, search, uploads, autoplay and platforms', emoji: '🔗' },
   rhythm: { label: 'Rhythm', description: 'Busiest hours and weekdays', emoji: '🕒' },
   arcade: { label: 'Arcade', description: 'Games, wins and BREAD', emoji: '🎰' },
 };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const OTHER_COLOR = '#6b6880';
 const MAX_ORIGIN_ROWS = 7;
@@ -51,6 +53,11 @@ function platformInfo(source) {
 function dayLabel(dateKey) {
   const [, month, day] = String(dateKey).split('-').map(Number);
   return month ? `${MONTHS[month - 1]} ${day}` : '';
+}
+
+function monthLabel(monthKey) {
+  const [year, month] = String(monthKey).split('-').map(Number);
+  return `${FULL_MONTHS[month - 1]} ${year}`;
 }
 
 function hourLabel(hour) {
@@ -128,10 +135,10 @@ function overviewView(model) {
   return { svg, text };
 }
 
-function trackRows(tracks) {
+function trackRows(tracks, { top = 160, step = 88 } = {}) {
   const defs = [];
   const rows = tracks.map((track, index) => {
-    const y = 160 + index * 88;
+    const y = top + index * step;
     const color = PALETTE[index % PALETTE.length];
     defs.push(`<clipPath id="art${index}"><rect x="${LEFT}" y="${y}" width="68" height="68" rx="12"/></clipPath>`);
     const art = track.art
@@ -193,6 +200,54 @@ function topView(model) {
     ...model.artists.map((item, index) => `${index + 1}. ${item.name} (${item.count}×)`),
     ...(model.isMember ? [] : ['', '**Top requesters**', ...model.requesters.map((item, index) => `${index + 1}. ${item.name} (${item.count}×)`)]),
   ].join('\n') || 'No plays recorded in this period.';
+  return { svg, text };
+}
+
+function monthView(model) {
+  const tiles = [
+    { label: model.isMember ? 'Requests' : 'Plays', value: formatCount(model.plays), color: COLORS.accent },
+    { label: 'Listened', value: formatListened(model.listenedMs) },
+    { label: 'Tracks', value: formatCount(model.uniqueTracks) },
+    model.isMember
+      ? { label: 'Best streak', value: `${model.streak}d`, color: COLORS.gold }
+      : { label: 'Requesters', value: formatCount(model.uniqueUsers), color: COLORS.good },
+  ];
+  const right = 744;
+  const width = RIGHT - right;
+  const { defs, rows } = trackRows(model.tracks, { top: 294, step: 79 });
+  const maxOf = (items) => Math.max(1, ...items.map((item) => item.count));
+  const side = model.isMember
+    ? `${sectionLabel(right, 274, 'Top artists')}
+      ${rankedBars(model.artists, { x: right, y: 318, width, step: 64, max: maxOf(model.artists) })}`
+    : `${sectionLabel(right, 274, 'Top artists')}
+      ${rankedBars(model.artists.slice(0, 3), { x: right, y: 312, width, step: 46, max: maxOf(model.artists) })}
+      ${sectionLabel(right, 456, 'Top requesters')}
+      ${rankedBars(model.requesters.slice(0, 3), { x: right, y: 494, width, step: 46, max: maxOf(model.requesters) })}`;
+  const body = model.tracks.length
+    ? `${tileRow(tiles)}
+      ${sectionLabel(LEFT, 274, 'Most played')}${rows}
+      <line x1="716" y1="256" x2="716" y2="604" stroke="${COLORS.line}" stroke-width="2"/>${side}`
+    : `${tileRow(tiles)}${emptyState('Nothing played this month yet.', 440)}`;
+  const footer = model.busiestDay
+    ? `Best day ${dayLabel(model.busiestDay)} with ${model.busiestDayPlays} ${model.busiestDayPlays === 1 ? 'play' : 'plays'} · busiest around ${hourLabel(model.mostActiveHour)} · ${model.activeDays} active ${model.activeDays === 1 ? 'day' : 'days'}.`
+    : 'Play something with /play and it will show up here.';
+  const svg = frame({
+    eyebrow: 'Bread recap',
+    title: model.monthLabel,
+    scope: scopeOf(model),
+    subject: model.subject,
+    body,
+    defs,
+    footer,
+  });
+  const text = [
+    ...tiles.map((entry) => `**${entry.label}:** ${entry.value}`),
+    '',
+    '**Most played**',
+    ...model.tracks.map((track, index) => `${index + 1}. ${track.title} by ${track.author} (${track.count}×)`),
+    '',
+    footer,
+  ].join('\n');
   return { svg, text };
 }
 
@@ -459,11 +514,11 @@ function arcadeView(model) {
   return { svg, text };
 }
 
-const BUILDERS = { overview: overviewView, top: topView, sources: sourcesView, rhythm: rhythmView, arcade: arcadeView };
+const BUILDERS = { overview: overviewView, top: topView, month: monthView, sources: sourcesView, rhythm: rhythmView, arcade: arcadeView };
 
 function buildView(view, model) {
   const builder = BUILDERS[view] ?? overviewView;
   return builder(model);
 }
 
-module.exports = { VIEWS, buildView, platformInfo, toOriginRows };
+module.exports = { VIEWS, buildView, monthLabel, platformInfo, toOriginRows };
