@@ -75,7 +75,7 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
 
   const guildViews: DashboardView[] = [
     ...(capabilities?.canManageConfig ? ['settings' as const] : []),
-    'status', 'player', 'history', 'lyrics',
+    'status', 'player', 'sound', 'library', 'history', 'lyrics',
     ...(capabilities?.canManageEconomy ? ['economy' as const] : []),
     ...(capabilities?.canUseRemoteControl ? ['control' as const] : []),
   ];

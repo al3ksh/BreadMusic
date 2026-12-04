@@ -1,4 +1,4 @@
-import { Dices, Radio, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { Dices, Heart, Radio, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useState } from 'react';
 import type { AutoplayFeedback, AutoplayNextTrack } from '@/lib/api';
 import { formatDuration } from '@/lib/api';
@@ -47,6 +47,25 @@ export function AutoplayRating({ feedback, onAction }: { feedback: AutoplayFeedb
         <ThumbsDown size={14} fill={disliked ? 'currentColor' : 'none'} />
       </button>
     </div>
+  );
+}
+
+// Saves the song (or the station) for the person looking, unlike the thumbs, which steer autoplay.
+export function LibraryHeart({ liked, station, onAction }: { liked: boolean; station: boolean; onAction: PlayerAction }) {
+  const [busy, run] = useBusy();
+  const label = `${liked ? 'Remove from' : 'Save to'} your ${station ? 'stations' : 'library'}`;
+  return (
+    <button
+      type="button"
+      onClick={() => run(() => onAction('library_like'))}
+      disabled={busy}
+      title={label}
+      aria-label={label}
+      aria-pressed={liked}
+      className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center border transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${liked ? 'border-accent/35 bg-accent/15 text-accent-text hover:bg-accent/20' : 'border-border bg-bg-hover text-text-secondary hover:border-accent/30 hover:text-text-primary'}`}
+    >
+      <Heart size={14} fill={liked ? 'currentColor' : 'none'} />
+    </button>
   );
 }
 

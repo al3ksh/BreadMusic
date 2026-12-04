@@ -13,11 +13,13 @@ import { DashboardPlayerControls } from '@/components/dashboard/DashboardPlayerC
 import { DashboardQueue } from '@/components/dashboard/DashboardQueue';
 import { DashboardSettings } from '@/components/dashboard/DashboardSettings';
 import { DashboardStatus, Music2 } from '@/components/dashboard/DashboardStatus';
+import { DashboardLibrary } from '@/components/dashboard/DashboardLibrary';
+import { DashboardSound } from '@/components/dashboard/DashboardSound';
 import { DashboardHistory } from '@/components/dashboard/DashboardHistory';
 import { DashboardLyrics } from '@/components/dashboard/DashboardLyrics';
 import { DashboardEconomy } from '@/components/dashboard/DashboardEconomy';
 import { DashboardControl } from '@/components/dashboard/DashboardControl';
-import { AutoplayRating } from '@/components/dashboard/DashboardAutoplay';
+import { AutoplayRating, LibraryHeart } from '@/components/dashboard/DashboardAutoplay';
 import { DashboardRadio } from '@/components/dashboard/DashboardRadio';
 
 type Tab = DashboardView;
@@ -99,6 +101,8 @@ export default function GuildPage() {
         {!invalidView && !restrictedView && activeTab === 'settings' && <DashboardSettings guildId={guildId} />}
         {!invalidView && activeTab === 'status' && <DashboardStatus guildId={guildId} onOpenPlayer={() => openView('player')} />}
         {!invalidView && activeTab === 'player' && <PlayerTab guildId={guildId} capabilities={capabilities} />}
+        {!invalidView && activeTab === 'sound' && <DashboardSound guildId={guildId} capabilities={capabilities} onOpenPlayer={() => openView('player')} />}
+        {!invalidView && activeTab === 'library' && <DashboardLibrary guildId={guildId} capabilities={capabilities} />}
         {!invalidView && activeTab === 'history' && (
           <DashboardHistory
             guildId={guildId}
@@ -485,6 +489,7 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
         const idx = modes.indexOf(newStatus.repeatMode);
         newStatus.repeatMode = modes[(idx + 1) % modes.length];
       }
+      if (action === 'library_like') newStatus.liked = !status.liked;
       if (action === 'autoplay_like') {
         newStatus.autoplayFeedback = status.autoplayFeedback === 'like' ? null : 'like';
       }
@@ -512,6 +517,7 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
       if (!silentActions.has(action)) {
         let description = actionDescriptions[action] || 'Player action completed.';
         if (action === 'skip' && result.message) description = result.message;
+        if (action === 'library_like') description = `${result.liked ? 'Saved to' : 'Removed from'} your ${status?.likeKind === 'station' ? 'stations' : 'library'}.`;
         if (action === 'autoplay_like') description = result.liked ? 'Autoplay will pick more like this.' : 'Like removed.';
         if (action === 'autoplay_dislike') description = result.disliked ? 'Autoplay will steer clear of this track.' : 'Dislike removed.';
         toast.success(result.voteSkip ? 'Vote registered' : 'Action applied', description);
@@ -831,6 +837,7 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
                       <p className="font-medium text-base truncate">{status.currentTrack.title}</p>
                       <p className="text-sm text-text-secondary truncate mt-0.5" title={onAir || undefined}>{onAir ? `♪ ${onAir}` : status.currentTrack.author}</p>
                     </div>
+                    {status.likeable && <LibraryHeart liked={Boolean(status.liked)} station={status.likeKind === 'station'} onAction={playerAction} />}
                     {status.autoplayRateable && <AutoplayRating feedback={status.autoplayFeedback ?? null} onAction={playerAction} />}
                   </div>
                   {isLiveTrack ? (

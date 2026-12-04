@@ -88,7 +88,7 @@ earned by listening and hourly rewards, with a leaderboard on top.
 | 🎚️ **Sound panel** | Presets like Bassboost and Nightcore, a 6-band EQ, speed and pitch. Save up to 15 of your own sounds. |
 | 💜 **Your library** | Liked tracks and personal playlists: save the queue, import from Spotify, YouTube or SoundCloud, share them with a code. |
 | 🎤 **Synced lyrics** | LRCLIB lyrics that follow the track, with autoscroll and a karaoke view in the Activity and dashboard. |
-| 🖥️ **Web dashboard** | Live player and queue, history, uploads, server settings, DJ roles and the economy, updated over SSE. |
+| 🖥️ **Web dashboard** | Live player and queue, your library, the sound panel, history, uploads, server settings, DJ roles and the economy, updated over SSE. |
 | 🛡️ **Shared control** | Dashboard access levels, a DJ role, vote skip that stays in sync across Discord, the Activity and the web. |
 | 💾 **Survives restarts** | Queues, history, settings and taste profiles live in SQLite and come back after a redeploy. |
 
