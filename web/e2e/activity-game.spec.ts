@@ -103,6 +103,12 @@ test('A song that starts before a run returns to the player at once', async ({ p
 
 test('An open panel pauses the run and keeps keys away from the game', async ({ page }) => {
   const activity = await openIdleActivity(page);
+  // The Next.js dev badge sits on top of the mobile Queue button; it does not exist in production.
+  await activity.locator('body').evaluate(body => {
+    const style = document.createElement('style');
+    style.textContent = 'nextjs-portal { display: none !important; }';
+    body.append(style);
+  });
   await activity.getByRole('button', { name: 'Play a round' }).click();
   const runner = activity.locator('.activity-game-stage .activity-runner');
   await runner.click();
