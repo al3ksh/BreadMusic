@@ -109,6 +109,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const boardRef = useRef<HTMLDivElement | null>(null);
   const screenRef = useRef<HTMLDivElement | null>(null);
+  const volumeInputRef = useRef<HTMLInputElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const scoreRef = useRef<HTMLSpanElement | null>(null);
   const comboRef = useRef<HTMLSpanElement | null>(null);
@@ -412,6 +413,9 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
     }
   }, []);
 
+  // A mouse on the sound controls would otherwise leave the focus there, and the next Space with it.
+  const takeKeysBack = useCallback(() => wrapperRef.current?.focus({ preventScroll: true }), []);
+
   const silent = muted || volume === 0;
 
   useEffect(() => {
@@ -422,7 +426,11 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       return !target?.closest('button, a, input, textarea, select, [contenteditable="true"]');
     };
     const handleDown = (event: KeyboardEvent) => {
-      if (suspendedRef.current || !ownsKeyboard(event)) return;
+      if (suspendedRef.current) return;
+      // Space means nothing to a slider, so there it goes back to being the jump.
+      const fromSlider = event.code === 'Space' && !event.ctrlKey && !event.metaKey && !event.altKey && event.target === volumeInputRef.current;
+      if (fromSlider) takeKeysBack();
+      else if (!ownsKeyboard(event)) return;
       if (event.code === 'Space' || event.code === 'ArrowUp' || event.code === 'KeyW') {
         event.preventDefault();
         if (!event.repeat) pressRef.current?.();
@@ -440,19 +448,23 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
     };
     // A float ends when the finger or key lets go, wherever that happens.
     const letGo = () => releaseRef.current?.();
+    const handlePointerUp = () => {
+      letGo();
+      if (document.activeElement === volumeInputRef.current) takeKeysBack();
+    };
     window.addEventListener('keydown', handleDown);
     window.addEventListener('keyup', handleUp);
-    window.addEventListener('pointerup', letGo);
+    window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', letGo);
     window.addEventListener('blur', letGo);
     return () => {
       window.removeEventListener('keydown', handleDown);
       window.removeEventListener('keyup', handleUp);
-      window.removeEventListener('pointerup', letGo);
+      window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', letGo);
       window.removeEventListener('blur', letGo);
     };
-  }, [toggleMuted]);
+  }, [takeKeysBack, toggleMuted]);
 
   return (
     <div
@@ -478,11 +490,16 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
           aria-pressed={muted}
           title={muted ? 'Unmute (M)' : 'Mute (M)'}
           onPointerDown={(event) => event.stopPropagation()}
-          onClick={toggleMuted}
+          onClick={(event) => {
+            toggleMuted();
+            // No detail means the keyboard pressed it, and then the focus belongs here.
+            if (event.detail > 0) takeKeysBack();
+          }}
         >
           {silent ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
         </button>
         <input
+          ref={volumeInputRef}
           type="range"
           className="activity-runner-volume"
           min={0}

@@ -133,3 +133,31 @@ test('An open panel pauses the run and keeps keys away from the game', async ({ 
   await expect(runner).toHaveAttribute('data-state', 'over', { timeout: 30_000 });
   await expect(runner.getByText(/Score \d+, \d+% on the beat, best combo \d+\./)).toBeAttached();
 });
+
+test('Space still jumps after the mouse was on the sound controls', async ({ page }) => {
+  const activity = await openIdleActivity(page);
+  await activity.getByRole('button', { name: 'Play a round' }).click();
+  const runner = activity.locator('.activity-game-stage .activity-runner');
+  const volume = activity.getByRole('slider', { name: 'Game volume' });
+  await expect(runner).toBeFocused();
+
+  await activity.getByRole('button', { name: 'Mute game sound' }).click();
+  await expect(runner).toBeFocused();
+  await volume.click({ position: { x: 12, y: 6 } });
+  await expect(runner).toBeFocused();
+
+  // Reached with the keyboard the slider keeps its arrows, but Space is the jump.
+  await volume.focus();
+  const before = await volume.inputValue();
+  await page.keyboard.press('ArrowRight');
+  expect(Number(await volume.inputValue())).toBeGreaterThan(Number(before));
+  await expect(volume).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(runner).toHaveAttribute('data-state', 'running');
+  await expect(runner).toBeFocused();
+
+  // The button keeps the focus when the keyboard pressed it.
+  await activity.getByRole('button', { name: 'Mute game sound' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(activity.getByRole('button', { name: 'Unmute game sound' })).toBeFocused();
+});
