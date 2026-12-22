@@ -26,7 +26,7 @@ function DiscordEmbed({ embed, live }: { embed: Embed; live?: boolean }) {
   return <div className={styles.discordEmbed} style={{ borderLeftColor: `#${embed.color.toString(16).padStart(6, '0')}` }} data-live-player={live || undefined}>
     {embed.thumbnail && <img className={styles.embedThumb} src={embed.thumbnail.url} alt="Album artwork" width={76} height={76} />}
     <h3>{embed.title}</h3>
-    {embed.description && <div className={styles.embedDescription}>{embed.description.split('\n').map((line, index) => <div key={index} className={line.includes('\u25ac') ? styles.embedProgress : undefined}><Text value={line} /></div>)}</div>}
+    {embed.description && <div className={styles.embedDescription}>{embed.description.split('\n').map((line, index) => <div key={index} className={line.includes('\u25ac') ? styles.embedProgress : line.startsWith('-# ') ? styles.embedSubtext : undefined}><Text value={line.replace(/^-# /, '') || '\u00a0'} /></div>)}</div>}
     {embed.fields && <div className={styles.embedFields}>{embed.fields.map((field) => <div key={field.name} className={!field.inline ? styles.fullField : undefined}><b>{field.name}</b><div><Text value={field.value} /></div></div>)}</div>}
     {embed.footer && <div className={styles.embedFooter}>{embed.footer.text} <span>• Today at 20:41</span></div>}
   </div>;

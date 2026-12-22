@@ -12,4 +12,21 @@ function normalizeSourceName(info = {}) {
   return null;
 }
 
-module.exports = { normalizeSourceName };
+function formatSourceLabel(value) {
+  const source = String(value || 'unknown');
+  const normalized = source.replace(/[\s_-]+/g, '').toLowerCase();
+  const labels = {
+    youtube: 'YouTube',
+    spotify: 'Spotify',
+    soundcloud: 'SoundCloud',
+    deezer: 'Deezer',
+    bandcamp: 'Bandcamp',
+    applemusic: 'Apple Music',
+    http: 'Direct link',
+    localupload: 'Upload',
+    unknown: 'Unknown',
+  };
+  return labels[normalized] || source.replace(/([a-z])([A-Z])/g, '$1 $2');
+}
+
+module.exports = { formatSourceLabel, normalizeSourceName };

@@ -211,6 +211,7 @@
 .embedThumb { float: right; object-fit: cover; border-radius: 4px; margin: 0 0 12px 14px; }
 .embedDescription { white-space: pre-wrap; line-height: 1.4; }
 .embedProgress { white-space: nowrap; font-size: 12px; font-family: monospace; }
+.embedSubtext { margin-bottom: 3px; color: #a5a8ae; font-size: 12px; }
 .discordEmbed a { color: #79bfff; text-decoration: none; }
 @media (hover: hover) and (pointer: fine) {
   .discordEmbed a:hover { text-decoration: underline; }

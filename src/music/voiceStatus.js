@@ -1,5 +1,6 @@
 // @ts-check
 const { getConfig } = require('../state/guildConfig');
+const { formatTrackLabel } = require('./trackLabels');
 
 const statusCache = new Map();
 const guildChannelCache = new Map();
@@ -63,11 +64,7 @@ function formatVoiceTrackStatus(track) {
   const title = track?.info?.title || track?.localUpload?.fileName || 'Unknown track';
   const onAir = track?.radioStation?.nowPlaying;
   if (onAir) return truncate(`♪ ${onAir} · ${title}`, MAX_VISIBLE_STATUS_LENGTH);
-  const author = track?.info?.author;
-  const label =
-    !isYouTubeTrack(track) && author && !isUnknownAuthor(author)
-      ? `${author} - ${title}`
-      : title;
+  const label = isYouTubeTrack(track) ? title : formatTrackLabel(track);
   return truncate(`♪ ${label}`, MAX_VISIBLE_STATUS_LENGTH);
 }
 
@@ -182,11 +179,6 @@ function isBreadStatus(status) {
     status.includes('♪ Bread') ||
     status.startsWith('♪ ')
   );
-}
-
-function isUnknownAuthor(author) {
-  const normalized = String(author).trim().toLowerCase();
-  return !normalized || normalized === 'unknown' || normalized === 'unknown artist';
 }
 
 function isYouTubeTrack(track) {

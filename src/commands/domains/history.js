@@ -22,7 +22,7 @@ function buildHistoryPanel(context, guildId, requestedPage = 0, { history = getG
   const lines = items.map((item, index) => {
     const tag = item.autoplay ? ' · 🤖' : '';
     const when = item.playedAt ? ` · <t:${Math.floor(item.playedAt / 1000)}:R>` : '';
-    return `\`${page * PAGE_SIZE + index + 1}.\` **${clip(item.track.title, 70)}** — ${clip(item.track.author || 'Unknown artist', 40)}${when}${tag}`;
+    return `\`${page * PAGE_SIZE + index + 1}.\` **${clip(item.track.title, 70)}** · ${clip(item.track.author || 'Unknown artist', 40)}${when}${tag}`;
   });
 
   const embed = new EmbedBuilder()

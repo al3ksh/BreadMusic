@@ -37,6 +37,8 @@ const { DM_RECOMMEND_PREFIX, handleDmRecommendButton } = require('./utils/dmReco
 const { createPresenceRotation } = require('./utils/presenceRotation');
 const { QUEUE_BUTTON_PREFIX } = require('./music/queueFormatter');
 const { applyPreferredSource } = require('./music/searchUtils');
+const { formatTrackLabel } = require('./music/trackLabels');
+const { isStreamTrack } = require('./music/autoplay/normalize');
 const { formatDuration } = require('./utils/time');
 const { BUTTON_PREFIX: BLACKJACK_BUTTON_PREFIX } = require('./games/blackjack');
 const { BUTTON_PREFIX: ARCADE_BUTTON_PREFIX } = require('./games/arcadeControls');
@@ -690,7 +692,7 @@ const { createApiServer, broadcastPlayerUpdate } = require('./server');
 const { resolvePlayerTextChannelId } = require('./api/playerSnapshot');
 const { handleMusicButton, handleQueueButton, handleVoteSkipButton } = createMusicButtons({ client, broadcastPlayerUpdate });
 
-const AUTOPLAY_EXHAUSTED_MESSAGE = "Autoplay couldn't find a fitting track — add a song to keep going.";
+const AUTOPLAY_EXHAUSTED_MESSAGE = "Autoplay couldn't find a fitting track. Add a song to keep going.";
 
 autoplayEvents.on('next-changed', (guildId) => {
   broadcastPlayerUpdate(guildId);
@@ -843,9 +845,7 @@ async function handleAutocomplete(interaction) {
   const selectionId = createSelection(tracks, interaction.user.id, interaction.guildId, 120_000);
   const choices = tracks.map((track, index) => ({
     name: truncateLabel(
-      `${track.info.title ?? 'Unknown'} — ${track.info.author ?? 'Unknown'} (${formatDuration(
-        track.info.duration ?? track.info.length ?? 0,
-      )})`,
+      `${formatTrackLabel(track)} (${isStreamTrack(track) ? 'Live' : formatDuration(track.info.duration ?? track.info.length ?? 0)})`,
       100,
     ),
     value: `auto:${selectionId}:${index}`,

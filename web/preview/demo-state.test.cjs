@@ -135,7 +135,7 @@ test('radio plays a live station that cannot be seeked, liked or looped', () => 
   assert.equal(state.messages.at(-2).embed.title, '📻 Live radio'); assert.equal(state.messages.at(-2).stationId, 'jazz');
   assert.equal(state.previous.at(-1).title, 'Instant Crush');
   const embed = trackEmbed('nowPlaying', state.current, state, { upNext: null });
-  assert.match(embed.description, /LIVE/); assert.ok(!embed.fields.some(field => field.name === '📻 Up next'));
+  assert.match(embed.description, /Live/); assert.ok(!embed.fields.some(field => field.name === '📻 Up next'));
   const ticked = demoReducer(state, { type: 'tick' }); assert.equal(ticked.position, 0);
   assert.match(command(state, '/seek 1:00').messages.at(-1).text, /cannot be seeked/);
   assert.match(command(state, '/autoplay like').messages.at(-1).text, /cannot be liked/);

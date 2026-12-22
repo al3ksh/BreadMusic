@@ -14,6 +14,7 @@ const {
 } = require('discord.js');
 const { ensureVoice, ensurePlayer, CommandError } = require('../music/utils');
 const { buildTrackEmbed, buildNowPlayingEmbed } = require('../music/embeds');
+const { formatSourceLabel } = require('../music/sourceNames');
 const { savePlayerState } = require('../state/queueStore');
 const {
   getConfig,
@@ -107,31 +108,17 @@ function formatCompactRankedCounts(items, emptyMessage) {
   }).join(' \u00b7 ').slice(0, 1024);
 }
 
-function formatSourceLabel(value) {
-  const source = String(value || 'unknown');
-  const normalized = source.replace(/[\s_-]+/g, '').toLowerCase();
-  const labels = {
-    youtube: 'YouTube',
-    spotify: 'Spotify',
-    soundcloud: 'SoundCloud',
-    deezer: 'Deezer',
-    localupload: 'Upload',
-    unknown: 'Unknown',
-  };
-  return labels[normalized] || source.replace(/([a-z])([A-Z])/g, '$1 $2');
-}
-
 function formatRankedSources(items, emptyMessage) {
   if (!items?.length) return emptyMessage;
   return items.map((item) => (
-    `**${item.rank}.** ${formatSourceLabel(item.name)} \u2014 ${item.count} ${item.count === 1 ? 'play' : 'plays'}`
+    `**${item.rank}.** ${formatSourceLabel(item.name)} · ${item.count} ${item.count === 1 ? 'play' : 'plays'}`
   )).join('\n').slice(0, 1024);
 }
 
 function formatRankedRequesters(items, emptyMessage) {
   if (!items?.length) return emptyMessage;
   return items.map((item) => (
-    `**${item.rank}.** ${item.displayName} \u2014 ${item.count} ${item.count === 1 ? 'request' : 'requests'}`
+    `**${item.rank}.** ${item.displayName} · ${item.count} ${item.count === 1 ? 'request' : 'requests'}`
   )).join('\n').slice(0, 1024);
 }
 
@@ -140,7 +127,7 @@ function formatRankedTracks(items, emptyMessage) {
   return items.map((item) => {
     const rawTitle = cleanTrackTitle(String(item.title || 'Unknown'));
     const title = rawTitle.length > 48 ? `${rawTitle.slice(0, 45)}...` : rawTitle;
-    return `**${item.rank}.** ${title} \u2014 ${item.count}x`;
+    return `**${item.rank}.** ${title} · ${item.count}x`;
   }).join('\n').slice(0, 1024);
 }
 
@@ -166,7 +153,6 @@ const HELP_CATEGORIES = [
       { name: '/volume', value: 'Set volume.' },
       { name: '/seek', value: 'Seek to a specific time.' },
       { name: '/sound', value: 'Equalizer, presets, speed and pitch in one panel.' },
-      { name: '/history', value: 'Recently played tracks; queue any of them again.' },
       { name: '/leave', value: 'Disconnect the bot.' },
       { name: '/clearqueue', value: 'Clear upcoming tracks.' },
       { name: '/remove', value: 'Remove specific tracks.' },
@@ -176,6 +162,15 @@ const HELP_CATEGORIES = [
       { name: '/replay', value: 'Replay current track.' },
       { name: '/autoplay', value: 'Toggle autoplay, like, dislike or reroll its picks, or review your dislikes.' },
       { name: '/lyrics', value: 'Show lyrics for the current track or a search.' },
+    ],
+  },
+  {
+    name: 'Library',
+    description: 'What you liked, saved and played. The same library is in the dashboard and the Activity.',
+    commands: [
+      { name: '/playlist', value: 'Play, save, share and copy your own playlists.' },
+      { name: '/liked', value: 'Queue the tracks you liked.' },
+      { name: '/history', value: 'Recently played tracks; queue any of them again.' },
     ],
   },
   {
@@ -218,26 +213,26 @@ const HELP_PAGE_COUNT = HELP_CATEGORIES.length + 1;
 function buildHelpEmbed(pageIndex, options = {}) {
   if (pageIndex === 0) {
     const embed = new EmbedBuilder()
-      .setTitle('Bread is easier to use now')
-      .setDescription('Bread now includes a web dashboard and a Discord Activity for simpler music playback and control.')
+      .setTitle('Bread')
+      .setDescription('Music for your voice channel. Run it from chat, the dashboard or the Activity; all three show the same player.')
       .setColor(BRAND_COLORS.primary)
       .addFields(
         {
           name: '\u{1F310} Web Dashboard',
-          value: 'Manage the queue, settings, lyrics, uploads, history, and live playback from `/dashboard`.',
+          value: 'Queue, sound, library, lyrics, uploads and server settings. Open it with `/dashboard`.',
           inline: true,
         },
         {
           name: '\u{1F3AE} Discord Activity',
-          value: 'Open Bread from your voice channel to search, queue, control playback, and use karaoke together.',
+          value: 'Launch Bread from a voice channel to search, queue and sing along together.',
           inline: true,
         },
         {
           name: '\u{1F680} Quick start',
-          value: 'Use `/play` in Discord, `/dashboard` for the full control panel, or press **Next** for the command list.',
+          value: 'Join a voice channel and use `/play` with a song name or a link. The arrows below list every command.',
         },
       )
-      .setFooter({ text: `Page 1/${HELP_PAGE_COUNT} - Use the buttons to browse` });
+      .setFooter({ text: `Page 1/${HELP_PAGE_COUNT}` });
 
     if (options.botAvatar) embed.setImage(options.botAvatar);
     return embed;
@@ -245,7 +240,7 @@ function buildHelpEmbed(pageIndex, options = {}) {
 
   const category = HELP_CATEGORIES[pageIndex - 1] || HELP_CATEGORIES[0];
   const embed = new EmbedBuilder()
-    .setTitle(`Bread - Help (${category.name})`)
+    .setTitle(`Help · ${category.name}`)
     .setDescription(category.description)
     .setColor(BRAND_COLORS.primary)
     .setFooter({ text: `Page ${pageIndex + 1}/${HELP_PAGE_COUNT}` });

@@ -38,11 +38,12 @@ test('error and replacement embeds name the tracks involved', () => {
   const { embed, classification } = buildPlaybackErrorEmbed(failed, { exception: { message: 'Video unavailable' } });
   assert.equal(classification.code, 'unavailable');
   assert.equal(embed.data.fields[0].value, '[Band - Gone](https://youtu.be/x)');
+  assert.match(embed.data.description, /was removed or is not currently playable\.\nLooking for another version\. If there is none, the next track plays\.$/);
 
   const upload = { localUpload: { fileName: 'demo.mp3' } };
   const replacement = buildReplacementEmbed(failed, upload);
   assert.deepEqual(replacement.data.fields.map((field) => field.value), ['[Band - Gone](https://youtu.be/x)', 'demo.mp3']);
-  assert.equal(buildReplacementEmbed(null, null).data.fields[0].value, 'Unknown track');
+  assert.equal(buildReplacementEmbed(null, null).data.fields[0].value, 'Unknown title');
 });
 
 test('plain queries get the server preferred search prefix, links and prefixed queries pass through', () => {

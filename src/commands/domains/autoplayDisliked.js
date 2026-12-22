@@ -46,7 +46,7 @@ function buildDislikedPanel(context, userId, { notice } = {}) {
     if (lines.length) lines.push('');
     lines.push('**Disliked tracks**');
     for (const track of dislikes.tracks.slice(0, LIST_LIMIT)) {
-      lines.push(`👎 ${clip(track.title, 70)} — ${clip(track.author || 'Unknown artist', 40)} · <t:${Math.floor(track.at / 1000)}:R>`);
+      lines.push(`👎 ${clip(track.title, 70)} · ${clip(track.author || 'Unknown artist', 40)} · <t:${Math.floor(track.at / 1000)}:R>`);
     }
     if (dislikes.tracks.length > LIST_LIMIT) lines.push(`…and ${dislikes.tracks.length - LIST_LIMIT} more`);
   }

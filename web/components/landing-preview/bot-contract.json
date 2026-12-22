@@ -1,7 +1,7 @@
 {
   "nowPlaying": {
     "title": "Now Playing",
-    "description": "[TRACK_ARTIST - TRACK_TITLE](https://example.invalid/track)\n▬▬▬▬🔘▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n1:24 / 5:37",
+    "description": "[TRACK_TITLE](https://example.invalid/track)\n▬▬▬▬🔘▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n1:24 / 5:37",
     "color": 5919892,
     "fields": [
       {
@@ -26,7 +26,7 @@
       },
       {
         "name": "📡 Source",
-        "value": "youtube",
+        "value": "YouTube",
         "inline": true
       },
       {
@@ -78,37 +78,23 @@
   "queue": {
     "title": "Queue",
     "color": 2178428,
-    "description": "`1.` [TRACK_TITLE](https://example.invalid/track)\n    Author: TRACK_ARTIST | ETA 4:13 | 5:37",
-    "fields": [
-      {
-        "name": "Now Playing",
-        "value": "[TRACK_TITLE](https://example.invalid/track)"
-      },
-      {
-        "name": "Total queue duration",
-        "value": "9:50"
-      }
-    ],
+    "description": "**Now playing**\n[TRACK_TITLE](https://example.invalid/track)\n-# TRACK_ARTIST · 4:13 left\n\n**Up next**\n`1.` [TRACK_TITLE](https://example.invalid/track)\n-# TRACK_ARTIST · 5:37 · in 4:13",
     "footer": {
-      "text": "Page 1/1"
+      "text": "Page 1/1 · 1 track queued · 9:50 left"
+    },
+    "thumbnail": {
+      "url": "https://example.invalid/artwork"
     }
   },
   "emptyQueue": {
     "title": "Queue",
     "color": 2178428,
-    "description": "No upcoming tracks. Add something with /play.",
-    "fields": [
-      {
-        "name": "Now Playing",
-        "value": "[TRACK_TITLE](https://example.invalid/track)"
-      },
-      {
-        "name": "Total queue duration",
-        "value": "4:13"
-      }
-    ],
+    "description": "**Now playing**\n[TRACK_TITLE](https://example.invalid/track)\n-# TRACK_ARTIST · 4:13 left\n\n**Up next**\nNothing queued yet. Add something with `/play`.",
     "footer": {
-      "text": "Page 1/1"
+      "text": "Page 1/1 · 0 tracks queued · 4:13 left"
+    },
+    "thumbnail": {
+      "url": "https://example.invalid/artwork"
     }
   },
   "controls": [

@@ -52,7 +52,7 @@ test('mobile menu, compact footer, sharp hero and both demo modes remain usable'
   await expect(navigation).not.toBeVisible();
   await expect(menu).toBeFocused();
   await menu.tap();
-  await page.getByText('YouTube', { exact: true }).tap();
+  await page.locator('b').getByText('YouTube', { exact: true }).tap();
   await expect(navigation).not.toBeVisible();
   await menu.tap();
   await navigation.getByRole('link', { name: 'Try Bread' }).tap();

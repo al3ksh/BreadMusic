@@ -1,16 +1,11 @@
 // @ts-check
 const { EmbedBuilder } = require('discord.js');
+const { formatTrackLabel, formatTrackLink } = require('./trackLabels');
 
 const ERROR_COLOR = '#ef4444';
 const FALLBACK_COLOR = '#22c55e';
 
-function buildTrackField(track) {
-  const title = track?.info?.title || track?.localUpload?.fileName || 'Unknown track';
-  const author = track?.info?.author;
-  const label = author ? `${author} - ${title}` : title;
-  const uri = track?.info?.uri;
-  return uri ? `[${label}](${uri})` : label;
-}
+const trackField = (track) => formatTrackLink(track, formatTrackLabel(track));
 
 function classifyPlaybackError(payload = {}) {
   const raw = [
@@ -69,7 +64,7 @@ function classifyPlaybackError(payload = {}) {
     return {
       code: 'timeout',
       title: 'Playback timed out',
-      description: 'The source did not provide audio in time. The bot will continue with the next track.',
+      description: 'The source did not provide audio in time.',
     };
   }
 
@@ -84,18 +79,17 @@ function classifyPlaybackError(payload = {}) {
   return {
     code: 'source_error',
     title: 'Playback failed',
-    description: 'The audio source could not play this track. The bot will continue with the next one.',
+    description: 'The audio source could not play this track.',
   };
 }
 
 function buildPlaybackErrorEmbed(track, payload) {
   const classification = classifyPlaybackError(payload);
-  const trackLabel = buildTrackField(track);
 
   const embed = new EmbedBuilder()
     .setTitle(classification.title)
-    .setDescription(`${classification.description} Looking for a replacement…`)
-    .addFields({ name: 'Track', value: trackLabel })
+    .setDescription(`${classification.description}\nLooking for another version. If there is none, the next track plays.`)
+    .addFields({ name: 'Track', value: trackField(track) })
     .setColor(ERROR_COLOR)
     .setTimestamp();
 
@@ -104,11 +98,11 @@ function buildPlaybackErrorEmbed(track, payload) {
 
 function buildReplacementEmbed(failedTrack, replacement) {
   const embed = new EmbedBuilder()
-    .setTitle('Source skipped – playing a replacement')
-    .setDescription('The original source was unavailable, so a matching track was found instead.')
+    .setTitle('Playing another version')
+    .setDescription('The original could not be played, so Bread found a match.')
     .addFields(
-      { name: 'Failed track', value: buildTrackField(failedTrack) },
-      { name: 'Replacement', value: buildTrackField(replacement) },
+      { name: 'Could not play', value: trackField(failedTrack) },
+      { name: 'Playing instead', value: trackField(replacement) },
     )
     .setColor(FALLBACK_COLOR)
     .setTimestamp();

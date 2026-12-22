@@ -24,16 +24,16 @@ export function trackEmbed(kind: 'nowPlaying' | 'added', track: DemoTrack, state
   embed.description = embed.description!.replaceAll('TRACK_ARTIST', track.artist).replaceAll('TRACK_TITLE', track.title).replaceAll('https://example.invalid/track', trackUrl(track));
   embed.thumbnail = { url: artwork(track) };
   embed.fields![0].value = track.artist;
-  embed.fields![1].value = track.live ? 'LIVE' : track.duration;
+  embed.fields![1].value = track.live ? 'Live' : track.duration;
   if (kind === 'nowPlaying') {
     const index = Math.round(Math.min(1, state.position / Math.max(1, duration(track))) * 18);
-    const progress = track.live ? '🔴 LIVE' : `${'▬'.repeat(index)}🔘${'▬'.repeat(18 - index)}\n${time(state.position)} / ${track.duration}`;
+    const progress = track.live ? '🔴 Live' : `${'▬'.repeat(index)}🔘${'▬'.repeat(18 - index)}\n${time(state.position)} / ${track.duration}`;
     embed.description = `${embed.description.split('\n')[0]}\n${progress}`;
     if (autoplay) embed.title = 'Now Playing · Autoplay';
     embed.color = state.paused ? contract.empty.color : contract.nowPlaying.color;
     embed.fields![2].value = `${state.volume}%`;
     embed.fields![3].value = state.loop[0].toUpperCase() + state.loop.slice(1);
-    if (track.live) embed.fields![4].value = 'radio';
+    if (track.live) embed.fields![4].value = 'Radio';
     if (track.autoplay) embed.footer = { text: 'Picked by autoplay' };
     // The real bot only shows this while nothing else is queued and the track is not a stream.
     if (autoplay && !state.queue.length && !track.live) {
@@ -48,16 +48,25 @@ export function queueEmbed(state: Playback, page = 0): Embed {
   const embed: Embed = structuredClone(contract.queue);
   const pages = Math.max(1, Math.ceil(state.queue.length / 10));
   const currentPage = Math.max(0, Math.min(page, pages - 1));
-  let eta = state.current ? duration(state.current) - state.position : 0;
-  const lines = state.queue.map((track, index) => {
-    const line = `\`${index + 1}.\` ${link(track)}\n    Author: ${track.artist} | ETA ${time(eta)} | ${track.duration}`;
-    eta += duration(track);
-    return line;
+  const left = state.current && !state.current.live ? Math.max(0, duration(state.current) - state.position) : 0;
+  let startsIn = state.current?.live ? null : left;
+  let total = left;
+  // Mirrors buildQueueEmbed: nothing behind a live stream has a start time.
+  const rows = state.queue.map((track, index) => {
+    const details = [track.artist, track.live ? '🔴 Live' : track.duration];
+    if (startsIn) details.push(`in ${time(startsIn)}`);
+    if (track.live) startsIn = null;
+    else {
+      total += duration(track);
+      if (startsIn !== null) startsIn += duration(track);
+    }
+    return `\`${index + 1}.\` ${link(track)}\n-# ${details.join(' · ')}`;
   });
-  embed.description = lines.slice(currentPage * 10, currentPage * 10 + 10).join('\n') || contract.emptyQueue.description;
-  embed.fields![0].value = state.current ? link(state.current) : 'Nothing is playing.';
-  embed.fields![1].value = time(eta);
-  embed.footer = { text: `Page ${currentPage + 1}/${pages}` };
+  const nowPlaying = state.current ? `${link(state.current)}\n-# ${state.current.artist} · ${state.current.live ? '🔴 Live' : `${time(left)} left`}` : 'Nothing is playing.';
+  const upNext = rows.slice(currentPage * 10, currentPage * 10 + 10).join('\n') || contract.emptyQueue.description.split('\n').at(-1);
+  embed.description = `**Now playing**\n${nowPlaying}\n\n**Up next**\n${upNext}`;
+  embed.thumbnail = state.current ? { url: artwork(state.current) } : undefined;
+  embed.footer = { text: [`Page ${currentPage + 1}/${pages}`, `${state.queue.length} ${state.queue.length === 1 ? 'track' : 'tracks'} queued`, ...(total > 0 ? [`${time(total)} left`] : [])].join(' · ') };
   return embed;
 }
 

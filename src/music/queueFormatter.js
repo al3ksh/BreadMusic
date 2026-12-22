@@ -7,64 +7,68 @@ const {
 } = require('discord.js');
 const { formatDuration } = require('../utils/time');
 const { BRAND_COLORS } = require('../theme');
+const { isStreamTrack } = require('./autoplay/normalize');
+const { resolveArtwork } = require('./embeds');
+const { formatTrackAuthor, formatTrackLink, formatTrackTitle } = require('./trackLabels');
 
 const PAGE_SIZE = 10;
 const QUEUE_BUTTON_PREFIX = 'queue';
+const TITLE_MAX_LENGTH = 80;
+const AUTHOR_MAX_LENGTH = 50;
+const LINK_MAX_LENGTH = 180;
+
+const clip = (value, max) => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
+const lengthOf = (track) => Number(track.info.duration ?? track.info.length) || 0;
+// Ten rows share one 4096 character description, so a very long address stays a plain title.
+function titleLink(track) {
+  const title = clip(formatTrackTitle(track), TITLE_MAX_LENGTH);
+  return (track.info.uri?.length ?? 0) > LINK_MAX_LENGTH ? title : formatTrackLink(track, title);
+}
+const authorOf = (track) => clip(formatTrackAuthor(track), AUTHOR_MAX_LENGTH);
 
 function buildQueueEmbed(player, page = 0, pageSize = PAGE_SIZE) {
   const tracks = player.queue.tracks ?? [];
+  const current = player.queue.current;
   const totalPages = Math.max(1, Math.ceil(Math.max(1, tracks.length) / pageSize));
   const clampedPage = Math.min(Math.max(page, 0), totalPages - 1);
   const startIndex = clampedPage * pageSize;
-  const slice = tracks.slice(startIndex, startIndex + pageSize);
 
-  let etaBase = player.queue.current
-    ? Math.max(0, (player.queue.current.info.duration ?? 0) - (player.position ?? 0))
-    : 0;
+  const currentLive = Boolean(current) && isStreamTrack(current);
+  const currentLeft = current && !currentLive ? Math.max(0, lengthOf(current) - (player.position ?? 0)) : 0;
 
-  for (let i = 0; i < startIndex; i += 1) {
-    etaBase += tracks[i]?.info?.duration ?? 0;
-  }
-
-  const lines = [];
-  let runningEta = etaBase;
-  slice.forEach((track, idx) => {
-    const etaText = formatDuration(runningEta);
-    const lengthText = formatDuration(track.info.duration ?? 0);
-    lines.push(
-      `\`${startIndex + idx + 1}.\` [${track.info.title ?? 'Untitled'}](${track.info.uri ?? ''})`,
-      `    Author: ${track.info.author ?? 'Unknown'} | ETA ${etaText} | ${lengthText}`,
-    );
-    runningEta += track.info.duration ?? 0;
+  // A live stream never ends on its own, so nothing behind one has a start time.
+  let startsIn = currentLive ? null : currentLeft;
+  let total = currentLeft;
+  const rows = tracks.map((track, index) => {
+    const live = isStreamTrack(track);
+    const details = [authorOf(track), live ? '🔴 Live' : formatDuration(lengthOf(track))];
+    if (startsIn !== null && startsIn > 0) details.push(`in ${formatDuration(startsIn)}`);
+    if (live) startsIn = null;
+    else {
+      total += lengthOf(track);
+      if (startsIn !== null) startsIn += lengthOf(track);
+    }
+    return `\`${index + 1}.\` ${titleLink(track)}\n-# ${details.join(' · ')}`;
   });
 
-  const remainingQueueDuration = tracks.reduce(
-    (total, track) => total + (track.info.duration ?? 0),
-    0,
-  );
-  const totalDuration =
-    (player.queue.current ? Math.max(0, (player.queue.current.info.duration ?? 0) - (player.position ?? 0)) : 0) +
-    remainingQueueDuration;
+  const nowPlaying = current
+    ? `${titleLink(current)}\n-# ${authorOf(current)} · ${currentLive ? '🔴 Live' : `${formatDuration(currentLeft)} left`}`
+    : 'Nothing is playing.';
+  const upNext = rows.length
+    ? rows.slice(startIndex, startIndex + pageSize).join('\n')
+    : 'Nothing queued yet. Add something with `/play`.';
+
+  const footer = [`Page ${clampedPage + 1}/${totalPages}`, `${tracks.length} ${tracks.length === 1 ? 'track' : 'tracks'} queued`];
+  if (total > 0) footer.push(`${formatDuration(total)} left`);
 
   const embed = new EmbedBuilder()
     .setTitle('Queue')
     .setColor(BRAND_COLORS.secondary)
-    .setDescription(
-      lines.length ? lines.join('\n') : 'No upcoming tracks. Add something with /play.',
-    )
-    .addFields(
-      {
-        name: 'Now Playing',
-        value: player.queue.current
-          ? `[${player.queue.current.info.title}](${player.queue.current.info.uri ?? ''})`
-          : 'Nothing is playing.',
-      },
-      {
-        name: 'Total queue duration',
-        value: formatDuration(totalDuration),
-      },
-    )
-    .setFooter({ text: `Page ${clampedPage + 1}/${totalPages}` });
+    .setDescription(`**Now playing**\n${nowPlaying}\n\n**Up next**\n${upNext}`)
+    .setFooter({ text: footer.join(' · ') });
+
+  const artworkUrl = current ? resolveArtwork(current) : null;
+  if (artworkUrl) embed.setThumbnail(artworkUrl);
 
   return {
     embed,

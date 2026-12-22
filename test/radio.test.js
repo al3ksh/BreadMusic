@@ -123,7 +123,7 @@ test('formatStationChoice fits Discord autocomplete limits', () => {
   const choice = formatStationChoice(normalizeBrowserStation({ ...RMF, name: 'X'.repeat(150) }));
   assert.equal(choice.name.length, 100);
   assert.equal(choice.value, RMF.stationuuid);
-  assert.equal(formatStationChoice(normalizeBrowserStation(RMF)).name, 'RMF FM — Poland · pop, fm · 128 kbps');
+  assert.equal(formatStationChoice(normalizeBrowserStation(RMF)).name, 'RMF FM · Poland · pop, fm · 128 kbps');
 });
 
 function setupCommand({ current = null, playing = false } = {}) {

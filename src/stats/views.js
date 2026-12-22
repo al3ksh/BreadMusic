@@ -194,7 +194,7 @@ function topView(model) {
   });
   const text = [
     '**Top tracks**',
-    ...model.tracks.map((track, index) => `${index + 1}. ${track.title} — ${track.author} (${track.count}×)`),
+    ...model.tracks.map((track, index) => `${index + 1}. ${track.title} · ${track.author} (${track.count}×)`),
     '',
     '**Top artists**',
     ...model.artists.map((item, index) => `${index + 1}. ${item.name} (${item.count}×)`),

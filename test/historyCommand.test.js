@@ -56,7 +56,7 @@ test('/history shows the latest page with a queue-again menu and paging', async 
   await command.execute({ guildId: 'g1', reply: async (value) => { reply = value; } });
   const lines = reply.embeds[0].data.description.split('\n');
   assert.equal(lines.length, PAGE_SIZE);
-  assert.match(lines[0], /^`1\.` \*\*Song 1\*\* — Band · <t:\d+:R>$/);
+  assert.match(lines[0], /^`1\.` \*\*Song 1\*\* · Band · <t:\d+:R>$/);
   assert.match(lines[1], /🤖$/);
   const menu = reply.components[0].components[0].toJSON();
   assert.equal(menu.custom_id, 'history:g1:play:0');

@@ -179,7 +179,7 @@ function formatStationChoice(station) {
   const details = [describeStationLocation(station), station.tags.slice(0, 2).join(', '), station.bitrate ? `${station.bitrate} kbps` : '']
     .filter(Boolean)
     .join(' · ');
-  const label = details ? `${station.name} — ${details}` : station.name;
+  const label = details ? `${station.name} · ${details}` : station.name;
   return { name: label.length > 100 ? `${label.slice(0, 99)}…` : label, value: station.id.slice(0, 100) };
 }
 

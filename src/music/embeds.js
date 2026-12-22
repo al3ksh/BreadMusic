@@ -3,7 +3,14 @@ const { EmbedBuilder, escapeMarkdown } = require('discord.js');
 const { formatDuration, buildProgressBar } = require('../utils/time');
 const { isAutoplayEnabled, getAutoplayNext } = require('./autoplay');
 const { isStreamTrack } = require('./autoplay/normalize');
-const { normalizeSourceName } = require('./sourceNames');
+const { formatSourceLabel, normalizeSourceName } = require('./sourceNames');
+const {
+  formatTrackAuthor,
+  formatTrackLabel,
+  formatTrackLink,
+  formatTrackTitle,
+  isLocalUploadTrack,
+} = require('./trackLabels');
 const { BRAND_COLORS } = require('../theme');
 const { uploadArtworkUrl } = require('./uploadArtworkUrls');
 
@@ -79,7 +86,7 @@ ${formatDuration(position)} / ${formatDuration(duration)}`;
 
   const embed = new EmbedBuilder()
     .setTitle(title)
-    .setDescription(`${formatTrackLink(track, `${trackAuthor} - ${trackTitle}`)}
+    .setDescription(`${formatTrackLink(track, trackTitle)}
 ${timeline}`)
     .setColor(player?.paused ? BRAND_COLORS.secondary : BRAND_COLORS.primary)
     .addFields(
@@ -138,7 +145,7 @@ function formatUpNext(player, track) {
   if (player.queue?.tracks?.length || isStreamTrack(track)) return null;
   const next = getAutoplayNext(player.guildId);
   if (!next) return '*Picking a track…*';
-  let label = `${next.author || 'Unknown'} - ${next.title || 'Unknown title'}`;
+  let label = formatTrackLabel({ info: next });
   if (label.length > UP_NEXT_MAX_LENGTH) label = `${label.slice(0, UP_NEXT_MAX_LENGTH - 1)}…`;
   return next.uri ? `[${label.replace(/[[\]]/g, '')}](${next.uri})` : label;
 }
@@ -155,45 +162,10 @@ function formatVolume(volume) {
   return `${volume}%`;
 }
 
-function formatTrackTitle(track) {
-  return track?.info?.title || track?.localUpload?.fileName || 'Unknown title';
-}
-
-function formatTrackAuthor(track) {
-  const author = track?.info?.author;
-  if (isLocalUploadTrack(track) && isUnknownTrackAuthor(author)) {
-    return 'Local upload';
-  }
-  return author || 'Unknown';
-}
-
 function formatTrackSource(track) {
-  if (isLocalUploadTrack(track)) return 'upload';
+  if (isLocalUploadTrack(track)) return 'Upload';
   if (track?.radioStation) return 'Radio';
-  return normalizeSourceName(track?.info) ?? 'Unknown';
-}
-
-function formatTrackLink(track, label) {
-  const uri = track?.info?.uri;
-  if (!uri || isLocalUploadTrack(track)) return label;
-  return `[${label}](${uri})`;
-}
-
-function isLocalUploadTrack(track) {
-  const info = track?.info || {};
-  return Boolean(
-    track?.localUpload ||
-      info.localUpload ||
-      info.isLocalUpload ||
-      info.sourceName === 'localUpload' ||
-      (typeof info.uri === 'string' && info.uri.includes('/api/uploads/')),
-  );
-}
-
-function isUnknownTrackAuthor(author) {
-  if (typeof author !== 'string') return true;
-  const normalized = author.trim().toLowerCase();
-  return !normalized || normalized === 'unknown' || normalized === 'unknown artist';
+  return formatSourceLabel(normalizeSourceName(track?.info));
 }
 
 function resolveArtwork(track) {
