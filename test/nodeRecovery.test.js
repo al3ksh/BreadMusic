@@ -163,6 +163,8 @@ test('playback survives an outage longer than the library default gives up after
   assert.equal(player.playing, true);
 
   await until(() => connects === 2);
+  // A node destroys its players over REST before it lets go of the socket, so take the player out first.
+  lavalink.players.delete('guild');
   lavalink.nodeManager.nodes.get('main').destroy('done');
   for (const socket of sockets) socket.terminate();
   await new Promise((resolve) => second.close(resolve));
