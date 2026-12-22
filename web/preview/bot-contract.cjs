@@ -5,6 +5,7 @@ const vm = require('node:vm');
 const discord = require('../../node_modules/discord.js');
 const root = path.resolve(__dirname, '../..');
 const cache = new Map();
+let autoplayOn = false;
 const allowed = new Set(['src/music/embeds.js', 'src/music/ui.js', 'src/music/queueFormatter.js', 'src/music/sourceNames.js', 'src/music/trackLabels.js', 'src/utils/time.js', 'src/theme.js', 'src/music/autoplay/normalize.js', 'src/utils/trackTitles.js']);
 function load(relative) {
   if (cache.has(relative)) return cache.get(relative);
@@ -13,7 +14,7 @@ function load(relative) {
   const module = { exports: {} };
   const requirePresenter = (name) => {
     if (name === 'discord.js') return discord;
-    if (name === './autoplay') return { isAutoplayEnabled: () => false, getAutoplayNext: () => null };
+    if (name === './autoplay') return { isAutoplayEnabled: () => autoplayOn, getAutoplayNext: () => null };
     if (name === './playerEmojis') return { playerEmoji: (_, fallback) => fallback };
     if (name === './playbackErrors') return {};
     if (name === './library') return { canHeartTrack: () => true };
@@ -31,13 +32,20 @@ const { buildQueueEmbed } = load('src/music/queueFormatter.js');
 const track = { info: { title: 'TRACK_TITLE', author: 'TRACK_ARTIST', duration: 337000, uri: 'https://example.invalid/track', sourceName: 'youtube', artworkUrl: 'https://example.invalid/artwork' }, requester: { username: 'You' } };
 const player = { guildId: 'preview', voiceChannelId: '123456789012345678', queue: { current: track, tracks: [track] }, position: 84000, volume: 100, repeatMode: 'off', paused: false };
 const clean = (embed) => { const data = embed.toJSON(); delete data.timestamp; return data; };
+function controlRows(autoplay) {
+  autoplayOn = autoplay;
+  const rows = new MusicUI(null).buildControlRows(player).map((row) => row.toJSON());
+  autoplayOn = false;
+  return rows;
+}
 const data = {
   nowPlaying: clean(embeds.buildNowPlayingEmbed(player, track)),
   added: clean(embeds.buildTrackEmbed(track, track.requester, player.voiceChannelId)),
   empty: clean(embeds.buildNowPlayingEmbed(player, null)),
   queue: clean(buildQueueEmbed(player).embed),
   emptyQueue: clean(buildQueueEmbed({ ...player, queue: { ...player.queue, tracks: [] } }).embed),
-  controls: new MusicUI(null).buildControlRows(player).map((row) => row.toJSON()),
+  controls: controlRows(false),
+  autoplayControls: controlRows(true),
 };
 const target = path.join(root, 'web/components/landing-preview/bot-contract.json');
 const serialized = `${JSON.stringify(data, null, 2)}\n`;

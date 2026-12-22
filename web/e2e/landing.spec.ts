@@ -163,3 +163,30 @@ test('root Activity handoff remains separate from marketing', async ({ page }) =
   await expect(page.getByRole('heading', { name: 'Try Bread.' })).toHaveCount(0);
   await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', /noindex/);
 });
+
+test('autoplay brings the demo player its feedback row, as on Discord', async ({ page }) => {
+  await page.goto('/');
+  const command = page.getByRole('combobox', { name: 'Try a Bread command' });
+  const player = page.locator('[class*="playerButtons"]');
+  await expect(player.getByRole('button')).toHaveCount(8);
+  await expect(player.getByRole('button', { name: 'More like this' })).toHaveCount(0);
+
+  await expect(async () => {
+    await command.fill('/autoplay toggle');
+    await command.press('Enter');
+    await expect(player.getByRole('button')).toHaveCount(12, { timeout: 2000 });
+  }).toPass();
+  await expect(player.getByRole('button', { name: 'Show lyrics' })).toBeVisible();
+  // Picking another next track only makes sense once the queue has run out.
+  const reroll = player.getByRole('button', { name: 'Pick another next track' });
+  await expect(reroll).toBeDisabled();
+  await player.getByRole('button', { name: 'More like this' }).click();
+  await expect(page.getByText('Autoplay will pick more like it.')).toBeVisible();
+  while (await reroll.isDisabled()) {
+    const count = await page.locator('[data-message]').count();
+    await player.getByRole('button', { name: 'Skip track' }).click();
+    await expect(page.locator('[data-message]')).not.toHaveCount(count);
+  }
+  await reroll.click();
+  await expect(page.getByText('Up next:').last()).toBeVisible();
+});

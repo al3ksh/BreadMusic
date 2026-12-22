@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowUp, BookOpen, Check, Hash, Headphones, Heart, MonitorPlay, ListMusic, LoaderCircle, Pause, Play, Plus, Repeat2, RotateCcw, Shuffle, SkipBack, SkipForward, Square, Star, Volume2 } from 'lucide-react';
+import { ArrowUp, BookOpen, Check, Dices, Hash, Headphones, Heart, MonitorPlay, ListMusic, LoaderCircle, Pause, Play, Plus, Repeat2, RotateCcw, Shuffle, SkipBack, SkipForward, Square, Star, ThumbsDown, ThumbsUp, Volume2 } from 'lucide-react';
 import { artwork, asset, commands, demoTracks, quickCommands, soundPresets, statsViews, type DemoTrack } from './demo';
 import { autoplayNext, demoReducer, initialState, queueEmbed, soundEmbed, trackEmbed, trackKey, type DemoAction, type DemoState, type Embed, type Message } from './demo-state';
 import contract from './bot-contract.json';
@@ -42,10 +42,15 @@ const controls = {
   lyrics: { icon: BookOpen, label: 'Show lyrics', command: '/lyrics' },
   activity: { icon: MonitorPlay, label: 'Open Activity preview', command: '' },
   heart: { icon: Heart, label: 'Save to your Library', command: '' },
+  like: { icon: ThumbsUp, label: 'More like this', command: '/autoplay like' },
+  dislike: { icon: ThumbsDown, label: 'Less like this', command: '/autoplay dislike' },
+  reroll: { icon: Dices, label: 'Pick another next track', command: '/autoplay next' },
 };
 
 function PlayerButtons({ state, busy, run, openActivity, dispatch }: { state: DemoState; busy: boolean; dispatch: (action: DemoAction) => void; run: (value: string) => void; openActivity: () => void }) {
-  return <div className={styles.playerButtons}>{contract.controls.map((row, index) => <div key={index}>{row.components.map((button) => {
+  // Like the bot's own message: a third row to steer autoplay with, while it is on and has a say.
+  const rows = state.autoplay && !state.current?.live ? contract.autoplayControls : contract.controls;
+  return <div className={styles.playerButtons}>{rows.map((row, index) => <div key={index}>{row.components.map((button) => {
     const id = button.custom_id.split(':')[1] as keyof typeof controls;
     const control = controls[id];
     const isPause = id === 'playpause';
@@ -58,7 +63,7 @@ function PlayerButtons({ state, busy, run, openActivity, dispatch }: { state: De
     const Icon = isPause && state.paused ? Play : control.icon;
     const label = isPause && state.paused ? 'Resume playback' : control.label;
     const command = isPause && state.paused ? '/resume' : id === 'loop' ? `/loop ${state.loop === 'off' ? 'track' : state.loop === 'track' ? 'queue' : 'off'}` : control.command;
-    return <button key={id} type="button" title={label} aria-label={label} disabled={busy || (id === 'shuffle' && !state.queue.length)} data-style={isPause && state.paused ? 'success' : button.style === 4 ? 'danger' : id === 'loop' && state.loop !== 'off' ? 'primary' : 'secondary'} onClick={() => id === 'activity' ? openActivity() : run(command)}><Icon size={18} /></button>;
+    return <button key={id} type="button" title={label} aria-label={label} disabled={busy || (id === 'shuffle' && !state.queue.length) || (id === 'reroll' && (state.queue.length > 0 || !autoplayNext(state)))} data-style={isPause && state.paused ? 'success' : button.style === 4 ? 'danger' : id === 'loop' && state.loop !== 'off' ? 'primary' : 'secondary'} onClick={() => id === 'activity' ? openActivity() : run(command)}><Icon size={18} /></button>;
   })}</div>)}</div>;
 }
 

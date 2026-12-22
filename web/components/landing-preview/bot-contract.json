@@ -187,5 +187,138 @@
         }
       ]
     }
+  ],
+  "autoplayControls": [
+    {
+      "type": 1,
+      "components": [
+        {
+          "type": 2,
+          "emoji": {
+            "name": "⏮️",
+            "animated": false
+          },
+          "custom_id": "music:back:preview",
+          "style": 2,
+          "disabled": false
+        },
+        {
+          "type": 2,
+          "emoji": {
+            "name": "⏸️",
+            "animated": false
+          },
+          "custom_id": "music:playpause:preview",
+          "style": 4,
+          "disabled": false
+        },
+        {
+          "type": 2,
+          "emoji": {
+            "name": "⏭️",
+            "animated": false
+          },
+          "custom_id": "music:skip:preview",
+          "style": 2,
+          "disabled": false
+        },
+        {
+          "type": 2,
+          "emoji": {
+            "name": "⏹️",
+            "animated": false
+          },
+          "custom_id": "music:stop:preview",
+          "style": 4,
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "type": 1,
+      "components": [
+        {
+          "type": 2,
+          "emoji": {
+            "name": "🔁",
+            "animated": false
+          },
+          "custom_id": "music:loop:preview",
+          "style": 2,
+          "disabled": false
+        },
+        {
+          "type": 2,
+          "emoji": {
+            "name": "🔀",
+            "animated": false
+          },
+          "custom_id": "music:shuffle:preview",
+          "style": 2,
+          "disabled": false
+        },
+        {
+          "type": 2,
+          "emoji": {
+            "name": "📖",
+            "animated": false
+          },
+          "custom_id": "music:lyrics:preview",
+          "style": 2
+        },
+        {
+          "type": 2,
+          "emoji": {
+            "name": "📺",
+            "animated": false
+          },
+          "custom_id": "music:activity:preview",
+          "style": 2
+        }
+      ]
+    },
+    {
+      "type": 1,
+      "components": [
+        {
+          "type": 2,
+          "emoji": {
+            "name": "🤍",
+            "animated": false
+          },
+          "custom_id": "music:heart:preview",
+          "style": 2,
+          "disabled": false
+        },
+        {
+          "type": 2,
+          "emoji": {
+            "name": "👍",
+            "animated": false
+          },
+          "custom_id": "music:like:preview",
+          "style": 2
+        },
+        {
+          "type": 2,
+          "emoji": {
+            "name": "👎",
+            "animated": false
+          },
+          "custom_id": "music:dislike:preview",
+          "style": 2
+        },
+        {
+          "type": 2,
+          "emoji": {
+            "name": "🎲",
+            "animated": false
+          },
+          "custom_id": "music:reroll:preview",
+          "style": 2,
+          "disabled": true
+        }
+      ]
+    }
   ]
 }
