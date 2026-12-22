@@ -132,10 +132,14 @@ test('playback survives an outage longer than the library default gives up after
   });
   let failures = 0;
   lavalink.nodeManager.on('error', () => { failures += 1; });
+  // Emitted once the library has read /info; cutting the server off before that rejects inside the library.
+  let connects = 0;
+  lavalink.nodeManager.on('connect', () => { connects += 1; });
   const recovery = createNodeRecovery({ lavalink });
   recovery.attach();
   await lavalink.init({ id: '1', username: 'bread' });
   await recovery.whenReady();
+  await until(() => connects === 1);
 
   const player = lavalink.createPlayer({ guildId: 'guild', voiceChannelId: 'c', volume: 60 });
   player.voice = { token: 't', endpoint: 'e', sessionId: 's', channelId: 'c' };
@@ -158,6 +162,7 @@ test('playback survives an outage longer than the library default gives up after
   assert.equal(player.volume, 200);
   assert.equal(player.playing, true);
 
+  await until(() => connects === 2);
   lavalink.nodeManager.nodes.get('main').destroy('done');
   for (const socket of sockets) socket.terminate();
   await new Promise((resolve) => second.close(resolve));
