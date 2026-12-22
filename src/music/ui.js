@@ -35,7 +35,7 @@ const FALLBACK_EMOJI = {
   loop: '🔁',
   shuffle: '🔀',
   lyrics: '📖',
-  dashboard: '🎵',
+  activity: '📺',
   heart: '🤍',
   like: '👍',
   dislike: '👎',
@@ -101,8 +101,8 @@ class MusicUI {
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(disabled || !canHeartTrack(player.queue.current));
 
-    // Every row holds four buttons. With autoplay on, the heart leads the feedback row. Otherwise it
-    // needs a slot here: a live stream has no lyrics, and any other track gives up shuffle (/shuffle).
+    // Every row holds four buttons. With autoplay on, the heart leads the feedback row and lyrics fit
+    // here. Otherwise the heart takes their slot: lyrics stay in /lyrics and in the Activity.
     const live = !disabled && isStreamTrack(player.queue.current);
     const feedback = !disabled && !live && isAutoplayEnabled(player.guildId);
     const rowTwo = new ActionRowBuilder().addComponents(
@@ -111,23 +111,20 @@ class MusicUI {
         .setEmoji(icon('loop'))
         .setStyle(loopStyle)
         .setDisabled(disabled),
-      live || feedback
+      new ButtonBuilder()
+        .setCustomId(this.buildCustomId(BUTTONS.SHUFFLE, player.guildId))
+        .setEmoji(icon('shuffle'))
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(disabled || player.queue.tracks.length === 0),
+      feedback
         ? new ButtonBuilder()
-          .setCustomId(this.buildCustomId(BUTTONS.SHUFFLE, player.guildId))
-          .setEmoji(icon('shuffle'))
-          .setStyle(ButtonStyle.Secondary)
-          .setDisabled(disabled || player.queue.tracks.length === 0)
-        : heart,
-      live
-        ? heart
-        : new ButtonBuilder()
           .setCustomId(this.buildCustomId(BUTTONS.LYRICS, player.guildId))
           .setEmoji(icon('lyrics'))
           .setStyle(ButtonStyle.Secondary)
-          .setDisabled(disabled),
+        : heart,
       new ButtonBuilder()
         .setCustomId(this.buildCustomId(BUTTONS.ACTIVITY, player.guildId))
-        .setEmoji(icon('dashboard'))
+        .setEmoji(icon('activity'))
         .setStyle(ButtonStyle.Secondary),
     );
 

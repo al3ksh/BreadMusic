@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowUp, BookOpen, Check, Hash, Headphones, Heart, LayoutGrid, ListMusic, LoaderCircle, Pause, Play, Plus, Repeat2, RotateCcw, Shuffle, SkipBack, SkipForward, Square, Star, Volume2 } from 'lucide-react';
+import { ArrowUp, BookOpen, Check, Hash, Headphones, Heart, MonitorPlay, ListMusic, LoaderCircle, Pause, Play, Plus, Repeat2, RotateCcw, Shuffle, SkipBack, SkipForward, Square, Star, Volume2 } from 'lucide-react';
 import { artwork, asset, commands, demoTracks, quickCommands, soundPresets, statsViews, type DemoTrack } from './demo';
 import { autoplayNext, demoReducer, initialState, queueEmbed, soundEmbed, trackEmbed, trackKey, type DemoAction, type DemoState, type Embed, type Message } from './demo-state';
 import contract from './bot-contract.json';
@@ -40,7 +40,7 @@ const controls = {
   loop: { icon: Repeat2, label: 'Cycle loop mode', command: '/loop track' },
   shuffle: { icon: Shuffle, label: 'Shuffle queue', command: '/shuffle' },
   lyrics: { icon: BookOpen, label: 'Show lyrics', command: '/lyrics' },
-  activity: { icon: LayoutGrid, label: 'Open Activity preview', command: '' },
+  activity: { icon: MonitorPlay, label: 'Open Activity preview', command: '' },
   heart: { icon: Heart, label: 'Save to your Library', command: '' },
 };
 

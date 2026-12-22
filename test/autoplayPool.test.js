@@ -344,8 +344,8 @@ test('now playing shows the prepared track and a feedback row while autoplay is 
   setAutoplay(guildId, false);
   assert.equal(ui.buildControlRows(player).length, 2, 'the player stays two rows without autoplay');
   const plainRow = ui.buildControlRows(player)[1].toJSON().components;
-  assert.deepEqual(plainRow.map((button) => button.custom_id.split(':')[1]), ['loop', 'heart', 'lyrics', 'activity'], 'the heart takes the shuffle slot, so both rows hold four buttons');
-  const heart = plainRow[1];
+  assert.deepEqual(plainRow.map((button) => button.custom_id.split(':')[1]), ['loop', 'shuffle', 'heart', 'activity'], 'the heart takes the lyrics slot, so both rows hold four buttons');
+  const heart = plainRow[2];
   assert.equal(heart.disabled, false);
 
   setAutoplay(guildId, true);

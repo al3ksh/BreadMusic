@@ -159,6 +159,16 @@
         {
           "type": 2,
           "emoji": {
+            "name": "🔀",
+            "animated": false
+          },
+          "custom_id": "music:shuffle:preview",
+          "style": 2,
+          "disabled": false
+        },
+        {
+          "type": 2,
+          "emoji": {
             "name": "🤍",
             "animated": false
           },
@@ -169,17 +179,7 @@
         {
           "type": 2,
           "emoji": {
-            "name": "📖",
-            "animated": false
-          },
-          "custom_id": "music:lyrics:preview",
-          "style": 2,
-          "disabled": false
-        },
-        {
-          "type": 2,
-          "emoji": {
-            "name": "🎵",
+            "name": "📺",
             "animated": false
           },
           "custom_id": "music:activity:preview",
