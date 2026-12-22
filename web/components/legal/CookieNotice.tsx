@@ -40,7 +40,7 @@ export function CookieNotice() {
     <div className="fixed left-4 bottom-4 z-[210] w-[min(92vw,360px)] rounded-lg border border-border bg-bg-card/95 backdrop-blur-md p-3 shadow-2xl animate-slide-up">
       <p className="text-xs font-semibold text-text-primary">Cookie notice</p>
       <p className="text-xs text-text-secondary mt-1.5 leading-relaxed">
-        We use essential cookies for Discord login and dashboard session (`bread.sid`).
+        We use essential cookies for Discord login and dashboard session (<code>bread.sid</code>).
         See our privacy, cookies, and terms pages for details.
       </p>
 

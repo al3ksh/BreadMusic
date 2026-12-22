@@ -89,11 +89,15 @@
 .introScene { position: relative; isolation: isolate; background: #0b0b0c; }
 .introScene .hero { isolation: auto; }
 .breadSky { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; mask-image: linear-gradient(to bottom, transparent, black 5%, black 90%, transparent); }
-.breadMeteor { position: absolute; width: var(--size); height: var(--size); opacity: 0; }
-.breadGlyph { display: block; width: 100%; height: 100%; background: #a4a4a4; mask-image: url('/assets/landing-preview/bread-graphite.png'); mask-mode: luminance; mask-size: contain; mask-repeat: no-repeat; mask-position: center; }
+.breadMeteor { position: absolute; width: var(--size); height: var(--size); }
+.breadMeteor[data-caught] { visibility: hidden; }
+.breadGlow { position: absolute; inset: 0; background: #f0c27a !important; transition: opacity 180ms ease-out; }
+.breadMeteor[data-near] .breadGlow { opacity: .42; }
+.breadGlyph { opacity: 0; display: block; width: 100%; height: 100%; background: #a4a4a4; mask-image: url('/assets/landing-preview/bread-graphite.png'); mask-mode: luminance; mask-size: contain; mask-repeat: no-repeat; mask-position: center; }
 @media (prefers-reduced-motion: no-preference) {
   .heroWave i { animation: wavePulse 4.8s var(--delay) ease-in-out infinite; }
-  .breadMeteor { animation: breadDrift 32s var(--delay) linear infinite, breadFade 32s var(--delay) ease-in-out infinite; }
+  .breadMeteor { animation: breadDrift 32s var(--delay) linear infinite; }
+  .breadGlyph:first-child { animation: breadFade 32s var(--delay) ease-in-out infinite; }
   .breadSky[data-running='false'] .breadMeteor { animation-play-state: paused; }
   .breadSky[data-running='false'] .breadGlyph { animation-play-state: paused; }
 }
@@ -340,6 +344,21 @@
 @media (hover: hover) and (pointer: fine) {
   .scrollNotch:hover svg { transform: translateY(-2px); }
 }
+.breakfastDialog { position: fixed; inset: 0; margin: auto; width: min(960px, 94vw); max-height: 94svh; padding: 20px; background: #111114; color: #ebe8f0; border: 1px solid #49434f; border-radius: 8px; overflow: hidden auto; }
+.breakfastDialog::backdrop { background: rgb(0 0 0 / .8); }
+.breakfastHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.breakfastDialog .breakfastHead h2 { font-size: clamp(19px, 5.4vw, 22px); line-height: 1.3; font-weight: 650; }
+.breakfastHead p { margin-top: 4px; font-size: 14px; color: #aeaab8; }
+.breakfastHead button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -8px -8px 0 0; border-radius: 6px; color: #a8a4af; cursor: pointer; }
+.breakfastStage { display: flex; height: min(440px, 62svh); }
+.breakfastStage :global(.activity-runner) { flex: 1; justify-content: center; width: 100%; min-width: 0; min-height: 0; margin-top: 0; }
+.breakfastNote { text-wrap: balance; margin-top: 14px; font-size: 13px; color: #8f8b99; text-align: center; }
+@media (hover: hover) and (pointer: fine) { .breakfastHead button:hover { background: #29252f; color: #fff; } }
+@media (prefers-reduced-motion: no-preference) {
+  .breakfastDialog[open] { animation: breakfastIn 460ms var(--activity-spring-soft) both; }
+  .breakfastDialog[open]::backdrop { animation: galleryBackdropIn 240ms ease-out both; }
+}
+@keyframes breakfastIn { from { opacity: 0; transform: translateY(-22px) scale(.96); } }
 .screenDialog, .inviteDialog { position: fixed; inset: 0; margin: auto; background: #111114; color: #ebe8f0; border: 1px solid #49434f; border-radius: 8px; padding: 0; max-height: 92svh; width: min(1280px, 95vw); }
 .screenDialog::backdrop, .inviteDialog::backdrop { background: rgb(0 0 0 / .85); }
 .dialogHead { display: flex; align-items: center; justify-content: space-between; padding: 15px 20px; border-bottom: 1px solid #35303b; font-size: 13px; }
