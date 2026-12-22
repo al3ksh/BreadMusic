@@ -2280,10 +2280,6 @@ html.activity-vt-outage::view-transition-new(root) {
 
 .activity-panel-nav button > span { white-space: nowrap; }
 
-@media (max-width: 380px) {
-  .activity-shell .activity-panel-nav button { flex: 1 1 auto; padding: 0 4px; gap: 5px; font-size: 11px; }
-}
-
 .activity-panel-nav button.active {
   color: #f1f0ff;
   background: #292944;
@@ -2322,7 +2318,7 @@ html.activity-vt-outage::view-transition-new(root) {
   z-index: 60;
   background: rgba(5, 5, 6, 0.58);
   cursor: default;
-  animation: activity-backdrop-in 180ms ease-out;
+  transition: opacity 220ms ease-out;
 }
 
 .activity-drawer {
@@ -2339,37 +2335,27 @@ html.activity-vt-outage::view-transition-new(root) {
   background: #101011;
   border-left: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: -22px 0 54px rgba(0, 0, 0, 0.34);
-  animation: activity-drawer-in 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  /* A transition, not keyframes: it turns around when closing is interrupted, and once it is done
+     it leaves the transform to the drag gesture. */
+  --drawer-away: translateX(100%);
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@keyframes activity-drawer-in {
-  from { transform: translateX(100%); opacity: 0.65; }
-  to { transform: translateX(0); opacity: 1; }
+@starting-style {
+  .activity-drawer { transform: var(--drawer-away); }
+  .activity-drawer-backdrop { opacity: 0; }
 }
 
 .activity-drawer.is-closing {
   pointer-events: none;
-  animation: activity-drawer-out 190ms cubic-bezier(0.7, 0, 0.84, 0) forwards;
+  transform: var(--drawer-away);
+  transition: transform 190ms cubic-bezier(0.5, 0, 0.9, 0.4);
 }
 
 .activity-drawer-backdrop.is-closing {
   pointer-events: none;
-  animation: activity-backdrop-out 190ms ease-in forwards;
-}
-
-@keyframes activity-drawer-out {
-  from { transform: translateX(0); opacity: 1; }
-  to { transform: translateX(100%); opacity: 0.65; }
-}
-
-@keyframes activity-backdrop-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes activity-backdrop-out {
-  from { opacity: 1; }
-  to { opacity: 0; }
+  opacity: 0;
+  transition: opacity 190ms ease-in;
 }
 
 .activity-drawer-header {
@@ -2964,7 +2950,7 @@ html.activity-vt-outage::view-transition-new(root) {
   gap: 12px;
 }
 
-.activity-karaoke-track > img,
+.activity-karaoke-art > img,
 .activity-karaoke-track .activity-queue-art {
   width: 48px;
   height: 48px;
@@ -3001,7 +2987,21 @@ html.activity-vt-outage::view-transition-new(root) {
   cursor: pointer;
 }
 
+/* The cover opened karaoke, so it closes it too. */
+.activity-karaoke-track button.activity-karaoke-art {
+  display: block;
+  width: auto;
+  height: auto;
+  background: none;
+  border: 0;
+  transition: transform 220ms var(--activity-spring-soft);
+}
+
+.activity-karaoke-track button.activity-karaoke-art:active { transform: scale(0.95); }
+
 @media (hover: hover) and (pointer: fine) {
+  .activity-karaoke-track button.activity-karaoke-art:hover { transform: scale(1.06); }
+
   .activity-karaoke-track button:hover {
     color: #fff;
     background: #242426;
@@ -3421,7 +3421,7 @@ html.activity-vt-game .activity-track-swap {
 
 ::view-transition-old(activity-player-scene),
 ::view-transition-old(activity-game-scene) {
-  animation: activity-stage-out 200ms ease-in both;
+  animation: activity-stage-out 160ms ease-in both;
 }
 
 ::view-transition-new(activity-player-scene),
@@ -3643,7 +3643,7 @@ html.activity-vt-game .activity-track-swap {
     border-left: 0;
     border-radius: 14px 14px 0 0;
     box-shadow: 0 -22px 54px rgba(0, 0, 0, 0.38);
-    animation-name: activity-sheet-in;
+    --drawer-away: translateY(100%);
   }
   .activity-drawer-header {
     position: relative;
@@ -3664,16 +3664,6 @@ html.activity-vt-game .activity-track-swap {
   }
   .activity-drawer.is-dragging,
   .activity-drawer.is-dragging .activity-drawer-header { cursor: grabbing; }
-  .activity-drawer.is-closing.is-gesture-closing { animation: none; }
-  @keyframes activity-sheet-in {
-    from { transform: translateY(100%); opacity: 0.65; }
-    to { transform: translateY(0); opacity: 1; }
-  }
-  .activity-drawer.is-closing { animation-name: activity-sheet-out; }
-  @keyframes activity-sheet-out {
-    from { transform: translateY(0); opacity: 1; }
-    to { transform: translateY(100%); opacity: 0.65; }
-  }
 }
 
 @media (max-width: 980px) and (min-width: 601px) {
@@ -3816,7 +3806,7 @@ html.activity-vt-game .activity-track-swap {
     grid-template-columns: 42px minmax(0, 1fr) 40px;
     gap: 9px;
   }
-  .activity-karaoke-track > img,
+  .activity-karaoke-art > img,
   .activity-karaoke-track .activity-queue-art {
     width: 42px;
     height: 42px;
@@ -4138,14 +4128,14 @@ html.activity-vt-game .activity-track-swap {
     grid-template-columns: 30px minmax(0, 1fr);
     gap: 8px;
   }
-  .activity-karaoke-track > img,
+  .activity-karaoke-art > img,
   .activity-karaoke-track .activity-queue-art,
   .activity-karaoke-author,
   .activity-karaoke-lines p,
   .activity-karaoke-progress {
     display: none;
   }
-  .activity-karaoke-track > img,
+  .activity-karaoke-art > img,
   .activity-karaoke-track .activity-queue-art {
     display: block;
     width: 30px;
@@ -4153,7 +4143,7 @@ html.activity-vt-game .activity-track-swap {
     border-radius: 5px;
   }
   .activity-karaoke-track > div strong { font-size: 10px; }
-  .activity-karaoke-track > button { display: none; }
+  .activity-karaoke-track > button:not(.activity-karaoke-art) { display: none; }
   .activity-karaoke-lines {
     display: block;
     padding: 4px 2px 8px;
@@ -4340,6 +4330,20 @@ html.activity-vt .activity-compact-art {
 }
 
 /* Track change: artwork and title slide in from the right. */
+/* The last cover stays underneath until the new one has landed, so the frame is never empty. */
+.activity-track-art { isolation: isolate; }
+
+.activity-track-art > .activity-art-previous {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  animation: activity-art-leave 240ms ease-out 260ms both;
+}
+
+@keyframes activity-art-leave {
+  to { opacity: 0; visibility: hidden; }
+}
+
 .activity-track-art > :first-child,
 .activity-compact-art > :first-child {
   animation: activity-art-swap 620ms var(--activity-spring-soft) both;
@@ -4366,51 +4370,48 @@ html.activity-vt .activity-compact-art {
   animation: activity-notice-in 520ms var(--activity-spring) both;
 }
 
-/* Panels: spring in, then the header and body follow 30ms apart. */
-.activity-drawer {
-  animation: activity-drawer-spring 560ms ease-out both;
-  /* The solid shadow fills the strip the bounce briefly uncovers at the screen edge. */
-  box-shadow: -22px 0 54px rgba(0, 0, 0, 0.34), 18px 0 0 #101011;
+/* Panels: the first one slides in with its content; changing tabs swaps only the content. */
+.activity-drawer.is-switching .activity-drawer-title,
+.activity-drawer.is-switching .activity-drawer-body {
+  animation: activity-content-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-
-@media (max-width: 700px) {
-  .activity-drawer {
-    animation-name: activity-sheet-spring;
-    box-shadow: 0 -22px 54px rgba(0, 0, 0, 0.38), 0 18px 0 #101011;
-  }
-}
-
-/* A small hand-tuned bounce: a full spring would overshoot far enough to open a gap at the edge. */
-@keyframes activity-sheet-spring {
-  0% { transform: translateY(100%); opacity: 0.65; animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
-  58% { transform: translateY(-14px); opacity: 1; animation-timing-function: ease-in-out; }
-  80% { transform: translateY(4px); }
-  100% { transform: translateY(0); opacity: 1; }
-}
-
-@keyframes activity-drawer-spring {
-  0% { transform: translateX(100%); opacity: 0.65; animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
-  58% { transform: translateX(-14px); opacity: 1; animation-timing-function: ease-in-out; }
-  80% { transform: translateX(4px); }
-  100% { transform: translateX(0); opacity: 1; }
-}
-
-.activity-drawer-header > div,
-.activity-drawer-header > button,
-.activity-drawer-body {
-  animation: activity-content-in 480ms var(--activity-spring-soft) 90ms both;
-}
-
-.activity-drawer-header > button { animation-delay: 120ms; }
-.activity-drawer-body { animation-delay: 150ms; }
 
 @keyframes activity-content-in {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
-.activity-drawer.is-closing .activity-drawer-header > *,
-.activity-drawer.is-closing .activity-drawer-body { animation: none; }
+/* The toast stays over the player instead of covering the panel's title. */
+@media (min-width: 701px) {
+  .activity-shell:has(.activity-drawer) .activity-notice {
+    left: calc((100% - min(420px, 38vw)) / 2);
+    width: min(520px, calc(100% - min(420px, 38vw) - 28px));
+  }
+}
+
+/* On phones the panel nav is a tab bar, with the queue count on its icon. */
+@media (max-width: 700px) {
+  .activity-shell .activity-panel-nav button {
+    position: relative;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 3px;
+    padding: 0 4px;
+    font-size: 10.5px;
+    line-height: 1.2;
+  }
+
+  .activity-shell .activity-panel-nav em {
+    position: absolute;
+    top: 3px;
+    left: calc(50% + 6px);
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    font-size: 9.5px;
+  }
+}
 
 /* Cards: queue rows, search results and history. */
 .activity-queue-list,
@@ -4424,8 +4425,8 @@ html.activity-vt .activity-compact-art {
   background: rgba(255, 255, 255, 0.025);
   border: 1px solid rgba(255, 255, 255, 0.05);
   border-radius: 11px;
-  animation: activity-card-in 560ms var(--activity-spring-soft) both;
-  animation-delay: calc(var(--stagger-index, 0) * 30ms);
+  animation: activity-card-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--stagger-index, 0) * 16ms);
   transition: transform 340ms var(--activity-spring), background 160ms ease, border-color 160ms ease, box-shadow 220ms ease;
 }
 
@@ -4521,8 +4522,8 @@ html.activity-vt .activity-compact-art {
 }
 
 @keyframes activity-card-in {
-  from { opacity: 0; transform: translateY(10px) scale(0.975); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes activity-card-out {
@@ -4536,8 +4537,6 @@ html.activity-vt .activity-compact-art {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .activity-drawer,
-  .activity-drawer-backdrop,
   .activity-notice,
   .activity-notice::after,
   .activity-playback-state span.vote::after,
@@ -4572,14 +4571,16 @@ html.activity-vt .activity-compact-art {
   .activity-sound-preset:hover:not(:disabled),
   .activity-sound-preset:active:not(:disabled),
   .activity-sound-reset:active:not(:disabled) { transform: none; }
+  .activity-drawer,
   .activity-drawer.is-closing,
-  .activity-drawer-backdrop.is-closing { opacity: 0; }
+  .activity-drawer-backdrop,
+  .activity-drawer-backdrop.is-closing { transition: none; }
   .activity-lyrics-list { scroll-behavior: auto; }
-  .activity-drawer-header > div,
-  .activity-drawer-header > button,
-  .activity-drawer-body,
+  .activity-drawer.is-switching .activity-drawer-title,
+  .activity-drawer.is-switching .activity-drawer-body,
   .activity-intro-wave,
   .activity-track-art > :first-child,
+  .activity-track-art > .activity-art-previous,
   .activity-compact-art > :first-child,
   .activity-track-swap,
   .activity-card,
@@ -4920,6 +4921,18 @@ html.activity-vt-karaoke .activity-player-main > .activity-controls-panel,
 html.activity-vt-karaoke .activity-karaoke-player .activity-controls-panel {
   view-transition-name: activity-controls;
 }
+/* The rest of each layout trades places in turn, so the lyrics never fade in over the old title. */
+html.activity-vt-karaoke .activity-player-stage { view-transition-name: activity-player-scene; }
+html.activity-vt-karaoke .activity-karaoke-stage { view-transition-name: activity-karaoke-scene; }
+
+::view-transition-group(activity-karaoke-scene) { animation: none; }
+::view-transition-old(activity-karaoke-scene) { animation: activity-scene-fade 140ms ease-in reverse both; }
+::view-transition-new(activity-karaoke-scene) { animation: activity-scene-fade 280ms ease-out 120ms both; }
+
+@keyframes activity-scene-fade {
+  from { opacity: 0; }
+}
+
 /* The morph replaces the entrance animations. A zero duration (not animation: none) lets them
    finish at once, so removing the class afterwards does not restart them and flash the stage. */
 html.activity-vt-karaoke .activity-karaoke-stage,
@@ -4944,7 +4957,13 @@ html.activity-vt-karaoke .activity-track-swap {
   width: auto;
   object-fit: none;
   object-position: left center;
-  animation-duration: 300ms;
+}
+
+/* The two titles differ in size and cross the cover on the way, so they swap instead of blending. */
+::view-transition-old(activity-title) { animation-duration: 90ms; }
+::view-transition-new(activity-title) {
+  animation-duration: 200ms;
+  animation-delay: 160ms;
 }
 
 .activity-search-actions button.activity-radio-star.is-saved {

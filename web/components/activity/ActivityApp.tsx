@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import type { DashboardCapabilities, HistoryPage, LyricsResult, PlayerStatus, QueueTrack, SoundState } from '@/lib/api';
 import { clockPosition, type SongClock } from '@/lib/playerClock';
-import { ActivityArtwork, ActivitySpinner } from '@/components/activity/ActivityArtwork';
+import { ActivityArtwork, activityArtworkSrc, ActivitySpinner } from '@/components/activity/ActivityArtwork';
 import { ActivityPlayerControls } from '@/components/activity/ActivityPlayerControls';
 import { ActivityOutageScreen } from '@/components/activity/ActivityOutageScreen';
 import { ActivityRunnerGame } from '@/components/activity/ActivityRunnerGame';
@@ -235,6 +235,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   const [queueView, setQueueView] = useState<'queue' | 'history'>('queue');
   const [addView, setAddView] = useState<'music' | 'radio'>('music');
   const [drawerClosing, setDrawerClosing] = useState(false);
+  const [panelSwitched, setPanelSwitched] = useState(false);
   const [drawerDragY, setDrawerDragY] = useState<number | null>(null);
   const [drawerDragging, setDrawerDragging] = useState(false);
   const [seekPreview, setSeekPreview] = useState<{
@@ -678,6 +679,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
       return;
     }
     setDrawerClosing(false);
+    setPanelSwitched(activePanel !== null && activePanel !== panel);
     setActivePanel(panel);
   }, [activePanel, drawerClosing]);
 
@@ -1379,6 +1381,11 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   const displayedPosition = seekDraft ?? position;
   // Signed upload URLs are for playback, not public track pages.
   const trackKey = status.currentTrack?.uri || 'idle';
+  const artwork = status.currentTrack?.artwork || '';
+  const [shownArt, setShownArt] = useState({ trackKey, artwork, previous: '' });
+  if (shownArt.trackKey !== trackKey) setShownArt({ trackKey, artwork, previous: shownArt.artwork });
+  else if (shownArt.artwork !== artwork) setShownArt({ ...shownArt, artwork });
+  const previousArtwork = shownArt.previous;
   // Stations that report their current song show it where the artist usually goes.
   const onAirLine = status.currentTrack?.nowPlaying ? `♪ ${status.currentTrack.nowPlaying}` : '';
   const currentTrackLink = /^https?:\/\//i.test(currentTrackUri) && !currentTrackUri.includes('/api/uploads/')
@@ -1778,7 +1785,9 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
         {karaokeEnabled ? (
           <section className={`activity-karaoke-stage ${status.paused ? 'is-paused' : 'is-playing'}`}>
             <div className="activity-karaoke-track">
-              <ActivityArtwork src={status.currentTrack?.artwork} />
+              <button type="button" className="activity-karaoke-art" onClick={() => switchKaraoke(false)} title="Back to player" aria-label="Back to player">
+                <ActivityArtwork src={status.currentTrack?.artwork} />
+              </button>
               <div>
                 <div className="activity-mini-brand"><img src="/assets/breadicon.png?v=3" alt="" /><span>{status.paused ? 'Paused' : 'Playing'}</span></div>
                 <strong>{status.currentTrack?.title || 'Nothing is playing'}</strong>
@@ -1887,6 +1896,9 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
             title={hasTrack ? 'Open karaoke' : 'Play a round'}
           >
             <ActivityArtwork key={trackKey} src={status.currentTrack?.artwork} large />
+            {previousArtwork && (
+              <img key={`previous-${trackKey}`} className="activity-art-previous" src={activityArtworkSrc(previousArtwork)} alt="" aria-hidden="true" />
+            )}
             {hasTrack && <span className={`activity-playing-indicator ${status.paused ? 'paused' : ''}`} />}
             <span className={`activity-track-art-hint${karaokePending ? ' is-pending' : ''}`} aria-hidden="true">
               {!hasTrack ? <><Gamepad2 size={15} /> Play a round</> : karaokePending ? <><ActivitySpinner /> Finding lyrics</> : <><Mic2 size={15} /> Karaoke</>}
@@ -1959,8 +1971,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
           <>
             <button type="button" className={`activity-drawer-backdrop ${drawerClosing ? 'is-closing' : ''}`} onClick={closePanel} aria-label="Close panel" />
             <aside
-              key={activePanel}
-              className={`activity-drawer ${drawerClosing ? 'is-closing' : ''}${drawerDragging ? ' is-dragging' : ''}${drawerClosing && drawerDragY !== null ? ' is-gesture-closing' : ''}`}
+              className={`activity-drawer ${drawerClosing ? 'is-closing' : ''}${panelSwitched ? ' is-switching' : ''}${drawerDragging ? ' is-dragging' : ''}${drawerClosing && drawerDragY !== null ? ' is-gesture-closing' : ''}`}
               aria-label={`${activePanel} panel`}
               style={drawerDragY === null ? undefined : {
                 transform: `translateY(${drawerDragY}px)`,
@@ -1974,7 +1985,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                 onPointerUp={handleDrawerPointerEnd}
                 onPointerCancel={() => finishDrawerGesture(false)}
               >
-                <div>
+                <div key={activePanel} className="activity-drawer-title">
                   <strong>{ACTIVITY_PANEL_TITLES[activePanel]}</strong>
                   <span>
                     {activePanel === 'queue'
@@ -1992,6 +2003,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
               </div>
 
               <div
+                key={activePanel}
                 className="activity-drawer-body"
                 ref={activePanel === 'queue' ? queueScrollContainerRef : undefined}
                 onDragOver={(event) => {

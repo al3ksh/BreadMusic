@@ -3,7 +3,7 @@
 import { memo, useEffect, useState } from 'react';
 import { Music2 } from 'lucide-react';
 
-function activityArtworkSrc(value: string | null | undefined) {
+export function activityArtworkSrc(value: string | null | undefined) {
   // Local paths and inline images need no proxy; remote artwork goes through it.
   if (!value || value.startsWith('/') || value.startsWith('data:image/')) return value || '';
   return `/api/activity/artwork?url=${encodeURIComponent(value)}`;

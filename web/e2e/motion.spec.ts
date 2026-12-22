@@ -164,3 +164,32 @@ test('clicking the cover opens karaoke', async ({ page }) => {
   await activity.getByRole('button', { name: 'Exit karaoke' }).click();
   await expect(stage).toHaveCount(0);
 });
+
+test('the sheet follows the finger and keeps its place while tabs change', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'The phone layout is set by hand below.');
+  await page.setViewportSize({ width: 390, height: 720 });
+  await mockQueueApi(page);
+  const activity = await openActivity(page);
+  const nav = activity.getByRole('navigation', { name: 'Player panels' });
+  await nav.getByRole('button', { name: /^Queue/ }).click();
+  const sheet = activity.locator('.activity-drawer');
+  const settled = () => expect.poll(() => sheet.evaluate((el) => el.getAnimations().some((a) => a.playState === 'running'))).toBe(false);
+  await settled();
+  const top = async () => (await sheet.boundingBox())!.y;
+  const rest = await top();
+
+  // Another tab swaps the content; the sheet itself does not leave and come back.
+  await sheet.evaluate((el) => { (el as HTMLElement).dataset.same = 'yes'; });
+  await nav.getByRole('button', { name: 'Add music' }).click();
+  await expect(activity.getByRole('complementary', { name: 'search panel' })).toHaveAttribute('data-same', 'yes');
+  expect(Math.abs((await top()) - rest)).toBeLessThan(1);
+
+  const header = (await activity.locator('.activity-drawer-header').boundingBox())!;
+  await page.mouse.move(header.x + 120, header.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(header.x + 120, header.y + 80, { steps: 4 });
+  await expect.poll(async () => Math.round((await top()) - rest)).toBe(60);
+  await page.waitForTimeout(120);
+  await page.mouse.up();
+  await expect.poll(async () => Math.abs((await top()) - rest)).toBeLessThan(1);
+});

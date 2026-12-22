@@ -183,4 +183,9 @@ test('Artwork opens karaoke once synced lyrics arrive', async ({ page }) => {
   await expect(activity.locator('.activity-karaoke-lines .is-current')).toHaveText('First line');
   // Opening karaoke reuses the lyrics it just fetched instead of loading them again.
   expect(lyricsRequests).toBe(1);
+
+  // The cover closes karaoke the way it opened it.
+  await activity.getByRole('button', { name: 'Back to player' }).click();
+  await expect(activity.locator('.activity-karaoke-stage')).toHaveCount(0);
+  await expect(activity.getByRole('button', { name: 'Open karaoke' })).toBeVisible();
 });
