@@ -168,10 +168,87 @@ test('a boss that is not beaten leaves with its section', () => {
   assert.equal(world.boss, null);
 });
 
-test('every boss has a tune of its own', () => {
-  const tune = (section) => Array.from({ length: 128 }, (_, step) => arrange(section * 128 + step).filter(({ voice, layer }) => voice === 'lead' && layer === 'lead').map(({ midi }) => midi)).join();
-  assert.equal(new Set([5, 10, 15].map(tune)).size, 3);
-  assert.equal(tune(20), tune(5));
+test('a boss that goes down late still leaves a bar with nothing in it that hurts', () => {
+  let checked = 0;
+  for (let seed = 0; seed < 12; seed += 1) {
+    // One hit at the very end of the fight finishes it, with the next verse already on its way.
+    let downAt = null;
+    const { cues } = play(seed, {
+      until: 200,
+      view: seed % 2 ? 300 : 150,
+      tweak: ({ beat, boss, events }) => {
+        if (boss) boss.maxHits = beat < 186 ? 99 : boss.hits + 1;
+        if (boss?.downAt && downAt === null) downAt = boss.downAt;
+        if (downAt === null) return;
+        const threats = events.filter((event) => !event.resolved && event.type !== 'note' && event.pressBeat < downAt + engine.REST_BEATS);
+        assert.deepEqual(threats.map(({ kind, pressBeat }) => `${kind} on ${pressBeat}`), []);
+        checked += 1;
+      },
+    });
+    assert.ok(cues.some((cue) => cue.type === 'bossDown'), `seed ${seed}`);
+  }
+  assert.ok(checked > 100);
+});
+
+test('every boss keeps its own tune, whichever lap it turns up in', () => {
+  const tune = (section, boss) => Array.from({ length: 128 }, (_, step) => arrange(section * 128 + step, { boss, downAt: null }).filter(({ voice, layer }) => voice === 'lead' && layer === 'lead').map(({ midi }) => midi)).join();
+  const ids = BOSSES.map(({ id }) => id);
+  assert.equal(new Set(ids.map((id) => tune(5, id))).size, 3);
+  for (const id of ids) assert.equal(tune(20, id), tune(5, id));
+});
+
+test('the music stops when a boss goes down and comes back as a fanfare', () => {
+  const fight = { boss: 'oven', downAt: 5 * 32 + 16.8 };
+  const voices = (beat) => new Set(Array.from({ length: 8 }, (_, step) => arrange(beat * 4 + step, fight)).flat().map(({ voice }) => voice));
+  assert.ok(voices(5 * 32 + 14).has('tom'));
+  const gap = Array.from({ length: 2 }, (_, step) => arrange((5 * 32 + 17.5) * 4 + step, fight)).flat();
+  assert.deepEqual([...new Set(gap.map(({ voice }) => voice))], ['hat']);
+  const back = arrange((5 * 32 + 18) * 4, fight);
+  assert.ok(back.some(({ voice }) => voice === 'crash'));
+  assert.ok(back.some(({ voice, layer }) => voice === 'lead' && layer === 'base'));
+  // The next verse is its usual self.
+  assert.deepEqual(arrange(6 * 128 + 4, fight), arrange(6 * 128 + 4));
+});
+
+test('the music always has time to stop, however close to the half bar a boss goes down', () => {
+  // The audio works 0.18 s ahead, so what it has already sent off cannot be the fanfare's first step.
+  for (let downAt = 5 * 32 + 8; downAt < 5 * 32 + 28; downAt += 0.05) {
+    const sent = Math.floor(engine.beatAtTime(engine.timeAtBeat(downAt) + 0.18) * 4);
+    const next = arrange(sent + 1, { boss: 'oven', downAt });
+    assert.ok(next.every(({ voice }) => voice === 'hat') || next.some(({ voice }) => voice === 'crash'), `down on ${downAt}`);
+  }
+});
+
+test('a boss calls its shots on the beat, in the rhythm they are to be jumped in', () => {
+  const { shotCalls } = load('render');
+  for (const view of [150, 170, 200, 240, 300]) {
+    const heard = new Map();
+    const pressed = new Map();
+    const fights = new Map();
+    play(2, {
+      until: 32 * 16,
+      view,
+      tweak: (world) => {
+        if (!world.boss) return;
+        const start = world.boss.section * engine.BEATS_PER_SECTION;
+        for (const { beat, shot } of shotCalls(world, view)) {
+          assert.ok(Number.isInteger(beat));
+          assert.ok(beat >= start + 2, `called on beat ${beat - start}, before it landed`);
+          heard.set(`${beat}${shot}`, { beat, shot, section: world.boss.section });
+          fights.set(world.boss.section, world.boss.boss.id);
+        }
+        for (const event of world.events) if (event.kind in SHOT_TURNS) pressed.set(event.id, event.pressBeat);
+      },
+    });
+    const presses = new Set(pressed.values());
+    assert.equal(fights.size, 3);
+    // Each fight keeps to one distance between hearing a shot and jumping it.
+    for (const [section, id] of fights) {
+      const calls = [...heard.values()].filter((call) => call.shot !== 'long' && call.section === section).map(({ beat }) => beat);
+      assert.ok(calls.length >= 5);
+      assert.ok([1, 2, 3].some((lead) => calls.every((beat) => presses.has(beat + lead))), `${id}, ${view} wide: calls do not match the jumps`);
+    }
+  }
 });
 
 test('every bread keeps the same outline box and is won one step at a time', () => {
@@ -190,12 +267,22 @@ test('every bread keeps the same outline box and is won one step at a time', () 
   assert.deepEqual(open({ best: 2000, combo: 20, bosses: 3 }), ['toast', 'butter', 'rye', 'bagel', 'croissant']);
 });
 
+/** A boss in every mix of poses, cold and furious. */
+function bossPoses({ pose }) {
+  return Array.from({ length: 32 }, (_, bits) => pose({ tuck: !!(bits & 1), bite: !!(bits & 2), blink: !!(bits & 4), trick: !!(bits & 8) }, !!(bits & 16)));
+}
+
 test('the art is made of whole rows in known colours', () => {
-  for (const image of [...Object.values(OBSTACLE_SPRITES), ...BOSSES.flatMap((boss) => [boss.image, boss.furious])]) {
+  for (const image of [...Object.values(OBSTACLE_SPRITES), ...BOSSES.flatMap(({ looks }) => Object.values(looks)).flatMap(bossPoses)]) {
     for (const row of image.rows) assert.equal(row.length, image.width);
     for (const key of image.rows.join('').replaceAll('.', '')) assert.ok(PALETTE[key], `unknown colour ${key}`);
   }
-  for (const boss of BOSSES) assert.deepEqual([boss.image.width, boss.image.height], [32, 24]);
+  for (const { looks } of BOSSES) {
+    assert.deepEqual([looks.small.width, looks.small.height], [32, 24]);
+    assert.deepEqual([looks.big.width, looks.big.height], [48, 36]);
+    // No two moods look alike.
+    for (const look of Object.values(looks)) assert.equal(new Set(bossPoses(look).map(({ rows }) => rows.join())).size, 32);
+  }
 });
 
 test('the door of a boss room passes the toast on the first beat of the fight and the first after it', () => {

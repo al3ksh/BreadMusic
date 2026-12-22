@@ -85,6 +85,8 @@ const BREAKDOWN_MIX_FROM = 14;
 export const SHOT_SPEED = 1.25;
 /** Points for beating the first boss. Each one after is worth that much more again. */
 const BOSS_POINTS = 250;
+/** Beats after a boss goes down with nothing in them that can hurt: time to enjoy it. */
+export const REST_BEATS = 4;
 
 export type SectionKind = 'intro' | 'verse' | 'chorus' | 'breakdown' | 'drop' | 'boss';
 const SONG_CYCLE: SectionKind[] = ['verse', 'chorus', 'breakdown', 'drop', 'boss'];
@@ -158,6 +160,8 @@ export type RunnerEvent = {
   pressOffset: number | null;
   resolved: boolean;
   collected: boolean;
+  /** The beat a boss sends it on, once the screen has settled which. */
+  sentBeat?: number;
 };
 
 export type RunnerCue =
@@ -226,6 +230,8 @@ export type RunnerWorld = {
   /** Who turns up, lap by lap, settled as far ahead as anyone has asked. */
   bossOrder: Boss[];
   bossesBeaten: number;
+  /** Which laps they were beaten on, for the road on the results. */
+  toasted: number[];
   over: boolean;
 };
 
@@ -280,6 +286,7 @@ export function createWorld(seed = Math.floor(Math.random() * 2 ** 32)): RunnerW
     boss: null,
     bossOrder: [...BOSSES],
     bossesBeaten: 0,
+    toasted: [],
     over: false,
   };
 }
@@ -333,13 +340,16 @@ function hitBoss(world: RunnerWorld, cues: RunnerCue[]) {
   }
   boss.downAt = world.beat;
   world.bossesBeaten += 1;
+  world.toasted.push(boss.lap);
   const points = BOSS_POINTS * (boss.lap + 1);
   world.score += points;
   const healed = world.spare < SPARE_HITS;
   if (healed) world.spare = SPARE_HITS;
-  // Whatever it had already thrown goes with it, or comes down as notes.
+  // Whatever it had already thrown goes with it, or comes down as notes. So does the start of the
+  // next section when it went down late, so there is always a bar to breathe.
   world.events = world.events.flatMap((event) => {
-    if (event.resolved || (!isShot(event.kind) && event.kind !== boss.boss.long)) return [event];
+    const thrown = isShot(event.kind) || event.kind === boss.boss.long;
+    if (event.resolved || event.type === 'note' || (!thrown && event.pressBeat >= world.beat + REST_BEATS)) return [event];
     const note = { ...event, centerBeat: beatAtTime(timeAtBeat(event.pressBeat) + AIRTIME / 2) };
     // Out of the way at once, even for whoever is halfway through this frame's list.
     event.resolved = true;

@@ -7,13 +7,31 @@ import { sprite, type ObstacleKind, type Sprite } from './sprites';
 
 export type BossId = 'toaster' | 'kettle' | 'oven';
 
+/** What a boss is up to. Each of these is a small change to its picture, and they mix. */
+export type BossPose = {
+  /** Crouched before a shot. */
+  tuck?: boolean;
+  /** Mouth open: firing, roaring or laughing. */
+  bite?: boolean;
+  blink?: boolean;
+  /** Its own trick: the toaster's lever down, the kettle's lid up, the oven's rings flaring. */
+  trick?: boolean;
+};
+
+/** Drawn twice: a small one that fits beside the toast on a phone, a big one for everywhere else. */
+export type BossSize = 'small' | 'big';
+
+export type BossLook = Pick<Art, 'muzzle' | 'glow'> & {
+  width: number;
+  height: number;
+  glowFromFeet: boolean;
+  pose: (pose: BossPose, furious: boolean) => Sprite;
+};
+
 export type Boss = {
   id: BossId;
   name: string;
-  image: Sprite;
-  furious: Sprite;
-  /** Where its shots come out, from its left edge and up from the counter. */
-  mouth: { x: number; lift: number };
+  looks: Record<BossSize, BossLook>;
   /** What it sends: along the counter, overhead, and the long one that has to be floated over. */
   low: ObstacleKind;
   high: ObstacleKind;
@@ -109,6 +127,194 @@ const OVEN = [
   '...KKKK..................KKKK...',
 ];
 
+// The same three up close, for screens with the room: big enough to be worth running from.
+const BIG_TOASTER = [
+  '......KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK......',
+  '....KKssssssssssssssssssssssssssssssssssssKK....',
+  '...KssssSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSTssK...',
+  '..KsssSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSTTsK..',
+  '.KsssSSKKKKKKKKKKKKKKKSSKKKKKKKKKKKKKKKSSSSTTsK.',
+  '.KssSSSKKhhhhhhhhhhhKKSSKKhhhhhhhhhhhKKSSSSTTTK.',
+  'KssSSSSKKHHHHHHHHHHHKKSSKKHHHHHHHHHHHKKSSSSSTTTK',
+  'KssSSSSKKeeeeeeeeeeeKKSSKKeeeeeeeeeeeKKSSSSSTTTK',
+  'KsSSSSSKKKKKKKKKKKKKKKSSKKKKKKKKKKKKKKKSSSSSTTTK',
+  'KsSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSTTTK',
+  'KsSSSKKSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSKKSSSSSTTTK',
+  'KsSSSKKKKSSSSSSSSSSSSSSSSSSSSSSSSSSKKKKSSSSSTTTK',
+  'KsSSSKKKKKKSSSSSSSSSSSSSSSSSSSSSSKKKKKKSSSSSTTTK',
+  'KsSSSKeKKKKKKSSSSSSSSSSSSSSSSSSKKKKKKeKSSSSKKTTK',
+  'KsSSSKeHHKKKKKSSSSSSSSSSSSSSSSKKKKKHHeKSSSFFFFTK',
+  'KsSSSKeHHwwKKKSSSSSSSSSSSSSSSSKKKwwHHeKSSSRRRRTK',
+  'KsSSSKeeewKeeKSSSSSSSSSSSSSSSSKeeKweeeKSSSRRRRTK',
+  'KsSSSKKeeeeeKKSSSSSSSSSSSSSSSSKKeeeeeKKSSSSKKTTK',
+  'KsSSSSSKKKKKSSSSSSSSSSSSSSSSSSSSKKKKKSSSSSSKKTTK',
+  'KsSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSKKTTK',
+  'KsSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSKKTTK',
+  'KsSSSSSKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKSSSSSSKKTTK',
+  'KsSSSSSKwwwKwwwKwwwKwwwKwwwKwwwKwwwKKSSSSSSKKTTK',
+  'KsSSSSSKHwwHHwwHHwwHHwwHHwwHHwwHHwwHKSSSSSSKKTTK',
+  'KsSSSSSKHwwHHwwHHwwHHwwHHwwHHwwHHwwHKSSSSSSKKTTK',
+  'KsSSSSSKHHHHHHHHHHHHHHHHHHHHHHHHHHHHKSSSSSSKKTTK',
+  'KsSSSSSKHHHHHHHHHHHHHHHHHHHHHHHHHHHHKSSSSSSKKTTK',
+  'KsSSSSSKHHHHHHHHHHHHHHHHHHHHHHHHHHHHKSSSSSSSTTTK',
+  'KsSSSSSKwHHwwHHwwHHwwHHwwHHwwHHwwHHwKSSSSSSSTTTK',
+  'KsSSSSSKwHHwwHHwwHHwwHHwwHHwwHHwwHHwKSSSSSSSTTTK',
+  'KsSTSSSKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKSSSTSSTTTTK',
+  'KsTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTK',
+  '.KsTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTK.',
+  '..KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK..',
+  '.....KKKKKKK.......................KKKKKKK......',
+  '.....KKKKKKK.......................KKKKKKK......',
+];
+
+const BIG_KETTLE = [
+  '................................................',
+  '..........................KKKKKKKKK.............',
+  '.......................KKWWWWWWVVVVVKK..........',
+  '......................KWWWWKKKKKKKVVVVK.........',
+  '....................KKWWWK.........KVVVKK.......',
+  '....................KWWK.............KVVK.......',
+  '...................KWWK...............KVVK......',
+  'KKKKKKKKK.........KWWK....KKKKKKK......KVVK.....',
+  'KKHHHHHHK.........KWWK....KFFFRRK......KVVK.....',
+  'KKHHHHHH..........KWW.....KRRRRRK.......VVK.....',
+  '.KsSSTTTK.........KWK.....KKKKKKK.......KVK.....',
+  '..KsSTTTK.........KKTTTTTTTTTTTTTTTTTTTKK.......',
+  '..KsSSTTTK........KKKKKKKKKKKKKKKKKKKKKKK.......',
+  '..KsSSTTTK....KK..KsssssssssssssssssssssK..KK...',
+  '...KsSSTTTK...KKKKsssSSSSSSSSSSSSSSSSSTTsKKKK...',
+  '...KsSSSTTsK..KKKKKKSSSSSSSSSSSSSSSSSSSKKKKKK...',
+  '....KsSSSTTsK.KeKKKKKKSSSSSSSSSSSSSSSKKKKKKeK...',
+  '....KsTSSSTTsKKeHHKKKKKSSSSSSSSSSSSSKKKKKHHeK...',
+  '.....KsTSSSTTsKeHHwwKKKSSSSSSSSSSSSSKKKwwHHeK...',
+  '......KsTSSSTKKeeewKeeKSSSSSSSSSSSSSKeeKweeeKK..',
+  '.......KsTSSKsKKeeeeeKKSSSSSSSSSSSSSKKeeeeeKKsK.',
+  '........KsTSKssSKKKKKSSSSSSSSSSSSSSSSSKKKKKTTTK.',
+  '.........KsKssSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSTTTK',
+  '..........KKssSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSTTTK',
+  '..........KssSSSSSSKKKKKKKKKKKKKKKKKKKKKKSSSTTTK',
+  '..........KssSSSSSSKwwwKwwwKwwwKwwwKwwwKKSSSTTTK',
+  '..........KsSSSSSSSKHwwHHwwHHwwHHwwHHwwHKSSSTTTK',
+  '..........KsSSSSSSSKHwwHHwwHHwwHHwwHHwwHKSSSTTTK',
+  '..........KsSSSSSSSKHHHHHHHHHHHHHHHHHHHHKSSSTTTK',
+  '..........KsSSSSSSSKwHHwwHHwwHHwwHHwwHHwKSSSTTTK',
+  '...........KsTTTTTTKwHHwwHHwwHHwwHHwwHHwKTTTTTTK',
+  '...........KsTTTTTTKKKKKKKKKKKKKKKKKKKKKKTTTTTTK',
+  '............KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK.',
+  '.........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK',
+  '.........KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK',
+  '..........HHeeHHeeHHeeHHeeHHeeHHeeHHeeHHeeHHeeH.',
+];
+
+const BIG_OVEN = [
+  '.........e.............e.............e..........',
+  '........eHe...........eHe...........eHe.........',
+  '.......eHHHe.........eHHHe.........eHHHe........',
+  '......eeFFFee.......eeFFFee.......eeFFFee.......',
+  '..KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK..',
+  '.KssssssssssssssssssssssssssssssssssssssssssssK.',
+  '.KSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSK.',
+  '.KSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSK.',
+  '.KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK.',
+  'KsssKKsssssssssssssssssssssssssssssssssssKKssssK',
+  'KssSKKKKSSSSSSSSSFRKSFRKSFRKSFRKSSSSSSSKKKKSTTTK',
+  'KsSSKKKKKKSSSSSSSRRKSRRKSRRKSRRKSSSSSKKKKKKSTTTK',
+  'KsSSKeKKKKKKSSSSSKKKSKKKSKKKSKKKSSSKKKKKKeKSTTTK',
+  'KsSSKeHHKKKKKSSSSSSSSSSSSSSSSSSSSSKKKKKHHeKSTTTK',
+  'KsSSKeHHwwKKKSSSSSSSSSSSSSSSSSSSSSKKKwwHHeKSTTTK',
+  'KsSSKeeewKeeKSSSSSSSSSSSSSSSSSSSSSKeeKweeeKSTTTK',
+  'KsSSKKeeeeeKKSSSSSSSSSSSSSSSSSSSSSKKeeeeeKKSTTTK',
+  'KsSSSSKKKKKSSSSSSSSSSSSSSSSSSSSSSSSSKKKKKSSSTTTK',
+  'KsSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSTTTK',
+  'KsSSKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKSTTTK',
+  'KsSSKKwwwKwwwKwwwKwwwKwwwKwwwKwwwKwwwKwwwKKSTTTK',
+  'KsSSKzwwzzwwzzwwzzwwzzwwzzwwzzwwzzwwzzwwzzKSTTTK',
+  'KsSSKzwwzzwwzzwwzzwwzzwwzzwwzzwwzzwwzzwwzzKSTTTK',
+  'KsSSKzzzzzzzzezzzzzzzzzzzezzzzzzzzzzzezzzzKSTTTK',
+  'KsSSKzzezzzzzHzzzzzezzzzzHzzzzzezzzzzHzzzzKSTTTK',
+  'KsSSKzzHzzzzzHezzzzHzzzzzHezzzzHzzzzzHezzzKSTTTK',
+  'KsSSKzzHezzzeHHzzzzHezzzeHHzzzzHezzzeHHzzzKSTTTK',
+  'KsSSKzeHHzzzHHHezzeHHzzzHHHezzeHHzzzHHHezzKSTTTK',
+  'KsSSKzHHHezeHHHHzzHHHezeHHHHzzHHHezeHHHHzzKSTTTK',
+  'KsSSKwHFwwzHwwFHwwHFwwzHwwFHwwHFwwzHwwFHwwKSTTTK',
+  'KsSSKwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwKSTTTK',
+  'KsTTKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKTTTTK',
+  'KsTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTK',
+  '.KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK.',
+  '....KKKKKKK..........................KKKKKKK....',
+  '....KKKKKKK..........................KKKKKKK....',
+];
+
+type Art = {
+  rows: string[];
+  /** First and last row of the eyes, a plain row under them to crouch by, and one of the mouth to open it by. */
+  eyes: [number, number];
+  belly: number;
+  mouth: number;
+  trick: (rows: string[]) => string[];
+  /** Where its shots come out, from its left edge and up from the counter. */
+  muzzle: { x: number; lift: number };
+  /** What glows as it heats up, as rectangles, and whether they are kept in place from the feet. */
+  glow: [number, number, number, number][];
+  glowFromFeet?: boolean;
+};
+
+/** The toaster's red knob slides down its side: the rows it is on trade places with ones further down. */
+function lever(from: number, tall: number, down: number, column: number) {
+  return (rows: string[]) => rows.map((row, index) => {
+    const other = index >= from && index < from + tall ? index + down : index >= from + down && index < from + down + tall ? index - down : index;
+    return row.slice(0, column) + rows[other].slice(column);
+  });
+}
+
+/** The kettle's lid jumps, and the spout stays in one piece. */
+function lid(at: number, spout: number) {
+  return (rows: string[]) => [...rows.slice(0, at), rows[at].slice(0, spout).padEnd(rows[at].length, '.'), ...rows.slice(at)];
+}
+
+/** The oven's rings flare. */
+const flare = (rows: string[]) => [rows[0], rows[1], ...rows.slice(1)];
+
+const COATS: Record<BossId, Record<string, string>> = {
+  toaster: {},
+  kettle: { S: 'N', s: 'n', T: 'M' },
+  oven: { S: 'o', s: 'T', T: 'x' },
+};
+
+const ART: Record<BossId, { small: Art; big: Art }> = {
+  toaster: {
+    small: { rows: TOASTER, eyes: [10, 12], belly: 14, mouth: 17, trick: lever(8, 2, 4, 27), muzzle: { x: 9, lift: 20 }, glow: [[6, 3, 7, 1], [17, 3, 7, 1]] },
+    big: { rows: BIG_TOASTER, eyes: [13, 17], belly: 19, mouth: 26, trick: lever(14, 3, 8, 42), muzzle: { x: 14, lift: 30 }, glow: [[9, 6, 11, 1], [26, 6, 11, 1]] },
+  },
+  kettle: {
+    small: { rows: KETTLE, eyes: [12, 13], belly: 15, mouth: 18, trick: lid(5, 8), muzzle: { x: 2, lift: 14 }, glow: [[2, 6, 2, 2]] },
+    big: { rows: BIG_KETTLE, eyes: [16, 20], belly: 22, mouth: 28, trick: lid(12, 13), muzzle: { x: 4, lift: 24 }, glow: [[2, 8, 5, 2]] },
+  },
+  oven: {
+    small: { rows: OVEN, eyes: [7, 9], belly: 11, mouth: 14, trick: flare, muzzle: { x: 5, lift: 8 }, glow: [0, 1, 2, 3].map((flame) => [6 + flame * 6, 16, 1, 2]), glowFromFeet: true },
+    big: { rows: BIG_OVEN, eyes: [12, 16], belly: 17, mouth: 23, trick: flare, muzzle: { x: 8, lift: 11 }, glow: [0, 1, 2, 3, 4, 5].map((flame) => [7 + flame * 6, 27, 2, 2]), glowFromFeet: true },
+  },
+};
+
+const poses = new Map<string, Sprite>();
+
+function posed(id: BossId, size: BossSize, { tuck, bite, blink, trick }: BossPose, furious: boolean): Sprite {
+  const key = [id, size, tuck, bite, blink, trick, furious].join();
+  let image = poses.get(key);
+  if (!image) {
+    const art = ART[id][size];
+    let rows = [...art.rows];
+    if (blink) for (let row = art.eyes[0]; row <= art.eyes[1]; row += 1) rows[row] = rows[row].replace(/[eHw]/g, 'K');
+    // From the feet up, so the rows above keep their numbers.
+    if (bite) rows.splice(art.mouth, 0, ...Array.from({ length: size === 'big' ? 2 : 1 }, () => rows[art.mouth]));
+    if (tuck) rows.splice(art.belly, 1);
+    if (trick) rows = art.trick(rows);
+    image = painted(rows, furious ? FURIOUS : COATS[id]);
+    poses.set(key, image);
+  }
+  return image;
+}
+
 function painted(rows: string[], coat: Record<string, string>): Sprite {
   return sprite(rows.map((row) => [...row].map((key) => coat[key] ?? key).join('')));
 }
@@ -116,67 +322,70 @@ function painted(rows: string[], coat: Record<string, string>): Sprite {
 /** Red hot. */
 const FURIOUS = { S: 'R', s: 'H', T: 'h', R: 'F', N: 'R', n: 'H', M: 'h' };
 
+function look(id: BossId, size: BossSize): BossLook {
+  const { rows, muzzle, glow, glowFromFeet = false } = ART[id][size];
+  return { width: rows[0].length, height: rows.length, muzzle, glow, glowFromFeet, pose: (pose, furious) => posed(id, size, pose, furious) };
+}
+
+function looks(id: BossId): Boss['looks'] {
+  return { small: look(id, 'small'), big: look(id, 'big') };
+}
+
 export const BOSSES: Boss[] = [
   {
     id: 'toaster',
     name: 'TOASTER',
-    image: painted(TOASTER, {}),
-    furious: painted(TOASTER, FURIOUS),
-    mouth: { x: 9, lift: 20 },
+    looks: looks('toaster'),
     low: 'slice',
     high: 'sliceHigh',
     long: 'fire',
-    hits: [9, 11],
+    hits: [8, 10],
     sets: [
       [
-        ['....s.s.', 's.s.s.s.', 's.f.s.f.', 's.s.s...'],
-        ['....s.s.', 's..s..s.', 's.f.s.s.', 's.f.s.s.'],
+        ['......s.', 's.s.s.s.', 's.f.s.f.', 's.s.s...'],
+        ['......s.', 's..s..s.', 's.f.s.s.', 's.f.s.s.'],
       ],
       [
-        ['....s.s.', 's.fs.fs.', 's.fs.fs.', 's.fs.s..'],
-        ['....s.s.', 's.fs.fs.', 's.f.s.s.', 's.fs.fs.'],
+        ['......s.', 's.fs.fs.', 's.fs.fs.', 's.fs.s..'],
+        ['......s.', 's.fs.fs.', 's.f.s.s.', 's.fs.fs.'],
       ],
     ],
   },
   {
     id: 'kettle',
     name: 'KETTLE',
-    image: painted(KETTLE, { S: 'N', s: 'n', T: 'M' }),
-    furious: painted(KETTLE, FURIOUS),
-    mouth: { x: 2, lift: 14 },
+    looks: looks('kettle'),
     low: 'puff',
     high: 'puffHigh',
     long: 'steam',
-    hits: [7, 10],
+    hits: [6, 9],
     sets: [
       [
-        ['....s.s.', 'v....s..', 's.s.s.s.', 'v....s..'],
-        ['....s.s.', 's.v.....', 'v....s..', 's.s.s...'],
+        ['......s.', 'v....s..', 's.s.s.s.', 'v....s..'],
+        ['......s.', 's.v.....', 'v....s..', 's.s.s.s.'],
       ],
       [
-        ['....s.s.', 'v....fs.', 's.s.s.s.', 's.fs.fs.'],
-        ['....s.s.', 's.fs.s..', 'v....fs.', 's.fs.fs.'],
+        ['......s.', 'v....fs.', 's.s.s.s.', 's.fs.fs.'],
+        ['......s.', 's.fs.s..', 'v....fs.', 's.fs.fs.'],
       ],
     ],
   },
   {
     id: 'oven',
     name: 'OVEN',
-    image: painted(OVEN, { S: 'o', s: 'T', T: 'x' }),
-    furious: painted(OVEN, FURIOUS),
-    mouth: { x: 5, lift: 8 },
+    looks: looks('oven'),
     low: 'fireball',
     high: 'fireballHigh',
     long: 'fire',
-    hits: [9, 11],
+    hits: [8, 10],
     sets: [
       [
-        ['....s.s.', 'v....fs.', 's.fs.fs.', 's.v.....'],
-        ['....s.s.', 's.f.s.f.', 'v....fs.', 's.fs.s..'],
+        ['......s.', 'v....fs.', 's.fs.fs.', 's.v.....'],
+        ['......s.', 's.f.s.f.', 'v....fs.', 's.fs.s..'],
       ],
       [
-        ['....s.s.', 's.fs.fs.', 'v....fs.', 's.fs.fs.'],
-        ['....s.s.', 'v....fs.', 's.fs.fs.', 's.fs.s..'],
+        ['......s.', 's.fs.fs.', 'v....fs.', 's.fs.fs.'],
+        ['......s.', 'v....fs.', 's.fs.fs.', 's.fs.s..'],
       ],
     ],
   },

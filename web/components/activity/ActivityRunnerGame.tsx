@@ -4,8 +4,8 @@ import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, us
 import { Volume2, VolumeX } from 'lucide-react';
 import { DEFAULT_VOLUME, RunnerAudio, type RunnerSound } from './runner/audio';
 import { breadOf, BREADS, breadShadow, breadSprite, DEFAULT_BREAD, type Bread, type RunnerRecord } from './runner/breads';
-import { accuracy, bpmAt, createWorld, gliding, inFever, multiplier, press, release, step, type RunnerCue, type RunnerWorld } from './runner/engine';
-import { applyCues, clearFx, createFx, drawScene, smoulder, updateFx, type RunnerMode } from './runner/render';
+import { accuracy, BEATS_PER_SECTION, bpmAt, createWorld, gliding, inFever, lap, multiplier, press, release, step, type RunnerCue, type RunnerWorld } from './runner/engine';
+import { applyCues, clearFx, createFx, drawScene, shotCalls, smoulder, updateFx, type RunnerMode } from './runner/render';
 import { drawSprite, TOAST_HEIGHT, TOAST_WIDTH } from './runner/sprites';
 
 // A rhythm runner for the Activity outage screens and the idle player: a slice of toast jumps
@@ -333,7 +333,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
 
     const handleCues = (cues: RunnerCue[]) => {
       if (!cues.length) return;
-      applyCues(fx, cues, world, viewRef.current.width, viewRef.current.height);
+      applyCues(fx, cues, world, viewRef.current.width, viewRef.current.height, motionQuery.matches);
       for (const cue of cues) {
         const sound = soundFor(cue);
         if (sound) audioRef.current?.play(sound);
@@ -346,7 +346,15 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       last = time;
       if (gameMode === 'running') {
         handleCues(step(world, dt, viewRef.current.width));
-        if (gameMode === 'running') audioRef.current?.update(world.songTime, { combo: world.combo, fever: inFever(world) });
+        if (gameMode === 'running') {
+          const boss = world.bossOrder[lap(Math.floor(world.beat / BEATS_PER_SECTION))];
+          audioRef.current?.update(world.songTime, {
+            combo: world.combo,
+            fever: inFever(world),
+            fight: boss && { boss: boss.id, downAt: world.boss?.downAt ?? null },
+            calls: shotCalls(world, viewRef.current.width),
+          });
+        }
         if (gameMode === 'running' && world.spare <= 0 && !motionQuery.matches) smoulder(fx, world, viewRef.current.height, dt);
         showScore();
       } else if (gameMode === 'resuming') {

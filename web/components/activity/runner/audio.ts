@@ -9,8 +9,9 @@
 // The combo opens and closes the gates: a layer joins on the next beat, so it comes in on the
 // grid, and leaves at once when the combo breaks, so a mistake is heard straight away.
 
+import type { BossId } from './bosses';
 import { beatAtTime, BEATS_PER_SECTION, timeAtBeat } from './engine';
-import { arrange, chordAt, chordTone, LAYERS, layersFor, STEPS_PER_BEAT, type Layer, type MusicEvent } from './music';
+import { arrange, chordAt, chordTone, LAYERS, layersFor, STEPS_PER_BEAT, type Chord, type Fight, type Layer, type MusicEvent } from './music';
 
 const LOOKAHEAD = 0.18;
 const DRIFT_LIMIT = 0.03;
@@ -27,7 +28,9 @@ const ECHO_BEATS = 0.75;
 const LAYER_LEVEL: Record<Layer, number> = { base: 1, groove: 0.9, lead: 1, full: 0.85, fever: 0.8 };
 
 export type RunnerSound = 'jump' | 'perfect' | 'good' | 'offbeat' | 'note' | 'hurt' | 'crash' | 'tick' | 'fever' | 'feverEnd' | 'bossHit' | 'bossDown';
-export type RunnerMix = { combo: number; fever: boolean };
+/** A boss's shot leaving it, on a beat. */
+export type ShotCall = { beat: number; shot: 'low' | 'high' | 'long' };
+export type RunnerMix = { combo: number; fever: boolean; fight?: Fight; calls: ShotCall[] };
 
 function frequency(midi: number) {
   return 440 * 2 ** ((midi - 69) / 12);
@@ -74,6 +77,7 @@ export class RunnerAudio {
   private offset: number | null = null;
   private nextStep = 0;
   private beat = 0;
+  private fight: Fight | undefined;
   private echoBeatLength = 0;
   private muted: boolean;
   private volume: number;
@@ -200,6 +204,7 @@ export class RunnerAudio {
   update(songTime: number, mix: RunnerMix) {
     if (this.ctx.state !== 'running') return;
     this.beat = beatAtTime(songTime);
+    this.fight = mix.fight;
     const offset = this.heardNow() - songTime;
     if (this.offset === null || Math.abs(offset - this.offset) > DRIFT_LIMIT) {
       if (this.offset === null) this.nextStep = Math.ceil(this.beat * STEPS_PER_BEAT);
@@ -225,6 +230,9 @@ export class RunnerAudio {
       // Muted or already in the past: keep the pointer moving without making sound.
       if (this.muted || at < this.ctx.currentTime + 0.005) continue;
       this.playStep(step, at);
+      for (const call of mix.calls) {
+        if (call.beat * STEPS_PER_BEAT === step && mix.fight) this.call(mix.fight.boss, call.shot, at, chordAt(call.beat, mix.fight));
+      }
     }
   }
 
@@ -249,7 +257,7 @@ export class RunnerAudio {
   play(sound: RunnerSound) {
     if (this.muted || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime + 0.002;
-    const chord = chordAt(this.beat);
+    const chord = chordAt(this.beat, sound === 'bossDown' && this.fight ? { ...this.fight, downAt: this.beat } : this.fight);
     // Chord tones from the middle of the keyboard up, so every effect lands in key.
     const tone = (degree: number) => frequency(chordTone(chord, degree));
     const out = [this.effects];
@@ -327,7 +335,33 @@ export class RunnerAudio {
   }
 
   private playStep(step: number, at: number) {
-    for (const event of arrange(step)) this.voice(event, step, at);
+    for (const event of arrange(step, this.fight)) this.voice(event, step, at);
+  }
+
+  /**
+   * A boss calls each shot as it leaves: low for one along the counter, high for one overhead, a
+   * long breath for one to float over. The jumps answer in the same rhythm. Plays with the effects,
+   * so it is still there when the music steps aside for the bot, but stops with the music: it is
+   * sent off ahead in the same way, and a pause must not leave one behind.
+   */
+  private call(boss: BossId, shot: ShotCall['shot'], at: number, chord: Chord) {
+    const out = [this.effects];
+    const hz = frequency(chordTone(chord, shot === 'high' ? 8 : 3));
+    if (shot === 'long') {
+      const steam = boss === 'kettle';
+      this.noiseHit(at, 0.7, steam ? 0.17 : 0.3, 'bandpass', steam ? 2400 : 350, out, { sweepTo: steam ? 6500 : 1500, q: 1.2 });
+      this.blip(steam ? 'sine' : 'triangle', steam ? hz * 4 : hz, at, 0.6, steam ? 0.05 : 0.13, out, steam ? hz * 6 : hz * 1.5, true);
+    } else if (boss === 'toaster') {
+      // The lever clacks and the slice springs out.
+      this.noiseHit(at, 0.03, 0.15, 'highpass', 3000, out);
+      this.blip('square', hz, at, 0.13, 0.095, out, hz * 1.5, true);
+    } else if (boss === 'kettle') {
+      this.noiseHit(at, 0.09, 0.09, 'bandpass', 3200, out, { q: 1 });
+      this.blip('triangle', hz * 2, at, 0.16, 0.15, out, hz * 2.25, true);
+    } else {
+      this.noiseHit(at, 0.2, 0.3, 'lowpass', 1200, out, { sweepTo: 200 });
+      this.blip('square', hz * 1.5, at, 0.17, 0.08, out, hz, true);
+    }
   }
 
   private voice(event: MusicEvent, step: number, at: number) {
@@ -424,8 +458,8 @@ export class RunnerAudio {
     return gain;
   }
 
-  private blip(wave: OscillatorType | PeriodicWave, hz: number, at: number, duration: number, peak: number, destinations: AudioNode[], slideTo?: number) {
-    const node = this.oscillator(wave, hz, at, at + duration + 0.02, false);
+  private blip(wave: OscillatorType | PeriodicWave, hz: number, at: number, duration: number, peak: number, destinations: AudioNode[], slideTo?: number, music = false) {
+    const node = this.oscillator(wave, hz, at, at + duration + 0.02, music);
     if (slideTo) node.frequency.exponentialRampToValueAtTime(slideTo, at + duration);
     node.connect(this.decay(at, duration, peak, destinations));
   }

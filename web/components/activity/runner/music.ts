@@ -7,11 +7,16 @@
 // stays on the beat builds the track up from a bare beat and bass to the full band, and losing
 // the combo strips it back down. The tune comes in early, so even a short first run gets to hear it.
 
-import { BEATS_PER_SECTION, lap, sectionKind, type SectionKind } from './engine';
+import type { BossId } from './bosses';
+import { BEATS_PER_SECTION, sectionKind, type SectionKind } from './engine';
 
 export const STEPS_PER_BEAT = 4;
 const STEPS_PER_BAR = 16;
 const BARS_PER_SECTION = BEATS_PER_SECTION / 4;
+/** The fanfare starts on one of these: every half bar. */
+const WON_ENTRY = 8;
+/** Sixteenths the audio has already sent off when the boss goes down, at the fastest tempo. */
+const SCHEDULED_STEPS = 3;
 
 export type Layer = 'base' | 'groove' | 'lead' | 'full' | 'fever';
 export const LAYERS: Layer[] = ['base', 'groove', 'lead', 'full', 'fever'];
@@ -57,6 +62,11 @@ export type MusicEvent = {
   bright?: number;
 };
 
+/** What a section sounds like: its own kind, or the fanfare that follows a beaten boss. */
+export type SongKind = SectionKind | 'won';
+/** The boss of this lap, and the beat it went down on. */
+export type Fight = { boss: BossId; downAt: number | null };
+
 export type Chord = { root: number; tones: number[] };
 
 const MINOR = [0, 3, 7];
@@ -70,13 +80,14 @@ const E: Chord = { root: 40, tones: MAJOR };
 
 // One chord a bar. Every section that leads into a breakdown or a drop ends on E, so the next
 // one lands on A minor like a resolution.
-const PROGRESSIONS: Record<SectionKind, Chord[]> = {
+const PROGRESSIONS: Record<SongKind, Chord[]> = {
   intro: [Am, F, C, G, Am, F, C, G],
   verse: [Am, F, C, G, Am, F, C, G],
   chorus: [F, G, C, Am, F, G, E, E],
   breakdown: [Am, Am, F, F, C, C, G, E],
   drop: [Am, F, C, G, Am, F, G, E],
   boss: [Am, Am, F, E, Am, Am, F, E],
+  won: [C, F, C, G, C, F, G, E],
 };
 
 // Melodies, one bar a line: [sixteenth, MIDI note, length in sixteenths].
@@ -171,20 +182,34 @@ const BOSS_OVEN: Phrase[] = [
   [[0, 80, 3], [3, 83, 3], [6, 86, 2], [8, 88, 4], [12, 83, 2], [14, 80, 2]],
 ];
 
-// One a lap. In the endless laps the bosses come in any order and the tunes keep to theirs.
-const BOSS_TUNES = [BOSS, BOSS_KETTLE, BOSS_OVEN];
+const BOSS_TUNES: Record<BossId, Phrase[]> = { toaster: BOSS, kettle: BOSS_KETTLE, oven: BOSS_OVEN };
 
-const MELODIES: Record<SectionKind, Phrase[]> = {
+// The fanfare, in the sunny relative major. It can come in halfway through any bar, so the second
+// half of each one stands on its own.
+const WON_C: Phrase = [[0, 79, 2], [2, 79, 1], [3, 79, 1], [4, 84, 4], [8, 79, 2], [10, 84, 2], [12, 88, 4]];
+const WON_F: Phrase = [[0, 89, 3], [3, 88, 3], [6, 84, 2], [8, 81, 2], [10, 84, 2], [12, 89, 4]];
+const WON: Phrase[] = [
+  WON_C,
+  WON_F,
+  [[0, 88, 3], [3, 84, 3], [6, 79, 2], [8, 84, 2], [10, 88, 2], [12, 91, 4]],
+  [[0, 91, 2], [2, 89, 2], [4, 86, 2], [6, 83, 2], [8, 86, 4], [12, 91, 4]],
+  WON_C,
+  WON_F,
+  [[0, 86, 2], [2, 88, 2], [4, 89, 2], [6, 91, 2], [8, 86, 2], [10, 89, 2], [12, 91, 4]],
+  [[0, 88, 6], [6, 86, 2], [8, 83, 4], [12, 80, 4]],
+];
+
+const MELODIES: Record<Exclude<SongKind, 'boss'>, Phrase[]> = {
   intro: VERSE,
   verse: VERSE,
   chorus: CHORUS,
   breakdown: BREAKDOWN,
   drop: DROP,
-  boss: BOSS,
+  won: WON,
 };
 
 // Bass lines, one bar: [sixteenth, interval above the root, length in sixteenths].
-const BASS: Record<SectionKind, [number, number, number][]> = {
+const BASS: Record<SongKind, [number, number, number][]> = {
   intro: [[0, 0, 3], [3, 0, 3], [6, 12, 2], [8, 0, 2], [10, 7, 2], [14, 12, 2]],
   verse: [[0, 0, 3], [3, 0, 3], [6, 12, 2], [8, 0, 2], [10, 7, 2], [14, 12, 2]],
   chorus: [[0, 0, 2], [2, 0, 2], [4, 12, 2], [6, 0, 2], [8, 0, 2], [10, 12, 2], [12, 7, 2], [14, 12, 2]],
@@ -192,6 +217,8 @@ const BASS: Record<SectionKind, [number, number, number][]> = {
   drop: [[0, 0, 1], [2, 12, 2], [4, 0, 1], [6, 12, 2], [8, 0, 1], [10, 12, 2], [12, 0, 1], [13, 0, 1], [14, 12, 2]],
   // A gallop, low and level.
   boss: [[0, 0, 1], [2, 0, 1], [3, 0, 1], [4, 0, 1], [6, 0, 1], [7, 0, 1], [8, 0, 1], [10, 0, 1], [11, 0, 1], [12, 12, 1], [14, 7, 1], [15, 6, 1]],
+  // A bounce.
+  won: [[0, 0, 3], [4, 7, 2], [6, 12, 2], [8, 0, 3], [12, 7, 2], [14, 12, 2]],
 };
 
 // The arpeggio walks these chord degrees: 0, 1 and 2 are the triad, 3 the octave.
@@ -200,7 +227,7 @@ const ARP_ROLL = [0, 1, 2, 1];
 
 export type SongPosition = {
   section: number;
-  kind: SectionKind;
+  kind: SongKind;
   /** Bar within the section, 0 to 7. */
   bar: number;
   /** Sixteenth within the bar, 0 to 15. */
@@ -208,17 +235,18 @@ export type SongPosition = {
   chord: Chord;
 };
 
-export function positionAt(step: number): SongPosition {
+export function positionAt(step: number, fight?: Fight): SongPosition {
   const whole = Math.max(0, Math.floor(step));
   const section = Math.floor(whole / (BEATS_PER_SECTION * STEPS_PER_BEAT));
-  const kind = sectionKind(section);
+  const down = fight?.downAt ?? null;
+  const kind = sectionKind(section) === 'boss' && down !== null && step >= down * STEPS_PER_BEAT ? 'won' : sectionKind(section);
   const bar = Math.floor(whole / STEPS_PER_BAR) % BARS_PER_SECTION;
   return { section, kind, bar, inBar: whole % STEPS_PER_BAR, chord: PROGRESSIONS[kind][bar] };
 }
 
 /** The chord under a beat, so sound effects can play in key. */
-export function chordAt(beat: number) {
-  return positionAt(beat * STEPS_PER_BEAT).chord;
+export function chordAt(beat: number, fight?: Fight) {
+  return positionAt(beat * STEPS_PER_BEAT, fight).chord;
 }
 
 /** A chord tone, counting up through the triad and on into the next octaves. */
@@ -339,12 +367,13 @@ function harmony(position: SongPosition, out: MusicEvent[]) {
   }
 }
 
-function melody(position: SongPosition, out: MusicEvent[]) {
-  const { kind, bar, inBar, chord, section } = position;
-  const phrase = (kind === 'boss' ? BOSS_TUNES[lap(section) % BOSS_TUNES.length] : MELODIES[kind])[bar];
+function melody(position: SongPosition, boss: BossId, out: MusicEvent[]) {
+  const { kind, bar, inBar, chord } = position;
+  const phrase = (kind === 'boss' ? BOSS_TUNES[boss] : MELODIES[kind])[bar];
   for (const [at, midi, steps] of phrase) {
     if (at !== inBar) continue;
-    out.push({ voice: 'lead', layer: 'lead', velocity: kind === 'breakdown' ? 0.7 : 0.85, midi, steps });
+    // The fanfare is for everyone, whatever the combo.
+    out.push({ voice: 'lead', layer: kind === 'won' ? 'base' : 'lead', velocity: kind === 'breakdown' ? 0.7 : 0.85, midi, steps });
     // A second voice under the tune once the band is full, and the tune an octave up in fever.
     out.push({ voice: 'harmony', layer: 'full', velocity: 0.55, midi: chordToneBelow(chord, midi), steps });
     out.push({ voice: 'lead', layer: 'fever', velocity: 0.35, midi: midi + 12, steps });
@@ -352,12 +381,21 @@ function melody(position: SongPosition, out: MusicEvent[]) {
 }
 
 /** Everything the song plays on a sixteenth, on every layer. The audio decides what is heard. */
-export function arrange(step: number): MusicEvent[] {
-  const position = positionAt(step);
+export function arrange(step: number, fight?: Fight): MusicEvent[] {
+  const position = positionAt(step, fight);
   const out: MusicEvent[] = [];
+  if (position.kind === 'won' && fight?.downAt) {
+    // The band stops dead when the boss goes down and comes back on the next half bar.
+    const back = Math.ceil((fight.downAt * STEPS_PER_BEAT + SCHEDULED_STEPS) / WON_ENTRY) * WON_ENTRY;
+    if (step < back) {
+      if (step % 2 === 0) out.push({ voice: 'hat', layer: 'base', velocity: step % 4 === 0 ? 0.35 : 0.6 });
+      return out;
+    }
+    if (step === back) out.push({ voice: 'crash', layer: 'base', velocity: 0.9 });
+  }
   drums(position, out);
   bass(position, out);
   harmony(position, out);
-  melody(position, out);
+  melody(position, fight?.boss ?? 'toaster', out);
   return out;
 }
