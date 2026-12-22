@@ -123,3 +123,21 @@ test('closing lyrics clears an active session and deletes its message', async ()
   assert.equal(deleted, true);
   assert.equal(lyricsUI.sessions.has('guild'), false);
 });
+
+test('lyrics show the cover of the playing track, in full and live', async () => {
+  const track = { encoded: 'track-a', info: { title: 'Song', author: 'Artist', artworkUrl: 'https://img.example/cover.jpg' } };
+  const edits = [];
+  const message = { id: 'message', edit: async (payload) => edits.push(payload) };
+  const lyrics = { title: 'Song', artist: 'Artist', provider: 'LRCLIB', plainLyrics: 'First', syncedLyrics: '[00:00.00] First' };
+  const lyricsUI = new LyricsUI({ lavalink: { getPlayer: () => ({ position: 0, queue: { current: track } }) } });
+  const interaction = { guildId: 'guild', editReply: async (payload) => { edits.push(payload); return message; } };
+
+  await lyricsUI.present(interaction, lyrics, { guildId: 'guild', track });
+  await lyricsUI.toggle({ customId: 'lyricslive:guild', guildId: 'guild', message, deferUpdate: async () => {} });
+  lyricsUI.clearAll();
+  assert.deepEqual(edits.map((payload) => payload.embeds[0].toJSON().thumbnail?.url), ['https://img.example/cover.jpg', 'https://img.example/cover.jpg']);
+
+  // Lyrics looked up by name have no track behind them, so there is no cover to show.
+  await lyricsUI.present(interaction, lyrics, { guildId: 'guild' });
+  assert.equal(edits.at(-1).embeds[0].toJSON().thumbnail, undefined);
+});

@@ -33,6 +33,17 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Number fields are typed into; the browser's white stepper arrows only get in the way. */
+input[type='number'] {
+  appearance: textfield;
+}
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
 body {
   background: var(--color-bg-primary);
   color: var(--color-text-primary);

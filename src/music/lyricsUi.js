@@ -8,6 +8,7 @@ const {
 } = require('discord.js');
 const { CommandError } = require('../utils/commandError');
 const { BRAND_COLORS } = require('../theme');
+const { resolveArtwork } = require('./embeds');
 const {
   findActiveLyricIndex,
   findLyrics,
@@ -98,11 +99,12 @@ function buildFullLyricsEmbed(lyrics, options = {}) {
     .setTitle(lyrics.title)
     .setAuthor({ name: lyrics.artist })
     .setDescription(pages[pageIndex])
+    .setThumbnail(options.artwork || null)
     .setColor(BRAND_COLORS.primary)
     .setFooter({ text: `${pageLabel}Lyrics provided by ${lyrics.provider}` });
 }
 
-function buildLiveLyricsEmbed(lyrics, lines, activeIndex) {
+function buildLiveLyricsEmbed(lyrics, lines, activeIndex, artwork = null) {
   const beforeFirstLine = activeIndex < 0;
   const previous = beforeFirstLine ? '...' : lines[activeIndex - 1]?.text || '...';
   const current = beforeFirstLine ? '...' : lines[activeIndex]?.text || '...';
@@ -112,6 +114,7 @@ function buildLiveLyricsEmbed(lyrics, lines, activeIndex) {
     .setTitle(lyrics.title)
     .setAuthor({ name: lyrics.artist })
     .setDescription(`*${previous}*\n**${current}**\n*${next}*`)
+    .setThumbnail(artwork)
     .setColor(BRAND_COLORS.primary)
     .setFooter({ text: `Live lyrics provided by ${lyrics.provider}` });
 }
@@ -157,6 +160,7 @@ class LyricsUI {
     const document = {
       guildId: options.guildId || interaction.guildId,
       trackKey: options.track ? getTrackKey(options.track) : null,
+      artwork: options.track ? resolveArtwork(options.track) : null,
       lyrics,
       syncedLines,
       pages: paginateLyrics(getLyricsBody(lyrics)),
@@ -247,7 +251,7 @@ class LyricsUI {
     session.updating = true;
     try {
       await session.message.edit({
-        embeds: [buildLiveLyricsEmbed(session.lyrics, session.lines, activeIndex)],
+        embeds: [buildLiveLyricsEmbed(session.lyrics, session.lines, activeIndex, session.document.artwork)],
         components: [buildLyricsControls(session.document, { active: true })],
       });
     } catch (error) {
@@ -340,6 +344,7 @@ class LyricsUI {
       embeds: [buildFullLyricsEmbed(document.lyrics, {
         pages: document.pages,
         pageIndex: document.currentPage,
+        artwork: document.artwork,
       })],
       components: [buildLyricsControls(document, {
         disabled: !document.trackKey || document.syncedLines.length === 0,

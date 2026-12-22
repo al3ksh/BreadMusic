@@ -193,3 +193,19 @@ test('the sheet follows the finger and keeps its place while tabs change', async
   await page.mouse.up();
   await expect.poll(async () => Math.abs((await top()) - rest)).toBeLessThan(1);
 });
+
+test('Ctrl+A selects the search text even when the host swallows the native shortcut', async ({ page }) => {
+  await mockQueueApi(page);
+  const activity = await openActivity(page);
+  await activity.getByRole('button', { name: 'Add music' }).click();
+  const field = activity.getByRole('textbox', { name: 'Search for a track' });
+  await field.fill('some long link');
+  // A scripted key press has no native effect, just like one the Discord app has already handled.
+  const press = (init: { ctrlKey: boolean; altKey?: boolean }) => field.evaluate((element: HTMLInputElement, options) => {
+    element.setSelectionRange(3, 3);
+    element.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true, ...options }));
+    return element.value.slice(element.selectionStart!, element.selectionEnd!);
+  }, init);
+  expect(await press({ ctrlKey: true })).toBe('some long link');
+  expect(await press({ ctrlKey: true, altKey: true })).toBe('');
+});

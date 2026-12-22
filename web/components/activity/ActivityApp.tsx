@@ -1239,6 +1239,20 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     } else setLyricsError('');
   }, [activePanel, currentTrackUri, karaokeEnabled, loadLyrics]);
 
+  // The Discord app swallows the native "select all" inside an Activity, so text fields do it themselves.
+  // Alt is left alone: AltGr+A types a letter on some keyboards.
+  useEffect(() => {
+    const selectAll = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'a' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      const field = event.target;
+      if (!(field instanceof HTMLTextAreaElement) && !(field instanceof HTMLInputElement && field.type === 'text')) return;
+      event.preventDefault();
+      field.select();
+    };
+    window.addEventListener('keydown', selectAll);
+    return () => window.removeEventListener('keydown', selectAll);
+  }, []);
+
   useEffect(() => {
     if (!activePanel) return;
     const handleKeyDown = (event: KeyboardEvent) => {
