@@ -94,26 +94,30 @@ class MusicUI {
         .setDisabled(disabled),
     );
 
-    // Saves the track to the presser's own Liked list. It leads the last row, next to the thumbs when autoplay is on.
+    // Saves the track to the presser's own Liked list.
     const heart = new ButtonBuilder()
       .setCustomId(this.buildCustomId(BUTTONS.HEART, player.guildId))
       .setEmoji(icon('heart'))
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(disabled || !canHeartTrack(player.queue.current));
 
-    // A live stream has no lyrics, so the heart takes that slot and both rows hold four buttons.
+    // Every row holds four buttons. With autoplay on, the heart leads the feedback row. Otherwise it
+    // needs a slot here: a live stream has no lyrics, and any other track gives up shuffle (/shuffle).
     const live = !disabled && isStreamTrack(player.queue.current);
+    const feedback = !disabled && !live && isAutoplayEnabled(player.guildId);
     const rowTwo = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setCustomId(this.buildCustomId(BUTTONS.LOOP, player.guildId))
         .setEmoji(icon('loop'))
         .setStyle(loopStyle)
         .setDisabled(disabled),
-      new ButtonBuilder()
-        .setCustomId(this.buildCustomId(BUTTONS.SHUFFLE, player.guildId))
-        .setEmoji(icon('shuffle'))
-        .setStyle(ButtonStyle.Secondary)
-        .setDisabled(disabled || player.queue.tracks.length === 0),
+      live || feedback
+        ? new ButtonBuilder()
+          .setCustomId(this.buildCustomId(BUTTONS.SHUFFLE, player.guildId))
+          .setEmoji(icon('shuffle'))
+          .setStyle(ButtonStyle.Secondary)
+          .setDisabled(disabled || player.queue.tracks.length === 0)
+        : heart,
       live
         ? heart
         : new ButtonBuilder()
@@ -128,9 +132,8 @@ class MusicUI {
     );
 
     const rows = [rowOne, rowTwo];
-    if (live) return rows;
     // Autoplay feedback only appears while autoplay is on, so the player stays two rows otherwise.
-    if (!disabled && isAutoplayEnabled(player.guildId)) {
+    if (feedback) {
       const canReroll = player.queue.tracks.length === 0 && Boolean(getAutoplayNext(player.guildId));
       rows.push(new ActionRowBuilder().addComponents(
         heart,
@@ -148,8 +151,6 @@ class MusicUI {
           .setStyle(ButtonStyle.Secondary)
           .setDisabled(!canReroll),
       ));
-    } else {
-      rowTwo.addComponents(heart);
     }
     return rows;
   }
