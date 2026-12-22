@@ -1,8 +1,10 @@
 // The small effects behind catching a bread on the landing: crumbs, a crunch and the toast that
 // drops in after the last one. Everything here draws over the page and cleans up after itself.
 
-import { drawSprite, TOAST_JUMP } from '@/components/activity/runner/sprites';
+import { breadSprite, DEFAULT_BREAD } from '@/components/activity/runner/breads';
+import { drawSprite } from '@/components/activity/runner/sprites';
 
+const TOAST = breadSprite(DEFAULT_BREAD, 'jump');
 const CRUMBS = ['#a8622a', '#d38c45', '#f0c27a', '#fde2a6'];
 
 function overlay(tag: 'span' | 'canvas', x: number, y: number) {
@@ -45,14 +47,14 @@ export function showCount(x: number, y: number, text: string) {
 /** Drops a slice from the top of the window to its middle, then says it has landed. */
 export function dropToast(onLanded: () => void) {
   const scale = 7;
-  const width = TOAST_JUMP.width * scale;
-  const height = TOAST_JUMP.height * scale;
+  const width = TOAST.width * scale;
+  const height = TOAST.height * scale;
   const canvas = overlay('canvas', innerWidth / 2 - width / 2, innerHeight / 2 - height / 2) as HTMLCanvasElement;
-  canvas.width = TOAST_JUMP.width;
-  canvas.height = TOAST_JUMP.height;
+  canvas.width = TOAST.width;
+  canvas.height = TOAST.height;
   Object.assign(canvas.style, { width: `${width}px`, height: `${height}px`, imageRendering: 'pixelated' });
   const ctx = canvas.getContext('2d');
-  if (ctx) drawSprite(ctx, TOAST_JUMP, 0, 0);
+  if (ctx) drawSprite(ctx, TOAST, 0, 0);
   const fall = canvas.animate([
     { transform: `translateY(${-innerHeight / 2 - height}px) rotate(-200deg)`, easing: 'cubic-bezier(.5,0,.9,.7)' },
     { transform: 'none', offset: 0.72 },

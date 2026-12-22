@@ -161,3 +161,48 @@ test('Space still jumps after the mouse was on the sound controls', async ({ pag
   await page.keyboard.press('Enter');
   await expect(activity.getByRole('button', { name: 'Unmute game sound' })).toBeFocused();
 });
+
+test('Breads are won, picked off the shelf and kept', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (window.localStorage.getItem('bread-activity-runner-record')) return;
+    window.localStorage.setItem('bread-activity-runner-record', JSON.stringify({ combo: 25, bosses: 0 }));
+  });
+  const activity = await openIdleActivity(page);
+  await activity.getByRole('button', { name: 'Play a round' }).click();
+  const stage = activity.locator('.activity-game-stage');
+  const runner = stage.locator('.activity-runner');
+  const shelf = stage.getByRole('group', { name: 'Your bread' });
+  const open = stage.getByRole('button', { name: 'Choose your bread' });
+
+  // Escape puts the shelf away and leaves the game open.
+  const before = await stage.locator('.activity-runner-board').boundingBox();
+  await open.click();
+  await expect(shelf.getByRole('button')).toHaveCount(5);
+  expect(await stage.locator('.activity-runner-board').boundingBox()).toEqual(before);
+  await expect(shelf.getByRole('button', { name: 'Toast', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(shelf).toHaveCount(0);
+  await expect(runner).toBeFocused();
+  await expect(runner).toHaveAttribute('data-state', 'idle');
+
+  // One still to be won says how and stays put.
+  await open.click();
+  const bagel = shelf.getByRole('button', { name: /Bagel/ });
+  await expect(bagel).toContainText('Beat a boss');
+  await expect(bagel).toHaveAttribute('aria-disabled', 'true');
+  await bagel.click({ force: true });
+  await expect(bagel).toHaveAttribute('aria-pressed', 'false');
+
+  await shelf.getByRole('button', { name: 'Buttered' }).click();
+  await expect(shelf).toHaveCount(0);
+  await expect(runner).toHaveAttribute('data-state', 'idle');
+  const frame = page.frames().find((candidate) => candidate.url().includes('/activity'));
+  expect(await frame?.evaluate(() => window.localStorage.getItem('bread-activity-runner-bread'))).toBe('butter');
+
+  // Mid-run it pauses first, and the bread is the one that was picked.
+  await page.keyboard.press('Space');
+  await expect(runner).toHaveAttribute('data-state', 'running');
+  await open.click();
+  await expect(runner).toHaveAttribute('data-state', 'paused');
+  await expect(shelf.getByRole('button', { name: 'Buttered' })).toHaveAttribute('aria-pressed', 'true');
+});

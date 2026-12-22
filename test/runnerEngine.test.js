@@ -18,11 +18,14 @@ function load(name) {
 }
 
 const engine = load('engine');
-const { layersFor } = load('music');
+const { arrange, layersFor } = load('music');
+const { BOSSES } = load('bosses');
+const { BREADS, breadSprite, burntBread } = load('breads');
+const { PALETTE, OBSTACLE_SPRITES, SHOT_TURNS, isLong, TOAST_HEIGHT, TOAST_WIDTH } = load('sprites');
 const FRAME = 1 / 60;
 
 /** Plays a run. `pressAt` gives the song time to jump for an event, or null to leave it alone. */
-function play(seed, { until, pressAt = (event) => engine.timeAtBeat(event.pressBeat) }) {
+function play(seed, { until, view = 250, tweak, pressAt = (event) => engine.timeAtBeat(event.pressBeat) }) {
   const world = engine.createWorld(seed);
   const seen = new Set();
   const presses = [];
@@ -35,8 +38,7 @@ function play(seed, { until, pressAt = (event) => engine.timeAtBeat(event.pressB
       if (event.type === 'overhead') continue;
       const at = pressAt(event);
       if (at === null) continue;
-      const grill = event.kind === 'grill' || event.kind === 'grillLong';
-      const end = grill ? engine.timeAtBeat(event.centerBeat + (event.width / 2 + 9) / engine.PX_PER_BEAT) : at + 0.08;
+      const end = isLong(event.kind) ? engine.timeAtBeat(event.centerBeat + (event.width / 2 + 9) / engine.PX_PER_BEAT) : at + 0.08;
       presses.push({ at, end });
     }
     while (presses.length && presses[0].at <= world.songTime) {
@@ -47,18 +49,21 @@ function play(seed, { until, pressAt = (event) => engine.timeAtBeat(event.pressB
       engine.release(world);
       releaseAt = Infinity;
     }
-    cues.push(...engine.step(world, FRAME, 250));
+    tweak?.(world);
+    cues.push(...engine.step(world, FRAME, view));
   }
   return { world, cues, count: (type) => cues.filter((cue) => cue.type === type).length };
 }
 
 test('jumping on every beat clears any run without a scratch', () => {
   for (let seed = 0; seed < 25; seed += 1) {
-    const { world, count } = play(seed, { until: 500 });
+    // Through all three bosses, on to where the endless tempo tops out and a lap beyond.
+    const { world, count } = play(seed, { until: 1312, view: seed % 2 ? 250 : 150 });
     assert.equal(world.over, false, `seed ${seed} died at beat ${world.beat}`);
     assert.equal(count('hurt'), 0, `seed ${seed} was hit`);
     assert.equal(engine.accuracy(world), 100);
-    assert.ok(world.bestCombo > 100);
+    assert.ok(world.bestCombo > 400);
+    assert.equal(world.bossesBeaten, 8);
   }
 });
 
@@ -112,4 +117,96 @@ test('the tune joins after four hits and the full band later', () => {
   assert.equal(layersFor(4, false).lead, true);
   assert.equal(layersFor(4, false).full, false);
   assert.equal(layersFor(12, false).full, true);
+});
+
+test('three bosses in turn, then furious ones in any order at a tempo with a ceiling', () => {
+  const orders = new Set();
+  for (let seed = 0; seed < 12; seed += 1) {
+    const met = [];
+    play(seed, { until: 1300, tweak: ({ boss }) => { if (boss && !met.includes(boss)) met.push(boss); } });
+    const names = met.map(({ boss }) => boss.id);
+    assert.deepEqual(names.slice(0, 3), ['toaster', 'kettle', 'oven']);
+    names.forEach((name, index) => assert.notEqual(name, names[index - 1], `${name} came twice running`));
+    met.forEach(({ boss, maxHits }, index) => assert.equal(maxHits, boss.hits[index < 3 ? 0 : 1]));
+    orders.add(names.join());
+  }
+  assert.ok(orders.size > 3);
+  const beat = (section) => section * engine.BEATS_PER_SECTION;
+  assert.equal(engine.bpmAt(beat(engine.ENDLESS_SECTION) - 1), 172);
+  assert.equal(engine.bpmAt(beat(engine.ENDLESS_SECTION)), 178);
+  assert.equal(engine.bpmAt(beat(200)), 196);
+  for (let at = 0; at < 1500; at += 7.3) assert.ok(Math.abs(engine.beatAtTime(engine.timeAtBeat(at)) - at) < 1e-6);
+});
+
+test('every boss can be beaten with a few hits to spare', () => {
+  for (const boss of BOSSES) {
+    boss.sets.forEach((sets, index) => {
+      for (const set of sets) {
+        assert.equal(set.length, 4);
+        for (const phrase of set) assert.match(phrase, /^[.sfv]{8}$/);
+        const hits = set.join('').replace(/\./g, '').length;
+        assert.ok(hits >= boss.hits[index] + 2, `${boss.id} ${set.join(' ')} holds ${hits}`);
+      }
+    });
+  }
+});
+
+test('beating a boss heals the toast and turns what it had left into notes', () => {
+  const { world, cues } = play(4, { until: 188, tweak: (state) => { if (state.boss && !state.boss.hits) state.spare = 0; } });
+  const down = cues.find((cue) => cue.type === 'bossDown');
+  assert.equal(down.healed, true);
+  assert.equal(world.spare, 1);
+  assert.equal(world.bossesBeaten, 1);
+  assert.ok(world.events.every((event) => event.resolved || !(event.kind in SHOT_TURNS)));
+  assert.ok(cues.slice(cues.indexOf(down)).some((cue) => cue.type === 'note'));
+});
+
+test('a boss that is not beaten leaves with its section', () => {
+  const { world, count } = play(4, { until: 200, tweak: ({ boss }) => { if (boss) boss.maxHits = 99; } });
+  assert.equal(count('bossDown'), 0);
+  assert.equal(world.bossesBeaten, 0);
+  assert.equal(world.boss, null);
+});
+
+test('every boss has a tune of its own', () => {
+  const tune = (section) => Array.from({ length: 128 }, (_, step) => arrange(section * 128 + step).filter(({ voice, layer }) => voice === 'lead' && layer === 'lead').map(({ midi }) => midi)).join();
+  assert.equal(new Set([5, 10, 15].map(tune)).size, 3);
+  assert.equal(tune(20), tune(5));
+});
+
+test('every bread keeps the same outline box and is won one step at a time', () => {
+  for (const bread of BREADS) {
+    assert.equal(bread.body.length, 11);
+    const drawn = ['calm', 'happy', 'worried'].flatMap((mood) => [false, true].map((singed) => breadSprite(bread, 'stand', { mood, singed })));
+    for (const image of [...drawn, burntBread(bread)]) {
+      assert.equal(image.rows.length, TOAST_HEIGHT);
+      for (const row of image.rows) assert.equal(row.length, TOAST_WIDTH);
+      for (const key of image.rows.join('').replaceAll('.', '')) assert.ok(PALETTE[key], `${bread.id} uses ${key}`);
+    }
+  }
+  const open = (record) => BREADS.filter((bread) => bread.unlocked(record)).map((bread) => bread.id);
+  assert.deepEqual(open({ best: 0, combo: 0, bosses: 0 }), ['toast']);
+  assert.deepEqual(open({ best: 1999, combo: 20, bosses: 1 }), ['toast', 'butter', 'bagel']);
+  assert.deepEqual(open({ best: 2000, combo: 20, bosses: 3 }), ['toast', 'butter', 'rye', 'bagel', 'croissant']);
+});
+
+test('the art is made of whole rows in known colours', () => {
+  for (const image of [...Object.values(OBSTACLE_SPRITES), ...BOSSES.flatMap((boss) => [boss.image, boss.furious])]) {
+    for (const row of image.rows) assert.equal(row.length, image.width);
+    for (const key of image.rows.join('').replaceAll('.', '')) assert.ok(PALETTE[key], `unknown colour ${key}`);
+  }
+  for (const boss of BOSSES) assert.deepEqual([boss.image.width, boss.image.height], [32, 24]);
+});
+
+test('the door of a boss room passes the toast on the first beat of the fight and the first after it', () => {
+  const { roomSpan } = load('rooms');
+  const at = (beat) => roomSpan({ beat }, 300);
+  const start = 5 * engine.BEATS_PER_SECTION;
+  const end = start + engine.BEATS_PER_SECTION;
+  assert.equal(at(start - 12), null);
+  assert.equal(at(start - 2).from, engine.TOAST_CENTER + 2 * engine.PX_PER_BEAT);
+  assert.equal(at(start).from, engine.TOAST_CENTER);
+  assert.ok(at(start + 16).from < 0 && at(start + 16).to > 300);
+  assert.equal(at(end).to, engine.TOAST_CENTER);
+  assert.equal(at(end + 2), null);
 });

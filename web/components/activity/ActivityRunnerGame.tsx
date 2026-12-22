@@ -3,16 +3,20 @@
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { DEFAULT_VOLUME, RunnerAudio, type RunnerSound } from './runner/audio';
+import { breadOf, BREADS, breadShadow, breadSprite, DEFAULT_BREAD, type Bread, type RunnerRecord } from './runner/breads';
 import { accuracy, bpmAt, createWorld, gliding, inFever, multiplier, press, release, step, type RunnerCue, type RunnerWorld } from './runner/engine';
 import { applyCues, clearFx, createFx, drawScene, smoulder, updateFx, type RunnerMode } from './runner/render';
+import { drawSprite, TOAST_HEIGHT, TOAST_WIDTH } from './runner/sprites';
 
 // A rhythm runner for the Activity outage screens and the idle player: a slice of toast jumps
 // kitchen hazards and equalizer bars to a chiptune loop. Jumps on the beat build a combo; the tempo
-// climbs as you go.
+// climbs as you go, and every time round the song ends in a boss. Good runs win other breads to run as.
 
 const BEST_KEY = 'bread-activity-runner-best';
 const MUTED_KEY = 'bread-activity-runner-muted';
 const VOLUME_KEY = 'bread-activity-runner-volume';
+const RECORD_KEY = 'bread-activity-runner-record';
+const BREAD_KEY = 'bread-activity-runner-bread';
 const MAX_WIDTH = 300;
 const MIN_HEIGHT = 72;
 // A phone held upright has the room, so the picture may grow tall there.
@@ -48,10 +52,20 @@ function readVolume() {
   return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : DEFAULT_VOLUME;
 }
 
+function readRecord(): RunnerRecord {
+  const best = Number(readStored(BEST_KEY)) || 0;
+  try {
+    const stored = JSON.parse(readStored(RECORD_KEY) ?? '{}');
+    return { best, combo: Number(stored?.combo) || 0, bosses: Number(stored?.bosses) || 0 };
+  } catch {
+    return { best, combo: 0, bosses: 0 };
+  }
+}
+
 function soundFor(cue: RunnerCue): RunnerSound | null {
   if (cue.type === 'judge') return cue.grade;
   if (cue.type === 'dodge') return 'good';
-  if (cue.type === 'jump' || cue.type === 'note' || cue.type === 'hurt' || cue.type === 'crash') return cue.type;
+  if (cue.type === 'jump' || cue.type === 'note' || cue.type === 'hurt' || cue.type === 'crash' || cue.type === 'bossHit' || cue.type === 'bossDown') return cue.type;
   if (cue.type === 'fever') return cue.on ? 'fever' : 'feverEnd';
   return null;
 }
@@ -90,6 +104,17 @@ function measure(cssWidth: number, cssHeight: number, size: Size) {
   }
   const gameWidth = Math.max(1, Math.min(MAX_WIDTH, Math.floor(width / scale)));
   return { scale, ratio, width: gameWidth, height: gameHeight };
+}
+
+function BreadIcon({ bread, locked = false }: { bread: Bread; locked?: boolean }) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const ctx = ref.current?.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, TOAST_WIDTH, TOAST_HEIGHT);
+    drawSprite(ctx, locked ? breadShadow(bread) : breadSprite(bread, 'stand'), 0, 0);
+  }, [bread, locked]);
+  return <canvas ref={ref} width={TOAST_WIDTH} height={TOAST_HEIGHT} aria-hidden="true" />;
 }
 
 type RunnerGameProps = {
@@ -135,6 +160,14 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
   const [result, setResult] = useState('');
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(DEFAULT_VOLUME);
+  const breadRef = useRef(DEFAULT_BREAD);
+  const shelfRef = useRef<HTMLDivElement | null>(null);
+  const [bread, setBread] = useState(DEFAULT_BREAD);
+  const [record, setRecord] = useState<RunnerRecord>({ best: 0, combo: 0, bosses: 0 });
+  /** The shelf of breads is open over the game. */
+  const [choosing, setChoosing] = useState(false);
+  /** Won since the shelf was last looked at. */
+  const [freshBreads, setFreshBreads] = useState<string[]>([]);
 
   useEffect(() => {
     onStartRef.current = onStart;
@@ -162,7 +195,15 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
     setMuted(storedMuted);
     volumeRef.current = readVolume();
     setVolume(volumeRef.current);
-    setBest(Number(readStored(BEST_KEY)) || 0);
+    const stored = readRecord();
+    setBest(stored.best);
+    setRecord(stored);
+    const chosen = breadOf(readStored(BREAD_KEY));
+    if (chosen.unlocked(stored)) {
+      breadRef.current = chosen;
+      setBread(chosen);
+      redrawRef.current?.();
+    }
   }, []);
 
   useLayoutEffect(() => {
@@ -220,11 +261,13 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
     let earlyPress = false;
     let held = false;
     let beaten = false;
+    let unlocked: string | null = null;
 
     const changeMode = (next: RunnerMode) => {
       gameMode = next;
       modeRef.current = next;
       setMode(next);
+      if (next === 'running' || next === 'resuming') setChoosing(false);
       onModeChangeRef.current?.(next);
     };
 
@@ -259,7 +302,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       const view = viewRef.current;
       ctx.setTransform(view.scale, 0, 0, view.scale, 0, 0);
       ctx.imageSmoothingEnabled = false;
-      drawScene(ctx, { world, fx, mode: gameMode, width: view.width, height: view.height, reducedMotion: motionQuery.matches, countdown, newBest: beaten });
+      drawScene(ctx, { world, fx, mode: gameMode, width: view.width, height: view.height, reducedMotion: motionQuery.matches, countdown, newBest: beaten, bread: breadRef.current, unlocked });
     };
     redrawRef.current = draw;
 
@@ -270,6 +313,16 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       beaten = higher && bestScore > 0;
       setNewBest(beaten);
       setResult(`Score ${world.score}, ${accuracy(world)}% on the beat, best combo ${world.bestCombo}.`);
+      const before = readRecord();
+      const after = { best: Math.max(before.best, world.score), combo: Math.max(before.combo, world.bestCombo), bosses: Math.max(before.bosses, world.bossesBeaten) };
+      const won = BREADS.filter((entry) => entry.unlocked(after) && !entry.unlocked(before));
+      unlocked = won.at(-1)?.name ?? null;
+      writeStored(RECORD_KEY, JSON.stringify({ combo: after.combo, bosses: after.bosses }));
+      setRecord(after);
+      if (won.length) {
+        setFreshBreads((current) => [...current, ...won.map((entry) => entry.id)]);
+        setResult((current) => `${current} New bread to run as: ${won.map((entry) => entry.name).join(', ')}.`);
+      }
       if (higher) {
         bestScore = world.score;
         writeStored(BEST_KEY, String(bestScore));
@@ -280,7 +333,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
 
     const handleCues = (cues: RunnerCue[]) => {
       if (!cues.length) return;
-      applyCues(fx, cues, world, viewRef.current.height);
+      applyCues(fx, cues, world, viewRef.current.width, viewRef.current.height);
       for (const cue of cues) {
         const sound = soundFor(cue);
         if (sound) audioRef.current?.play(sound);
@@ -329,6 +382,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
 
     const begin = () => {
       world = createWorld();
+      unlocked = null;
       clearFx(fx);
       showScore();
       // Created inside the gesture: browsers only allow sound to start from one.
@@ -415,6 +469,43 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
 
   // A mouse on the sound controls would otherwise leave the focus there, and the next Space with it.
   const takeKeysBack = useCallback(() => wrapperRef.current?.focus({ preventScroll: true }), []);
+
+  const closeShelf = useCallback(() => {
+    setChoosing(false);
+    takeKeysBack();
+  }, [takeKeysBack]);
+
+  const chooseBread = useCallback((next: Bread) => {
+    breadRef.current = next;
+    setBread(next);
+    writeStored(BREAD_KEY, next.id);
+    redrawRef.current?.();
+    closeShelf();
+  }, [closeShelf]);
+
+  const toggleShelf = () => {
+    if (choosing) {
+      closeShelf();
+      return;
+    }
+    pauseRef.current?.();
+    setFreshBreads([]);
+    setChoosing(true);
+  };
+
+  useEffect(() => {
+    if (!choosing) return;
+    shelfRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    // Escape puts the shelf away and nothing else: not the game, nor a dialog it sits in.
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      closeShelf();
+    };
+    window.addEventListener('keydown', handleEscape, true);
+    return () => window.removeEventListener('keydown', handleEscape, true);
+  }, [choosing, closeShelf]);
 
   const silent = muted || volume === 0;
 
@@ -512,6 +603,18 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
           onPointerDown={(event) => event.stopPropagation()}
           onChange={(event) => changeVolume(Number(event.target.value))}
         />
+        <button
+          type="button"
+          className="activity-runner-bread"
+          aria-label={freshBreads.length ? 'Choose your bread, new one unlocked' : 'Choose your bread'}
+          aria-expanded={choosing}
+          title="Choose your bread"
+          data-fresh={freshBreads.length > 0 || undefined}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={toggleShelf}
+        >
+          <BreadIcon bread={bread} />
+        </button>
         <span ref={comboRef} className="activity-runner-combo" aria-hidden="true">
           <span ref={comboCountRef}>0</span> combo <b ref={comboMultRef}>x1</b>
         </span>
@@ -522,6 +625,28 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       </div>
       <div ref={screenRef} className="activity-runner-screen">
         <canvas ref={canvasRef} role="img" aria-label="Toast rhythm runner. Jump on the beat with space or a tap." />
+        {choosing && (
+          <div ref={shelfRef} className="activity-runner-shelf" onPointerDown={(event) => event.stopPropagation()}>
+            <div role="group" aria-label="Your bread">
+              {BREADS.map((entry) => {
+                const locked = !entry.unlocked(record);
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    aria-pressed={entry.id === bread.id}
+                    aria-disabled={locked || undefined}
+                    onClick={() => { if (!locked) chooseBread(entry); }}
+                  >
+                    <BreadIcon bread={entry} locked={locked} />
+                    <b>{entry.name}</b>
+                    <small>{locked ? entry.goal : ''}</small>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
       <p className="activity-runner-hint" aria-live="polite">{hintFor(mode, newBest)}{mode === 'over' && <span className="activity-runner-result"> {result}</span>}</p>
       </div>

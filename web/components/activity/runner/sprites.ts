@@ -47,6 +47,19 @@ export const PALETTE: Record<string, string> = {
   // Fried egg
   G: '#f7f3ea', // white
   Y: '#ffc02e', // yolk
+  // The other breads
+  F: '#ffd84d', // butter
+  f: '#fff2a8', // butter shine
+  1: '#2b180c', // rye outline
+  2: '#5e3a1e', // rye crust
+  3: '#8e6238', // rye crumb
+  4: '#b58a55', // rye highlight
+  5: '#4a2c14', // seeds
+  6: '#ffe9b8', // sesame
+  7: '#d98f3f', // golden bake
+  8: '#b06a28', // golden bake, shaded
+  9: '#f3bd6b', // golden bake, lit
+  D: '#8fd0ff', // sweat
 };
 
 export type Sprite = { rows: string[]; width: number; height: number };
@@ -80,92 +93,9 @@ function equalizer(heights: number[]): Sprite {
   return sprite(rows);
 }
 
-// Rows 0-10 are the slice, rows 11-12 the legs.
-const TOAST_BODY = [
-  '..OOOOOOOO..',
-  '.OccccccCCO.',
-  'OcbbbbbbBBCO',
-  'OcbBBBBBBBCO',
-  'OCBwBBBBwBCO',
-  'OCBEBBBBEBCO',
-  'OCPBBEEBBPCO',
-  'OCBBBBBBBdCO',
-  'OCdBBBBBddCO',
-  '.OCCCCCCCCO.',
-  '..OOOOOOOO..',
-];
-
-// Eyes shut for a blink: the glint row turns to crumb and the pupils stay as a closed line.
-const TOAST_BLINK_BODY = TOAST_BODY.map((row, index) => (index === 4 ? row.replace(/w/g, 'B') : row));
-// Mid-air the mouth opens.
-const TOAST_AIR_BODY = TOAST_BODY.map((row, index) => (index === 7 ? 'OCBBBEEBBdCO' : row));
-
-const LEGS_STAND = ['...l....l...', '...rr...rr..'];
-const LEGS_RUN_A = ['..l......l..', '.rr.......rr'];
-const LEGS_RUN_B = ['....l..l....', '....rr.rr...'];
-const LEGS_JUMP = ['...ll..ll...', '..rr....rr..'];
-
-export const TOAST_STAND = sprite([...TOAST_BODY, ...LEGS_STAND]);
-export const TOAST_STAND_BLINK = sprite([...TOAST_BLINK_BODY, ...LEGS_STAND]);
-export const TOAST_RUN_A = sprite([...TOAST_BODY, ...LEGS_RUN_A]);
-export const TOAST_RUN_B = sprite([...TOAST_BODY, ...LEGS_RUN_B]);
-export const TOAST_RUN_A_BLINK = sprite([...TOAST_BLINK_BODY, ...LEGS_RUN_A]);
-export const TOAST_RUN_B_BLINK = sprite([...TOAST_BLINK_BODY, ...LEGS_RUN_B]);
-export const TOAST_JUMP = sprite([...TOAST_AIR_BODY, ...LEGS_JUMP]);
-// Two rows shorter with splayed feet: drawn for a few frames after landing.
-export const TOAST_SQUASH = sprite([
-  '..OOOOOOOO..',
-  'OcbbbbbbbBCO',
-  'OcbBBBBBBBCO',
-  'OCBwBBBBwBCO',
-  'OCBEBBBBEBCO',
-  'OCPBBEEBBPCO',
-  'OCdBBBBBddCO',
-  '.OCCCCCCCCO.',
-  '..OOOOOOOO..',
-  '..l......l..',
-  '.rr......rr.',
-]);
-export const TOAST_BURNT = sprite([
-  '..XXXXXXXX..',
-  '.XyyyxxxxzX.',
-  'XyxxexxxxxzX',
-  'XxxxxxxxxxzX',
-  'XxgxgxxgxgzX',
-  'XxxgxxxxgxzX',
-  'XxgxgxxgxgzX',
-  'XxxxxxxxxxzX',
-  'XzxxxggxxzzX',
-  '.XzzxxxezzX.',
-  '..XXXXXXXX..',
-  '...l....l...',
-  '...rr...rr..',
-]);
-
-// Hit once: the crumb browns, the crust chars and one corner has caught. Same outline, so the
-// toast is as big as it looks.
-const SINGE: Record<string, string> = { C: 'V', c: 'C', B: 'j', b: 'd', d: 'J', P: 'J' };
-const SINGE_SPOTS: [number, number, string][] = [[8, 2, 'x'], [9, 2, 'x'], [9, 3, 'x'], [7, 2, 'y'], [8, 3, 'y'], [2, 8, 'x'], [3, 8, 'y']];
-
-function singed(image: Sprite): Sprite {
-  const rows = image.rows.map((row) => [...row].map((key) => SINGE[key] ?? key));
-  for (const [x, y, key] of SINGE_SPOTS) {
-    if (rows[y][x] !== '.' && rows[y][x] !== 'O') rows[y][x] = key;
-  }
-  return sprite(rows.map((row) => row.join('')));
-}
-
-const SINGED = new Map([
-  TOAST_STAND, TOAST_STAND_BLINK, TOAST_RUN_A, TOAST_RUN_B, TOAST_RUN_A_BLINK, TOAST_RUN_B_BLINK, TOAST_JUMP, TOAST_SQUASH,
-].map((image) => [image, singed(image)]));
-
-/** The same pose after a hit. */
-export function singedToast(image: Sprite) {
-  return SINGED.get(image) ?? image;
-}
-
-export const TOAST_WIDTH = TOAST_STAND.width;
-export const TOAST_HEIGHT = TOAST_STAND.height;
+/** The footprint every bread shares: eleven rows of bread and two of legs. See breads.ts. */
+export const TOAST_WIDTH = 12;
+export const TOAST_HEIGHT = 13;
 
 const TOASTER = sprite([
   '..KKKKKKKKKK..',
@@ -241,7 +171,69 @@ function grill(width: number): Sprite {
   ]);
 }
 
-export type ObstacleKind = 'knife' | 'knives' | 'toaster' | 'eq' | 'eqWide' | 'grill' | 'grillLong' | 'pan';
+// What the toaster throws: a slice gone black, its rim still glowing.
+const SLICE = sprite([
+  '.eeeeeee.',
+  'eyyyyyxze',
+  'eyxxexxze',
+  'eyxgxgxze',
+  'exxxxxxze',
+  'exxgggxze',
+  'exexxxeze',
+  'ezzzzzzze',
+  '.eeeeeee.',
+]);
+
+function quarterTurn(image: Sprite): Sprite {
+  return sprite(Array.from({ length: image.width }, (_, y) => Array.from({ length: image.height }, (__, x) => image.rows[image.height - 1 - x][y]).join('')));
+}
+
+// The kettle's: a scalding puff. The oven's: a ball of fire. Whatever hurts has the same glowing rim.
+const PUFF = sprite([
+  '...eeee..',
+  '.eewwwse.',
+  'ewwwwwwse',
+  'ewwKwKwse',
+  'ewwKwKwse',
+  'ewwwwwsse',
+  'eswwKwsse',
+  '.essssse.',
+  '..eeeee..',
+]);
+const FIREBALL = sprite([
+  '..eeeee..',
+  '.eHHHHHe.',
+  'eHHFFFHHe',
+  'eHXFFFXHe',
+  'eHFXFXFHe',
+  'eHFFFFFHe',
+  'eHFXXXFHe',
+  '.eHFFFHe.',
+  '..eeeee..',
+]);
+
+function turns(image: Sprite) {
+  const all = [image];
+  while (all.length < 4) all.push(quarterTurn(all[all.length - 1]));
+  return all;
+}
+
+/** Stands a row of columns on the counter: each one a height and what it is made of, tip first. */
+function columns(width: number, heightAt: (x: number) => number, tall: number, keyAt: (fromTop: number, x: number) => string): Sprite {
+  return sprite(Array.from({ length: tall }, (_, y) => Array.from({ length: width }, (__, x) => {
+    const fromTop = y - (tall - heightAt(x));
+    return fromTop < 0 ? '.' : keyAt(fromTop, x);
+  }).join('')));
+}
+
+// The long ones, floated over like a grill: a bank of steam and a sheet of fire.
+const LONG_WIDTH = 72;
+const STEAM = columns(LONG_WIDTH, (x) => (x === 0 || x === LONG_WIDTH - 1 ? 2 : [4, 5, 6, 6, 6, 5, 4, 5, 5][x % 9]), 6, (fromTop, x) => (fromTop === 0 ? 'e' : fromTop === 1 ? 'w' : (x + fromTop) % 5 ? 's' : 'w'));
+const FIRE = columns(LONG_WIDTH, (x) => (x === 0 || x === LONG_WIDTH - 1 ? 2 : [3, 4, 6, 5, 3, 2][x % 6]), 6, (fromTop) => (fromTop === 0 ? 'u' : fromTop === 1 ? 'e' : fromTop < 4 ? 'H' : 'F'));
+
+/** What a boss lobs. Each comes along the counter or overhead. */
+export type ShotKind = 'slice' | 'sliceHigh' | 'puff' | 'puffHigh' | 'fireball' | 'fireballHigh';
+export type ObstacleKind = ShotKind | 'steam' | 'fire' | 'knife' | 'knives' | 'toaster' | 'eq' | 'eqWide' | 'grill' | 'grillLong' | 'pan';
 
 export const OBSTACLE_SPRITES: Record<ObstacleKind, Sprite> = {
   knife: KNIFE,
@@ -252,7 +244,34 @@ export const OBSTACLE_SPRITES: Record<ObstacleKind, Sprite> = {
   grill: grill(72),
   grillLong: grill(96),
   pan: PAN,
+  slice: SLICE,
+  sliceHigh: SLICE,
+  puff: PUFF,
+  puffHigh: PUFF,
+  fireball: FIREBALL,
+  fireballHigh: FIREBALL,
+  steam: STEAM,
+  fire: FIRE,
 };
+
+/** The shots tumbling, a quarter turn at a time. The puff keeps its face up. */
+export const SHOT_TURNS: Record<ShotKind, Sprite[]> = {
+  slice: turns(SLICE),
+  sliceHigh: turns(SLICE),
+  puff: [PUFF],
+  puffHigh: [PUFF],
+  fireball: turns(FIREBALL),
+  fireballHigh: turns(FIREBALL),
+};
+
+export function isShot(kind: ObstacleKind | null): kind is ShotKind {
+  return kind !== null && kind in SHOT_TURNS;
+}
+
+/** Too long for a plain jump, so the button has to be held. */
+export function isLong(kind: ObstacleKind | null) {
+  return kind === 'grill' || kind === 'grillLong' || kind === 'steam' || kind === 'fire';
+}
 
 /** Height of the topmost solid pixel in every column, used for pixel-accurate collisions. */
 export function columnProfile(image: Sprite): number[] {

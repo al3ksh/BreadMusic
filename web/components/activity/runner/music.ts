@@ -2,12 +2,12 @@
 // Nothing here makes a sound, so the arrangement can be read and checked on its own; audio.ts
 // turns it into sound.
 //
-// The song follows the sections the engine lays out (intro, verse, chorus, breakdown, drop) in
+// The song follows the sections the engine lays out (intro, verse, chorus, breakdown, drop, boss) in
 // A minor. Every part sits on a layer, and the layers come in as the combo grows: a run that
 // stays on the beat builds the track up from a bare beat and bass to the full band, and losing
 // the combo strips it back down. The tune comes in early, so even a short first run gets to hear it.
 
-import { BEATS_PER_SECTION, sectionKind, type SectionKind } from './engine';
+import { BEATS_PER_SECTION, lap, sectionKind, type SectionKind } from './engine';
 
 export const STEPS_PER_BEAT = 4;
 const STEPS_PER_BAR = 16;
@@ -76,6 +76,7 @@ const PROGRESSIONS: Record<SectionKind, Chord[]> = {
   chorus: [F, G, C, Am, F, G, E, E],
   breakdown: [Am, Am, F, F, C, C, G, E],
   drop: [Am, F, C, G, Am, F, G, E],
+  boss: [Am, Am, F, E, Am, Am, F, E],
 };
 
 // Melodies, one bar a line: [sixteenth, MIDI note, length in sixteenths].
@@ -132,12 +133,54 @@ const DROP: Phrase[] = [
   [[0, 83, 2], [2, 80, 2], [4, 83, 2], [6, 88, 6], [12, 86, 2], [14, 83, 2]],
 ];
 
+// The boss tunes lean on the D sharp under E, the note that does not belong. The toaster's is a jab.
+const BOSS_AM: Phrase = [[0, 76, 2], [2, 75, 2], [4, 76, 2], [6, 72, 2], [8, 69, 4], [12, 71, 2], [14, 72, 2]];
+const BOSS: Phrase[] = [
+  BOSS_AM,
+  [[0, 69, 2], [3, 69, 1], [4, 72, 2], [6, 76, 2], [8, 81, 4], [12, 79, 2], [14, 76, 2]],
+  [[0, 77, 2], [2, 76, 2], [4, 77, 2], [6, 72, 2], [8, 69, 4], [12, 72, 2], [14, 77, 2]],
+  [[0, 76, 2], [2, 74, 2], [4, 71, 2], [6, 68, 2], [8, 71, 2], [10, 74, 2], [12, 76, 4]],
+  BOSS_AM,
+  [[0, 81, 2], [3, 81, 1], [4, 84, 2], [6, 83, 2], [8, 81, 2], [10, 76, 2], [12, 75, 2], [14, 76, 2]],
+  [[0, 81, 2], [3, 81, 1], [4, 79, 2], [6, 77, 2], [8, 76, 2], [10, 77, 2], [12, 81, 4]],
+  [[0, 83, 2], [2, 80, 2], [4, 76, 2], [6, 80, 2], [8, 83, 4], [12, 86, 2], [14, 83, 2]],
+];
+
+// The kettle's whistles: long notes up high with a wobble in them.
+const KETTLE_AM: Phrase = [[0, 88, 6], [6, 87, 2], [8, 88, 4], [12, 84, 4]];
+const BOSS_KETTLE: Phrase[] = [
+  KETTLE_AM,
+  [[0, 81, 6], [6, 84, 2], [8, 83, 2], [10, 81, 2], [12, 76, 4]],
+  [[0, 89, 6], [6, 88, 2], [8, 84, 4], [12, 81, 4]],
+  [[0, 83, 4], [4, 80, 4], [8, 83, 2], [10, 86, 2], [12, 88, 4]],
+  KETTLE_AM,
+  [[0, 81, 2], [2, 83, 2], [4, 84, 2], [6, 88, 6], [12, 87, 2], [14, 88, 2]],
+  [[0, 89, 4], [4, 88, 2], [6, 84, 2], [8, 81, 2], [10, 84, 2], [12, 89, 4]],
+  [[0, 88, 8], [8, 86, 2], [10, 83, 2], [12, 80, 4]],
+];
+
+// The oven's is a stomp, low and dotted, that climbs in its second half.
+const BOSS_OVEN: Phrase[] = [
+  [[0, 69, 3], [3, 69, 3], [6, 72, 2], [8, 75, 4], [12, 76, 4]],
+  [[0, 81, 3], [3, 79, 3], [6, 76, 2], [8, 75, 2], [10, 76, 2], [12, 72, 4]],
+  [[0, 65, 3], [3, 69, 3], [6, 72, 2], [8, 77, 4], [12, 76, 2], [14, 72, 2]],
+  [[0, 71, 3], [3, 68, 3], [6, 71, 2], [8, 74, 2], [10, 76, 2], [12, 80, 4]],
+  [[0, 69, 3], [3, 69, 3], [6, 72, 2], [8, 75, 4], [12, 76, 4]],
+  [[0, 84, 3], [3, 83, 3], [6, 81, 2], [8, 76, 2], [10, 75, 2], [12, 76, 4]],
+  [[0, 81, 3], [3, 77, 3], [6, 81, 2], [8, 84, 4], [12, 83, 2], [14, 81, 2]],
+  [[0, 80, 3], [3, 83, 3], [6, 86, 2], [8, 88, 4], [12, 83, 2], [14, 80, 2]],
+];
+
+// One a lap. In the endless laps the bosses come in any order and the tunes keep to theirs.
+const BOSS_TUNES = [BOSS, BOSS_KETTLE, BOSS_OVEN];
+
 const MELODIES: Record<SectionKind, Phrase[]> = {
   intro: VERSE,
   verse: VERSE,
   chorus: CHORUS,
   breakdown: BREAKDOWN,
   drop: DROP,
+  boss: BOSS,
 };
 
 // Bass lines, one bar: [sixteenth, interval above the root, length in sixteenths].
@@ -147,6 +190,8 @@ const BASS: Record<SectionKind, [number, number, number][]> = {
   chorus: [[0, 0, 2], [2, 0, 2], [4, 12, 2], [6, 0, 2], [8, 0, 2], [10, 12, 2], [12, 7, 2], [14, 12, 2]],
   breakdown: [[0, 0, 16]],
   drop: [[0, 0, 1], [2, 12, 2], [4, 0, 1], [6, 12, 2], [8, 0, 1], [10, 12, 2], [12, 0, 1], [13, 0, 1], [14, 12, 2]],
+  // A gallop, low and level.
+  boss: [[0, 0, 1], [2, 0, 1], [3, 0, 1], [4, 0, 1], [6, 0, 1], [7, 0, 1], [8, 0, 1], [10, 0, 1], [11, 0, 1], [12, 12, 1], [14, 7, 1], [15, 6, 1]],
 };
 
 // The arpeggio walks these chord degrees: 0, 1 and 2 are the triad, 3 the octave.
@@ -221,7 +266,7 @@ function drums(position: SongPosition, out: MusicEvent[]) {
   }
 
   // Kicks: two a bar in the verse, four on the floor from the chorus on.
-  const fourOnFloor = kind === 'chorus' || kind === 'drop';
+  const fourOnFloor = kind === 'chorus' || kind === 'drop' || kind === 'boss';
   if (inBar === 0 || inBar === 8) add('kick', 'base', 1);
   else if (quarter && fourOnFloor) add('kick', 'base', 0.9);
   else if (kind === 'verse' && bar % 2 === 1 && inBar === 10) add('kick', 'base', 0.75);
@@ -241,10 +286,12 @@ function drums(position: SongPosition, out: MusicEvent[]) {
   // Hats: eighths at first, sixteenths once the band is in.
   if (inBar % 2 === 0) add('hat', 'base', offEighth ? 0.6 : 0.35);
   else if (kind !== 'intro') add('hat', 'full', 0.22);
+  // Toms stalk about under the boss.
+  if (kind === 'boss' && !lastBar && (inBar === 6 || inBar === 7 || inBar === 14)) add('tom', 'base', 0.6, inBar === 14 ? 45 : 50);
   if (offEighth && fourOnFloor) add('openHat', 'full', 0.4);
   if (offEighth && !fourOnFloor) add('openHat', 'fever', 0.4);
 
-  if (inBar === 0 && bar === 0 && kind !== 'intro') add('crash', kind === 'drop' ? 'base' : 'groove', 0.75);
+  if (inBar === 0 && bar === 0 && kind !== 'intro') add('crash', kind === 'drop' || kind === 'boss' ? 'base' : 'groove', 0.75);
   if (inBar === 0 && bar === 4 && fourOnFloor) add('crash', 'groove', 0.5);
   if (inBar === 0 && bar % 2 === 0) add('crash', 'fever', 0.45);
 }
@@ -293,8 +340,8 @@ function harmony(position: SongPosition, out: MusicEvent[]) {
 }
 
 function melody(position: SongPosition, out: MusicEvent[]) {
-  const { kind, bar, inBar, chord } = position;
-  const phrase = MELODIES[kind][bar];
+  const { kind, bar, inBar, chord, section } = position;
+  const phrase = (kind === 'boss' ? BOSS_TUNES[lap(section) % BOSS_TUNES.length] : MELODIES[kind])[bar];
   for (const [at, midi, steps] of phrase) {
     if (at !== inBar) continue;
     out.push({ voice: 'lead', layer: 'lead', velocity: kind === 'breakdown' ? 0.7 : 0.85, midi, steps });

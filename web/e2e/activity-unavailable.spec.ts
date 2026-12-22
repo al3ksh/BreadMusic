@@ -33,14 +33,14 @@ test('Activity reports the bot offline when the config proxy fails and offers th
   const runner = activity.locator('.activity-runner');
   await expect(runner).toHaveAttribute('data-state', 'idle');
   await expect(runner.getByText('Jump on the beat, hold to float. Space or tap to play')).toBeVisible();
-  const invite = await runner.locator('canvas').boundingBox();
+  const invite = await runner.getByRole('img').boundingBox();
 
   await runner.click();
   await expect(runner).toHaveAttribute('data-state', 'running');
   // Starting a run folds the message into a bar and gives the game the room, Retry included.
   await expect(activity.locator('.activity-outage.is-stage')).toBeVisible();
   await expect(activity.getByRole('button', { name: 'Retry' })).toBeVisible();
-  await expect.poll(async () => (await runner.locator('canvas').boundingBox())?.width ?? 0).toBeGreaterThan(invite?.width ?? 0);
+  await expect.poll(async () => (await runner.getByRole('img').boundingBox())?.width ?? 0).toBeGreaterThan(invite?.width ?? 0);
   await expect.poll(() => runner.locator('.activity-runner-score span').last().textContent()).not.toBe('00000');
   // The toast eventually burns when nobody jumps.
   await expect(runner).toHaveAttribute('data-state', 'over', { timeout: 30_000 });

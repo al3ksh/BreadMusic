@@ -7,7 +7,11 @@
 //
 // The run is shaped like a song. After a short intro the sections go verse, chorus, breakdown,
 // drop and round again: the breakdown trades obstacles for a run of notes and a build, and the
-// drop comes back harder; the back half of a breakdown slips obstacles in among the notes.
+// drop comes back harder; the back half of a breakdown slips obstacles in among the notes. Every
+// drop ends in a boss firing on the beat (see bosses.ts). Hits wear it down, and beating it gives
+// back a lost life and turns the rest of its shots into notes. The first three times round meet a new
+// boss each and are the song proper. After that the run is endless: busier phrases, furious bosses in
+// any order and a tempo that keeps climbing, up to a ceiling that can still be played.
 // Hits in a row charge fever, a few bars of double points. The first mistake only toasts the bread;
 // the second one burns it.
 //
@@ -17,7 +21,8 @@
 // under, and grills are too long for a plain jump: holding the button past the top of a jump
 // turns the fall into a slow float.
 
-import { columnProfile, OBSTACLE_SPRITES, TOAST_HEIGHT, TOAST_WIDTH, type ObstacleKind } from './sprites';
+import { BOSSES, type Boss } from './bosses';
+import { columnProfile, isLong, isShot, OBSTACLE_SPRITES, TOAST_HEIGHT, TOAST_WIDTH, type ObstacleKind } from './sprites';
 
 export const PX_PER_BEAT = 56;
 export const TOAST_X = 24;
@@ -26,8 +31,10 @@ export const BEATS_PER_SECTION = 32;
 
 const START_BPM = 124;
 const BPM_STEP = 6;
-const MAX_BPM = 172;
-const MAX_SECTION = (MAX_BPM - START_BPM) / BPM_STEP;
+// The song proper tops out here.
+const SONG_BPM = 172;
+// Endless goes up a step each time round to this. Much past it a held jump runs into the next press.
+const MAX_BPM = 196;
 
 // A quick, heavy arc, so jumps two beats apart still fit at full tempo.
 const GRAVITY = 1900;
@@ -74,20 +81,37 @@ const BREAKDOWN_NOTES_UNTIL = 26;
 // From this many beats in, a breakdown mixes obstacles and pans in among the notes.
 const BREAKDOWN_MIX_FROM = 14;
 
-export type SectionKind = 'intro' | 'verse' | 'chorus' | 'breakdown' | 'drop';
-const SONG_CYCLE: SectionKind[] = ['verse', 'chorus', 'breakdown', 'drop'];
+/** Boss shots cover the ground this much faster than the scenery, so they read as thrown. */
+export const SHOT_SPEED = 1.25;
+/** Points for beating the first boss. Each one after is worth that much more again. */
+const BOSS_POINTS = 250;
+
+export type SectionKind = 'intro' | 'verse' | 'chorus' | 'breakdown' | 'drop' | 'boss';
+const SONG_CYCLE: SectionKind[] = ['verse', 'chorus', 'breakdown', 'drop', 'boss'];
 
 export function sectionKind(section: number): SectionKind {
   return section <= 0 ? 'intro' : SONG_CYCLE[(section - 1) % SONG_CYCLE.length];
 }
 
 /** How many times the song has gone round, which sets how busy a section of each kind is. */
-function lap(section: number) {
+export function lap(section: number) {
   return Math.floor(Math.max(0, section - 1) / SONG_CYCLE.length);
+}
+
+/** The lap from which there is no end to it: every boss has been met once. */
+export const ENDLESS_LAP = BOSSES.length;
+/** The first section of the endless laps. */
+export const ENDLESS_SECTION = 1 + SONG_CYCLE.length * ENDLESS_LAP;
+/** The section the tempo stops climbing at. */
+const MAX_SECTION = 1 + SONG_CYCLE.length * (ENDLESS_LAP + (MAX_BPM - SONG_BPM) / BPM_STEP - 1);
+
+export function endless(section: number) {
+  return lap(section) >= ENDLESS_LAP;
 }
 
 // Toast hitbox, relative to the toast's centre column.
 const HIT_HALF_WIDTH = TOAST_WIDTH / 2 - 2;
+const NOTE_WIDTH = 6;
 const NOTE_LIFT = JUMP_HEIGHT + TOAST_HEIGHT / 2 - 2;
 
 const SECTION_START = Array.from({ length: MAX_SECTION + 1 }, () => 0);
@@ -96,7 +120,8 @@ for (let section = 1; section <= MAX_SECTION; section += 1) {
 }
 
 function bpmOfSection(section: number) {
-  return START_BPM + BPM_STEP * Math.min(MAX_SECTION, Math.max(0, section));
+  const climb = endless(section) ? BPM_STEP * (lap(section) - ENDLESS_LAP + 1) : 0;
+  return Math.min(MAX_BPM, Math.min(SONG_BPM, START_BPM + BPM_STEP * Math.max(0, section)) + climb);
 }
 
 export function bpmAt(beat: number) {
@@ -126,6 +151,8 @@ export type RunnerEvent = {
   /** Beat at which the event's centre passes the toast's centre. */
   centerBeat: number;
   width: number;
+  /** How fast it closes in, as a multiple of the scenery. */
+  speed: number;
   profile: number[];
   /** Seconds between the ideal press and the take-off that was matched to this event. */
   pressOffset: number | null;
@@ -143,7 +170,21 @@ export type RunnerCue =
   | { type: 'hurt'; event: RunnerEvent }
   | { type: 'crash'; event: RunnerEvent }
   | { type: 'section'; section: number; kind: SectionKind }
-  | { type: 'fever'; on: boolean };
+  | { type: 'fever'; on: boolean }
+  | { type: 'bossHit' }
+  | { type: 'bossDown'; points: number; healed: boolean };
+
+export type RunnerBoss = {
+  boss: Boss;
+  section: number;
+  /** How many bosses came before it. */
+  lap: number;
+  hits: number;
+  maxHits: number;
+  /** Song time of the last hit it took, and the beat it went down on. */
+  hitAt: number;
+  downAt: number | null;
+};
 
 export type RunnerWorld = {
   random: () => number;
@@ -181,6 +222,10 @@ export type RunnerWorld = {
   met: number;
   onBeat: number;
   bestCombo: number;
+  boss: RunnerBoss | null;
+  /** Who turns up, lap by lap, settled as far ahead as anyone has asked. */
+  bossOrder: Boss[];
+  bossesBeaten: number;
   over: boolean;
 };
 
@@ -232,6 +277,9 @@ export function createWorld(seed = Math.floor(Math.random() * 2 ** 32)): RunnerW
     met: 0,
     onBeat: 0,
     bestCombo: 0,
+    boss: null,
+    bossOrder: [...BOSSES],
+    bossesBeaten: 0,
     over: false,
   };
 }
@@ -260,9 +308,51 @@ export function feverLevel(world: RunnerWorld) {
   return world.feverCharge / FEVER_CHARGE;
 }
 
+/** Whether a boss is on screen and still standing. */
+export function fighting(world: RunnerWorld) {
+  return world.boss !== null && world.boss.downAt === null;
+}
+
+/** The boss of a lap: each one in turn, then any but the one before. */
+function bossOf(world: RunnerWorld, round: number) {
+  while (world.bossOrder.length <= round) {
+    const last = world.bossOrder[world.bossOrder.length - 1];
+    world.bossOrder.push(choose(world.random, BOSSES.filter((boss) => boss !== last)));
+  }
+  return world.bossOrder[round];
+}
+
+function hitBoss(world: RunnerWorld, cues: RunnerCue[]) {
+  const boss = world.boss;
+  if (!boss || boss.downAt !== null) return;
+  boss.hits += 1;
+  boss.hitAt = world.songTime;
+  if (boss.hits < boss.maxHits) {
+    cues.push({ type: 'bossHit' });
+    return;
+  }
+  boss.downAt = world.beat;
+  world.bossesBeaten += 1;
+  const points = BOSS_POINTS * (boss.lap + 1);
+  world.score += points;
+  const healed = world.spare < SPARE_HITS;
+  if (healed) world.spare = SPARE_HITS;
+  // Whatever it had already thrown goes with it, or comes down as notes.
+  world.events = world.events.flatMap((event) => {
+    if (event.resolved || (!isShot(event.kind) && event.kind !== boss.boss.long)) return [event];
+    const note = { ...event, centerBeat: beatAtTime(timeAtBeat(event.pressBeat) + AIRTIME / 2) };
+    // Out of the way at once, even for whoever is halfway through this frame's list.
+    event.resolved = true;
+    if (event.type === 'overhead' || event.pressBeat < world.beat + 1) return [];
+    return [{ ...note, type: 'note' as const, kind: null, width: NOTE_WIDTH, speed: 1, profile: [], pressOffset: null }];
+  });
+  cues.push({ type: 'bossDown', points, healed });
+}
+
 function countHit(world: RunnerWorld, cues: RunnerCue[]) {
   world.combo += 1;
   world.bestCombo = Math.max(world.bestCombo, world.combo);
+  hitBoss(world, cues);
   if (inFever(world)) return;
   world.feverCharge += 1;
   if (world.feverCharge >= FEVER_CHARGE) {
@@ -303,8 +393,8 @@ function pickObstacle(random: () => number, section: number, big: boolean): Obst
 
 // Eight-beat phrases, one step per beat, so every press lands on a beat and the run can be
 // played by counting: '.' rest, 'o' small obstacle, 'O' big obstacle, 'n' note, 'h' hanging pan,
-// 'g' grill, 'G' long grill. A section plays A, A, B, C: the first phrase twice so it can be
-// learned, a twist, then a fill.
+// 'g' grill, 'G' long grill. A boss adds 's' low shot, 'f' high shot and 'v' long one. A section
+// plays A, A, B, C: the first phrase twice so it can be learned, a twist, then a fill.
 // Every phrase fits at full tempo, so nothing is ever dropped from the pattern: presses are at
 // least two beats apart and never on the last beat, a pan comes two beats after a press, and a
 // grill is followed by five quiet beats and only starts in the first half of a phrase.
@@ -318,7 +408,7 @@ const INTRO: PhrasePool = {
 };
 
 // Indexed by lap: pans first turn up in the first chorus and grills in the first drop, then
-// everything mixes from the second time round. Three beats then three then two, as in 'o..o..o.',
+// everything mixes from the second time round. The last pool is the endless one. Three beats then three then two, as in 'o..o..o.',
 // is the busiest it gets off the half notes.
 const PHRASES: Record<'verse' | 'chorus' | 'drop', PhrasePool[]> = {
   verse: [
@@ -332,6 +422,11 @@ const PHRASES: Record<'verse' | 'chorus' | 'drop', PhrasePool[]> = {
       b: ['h.o.h.o.', 'G....n..', 'o..g....'],
       c: ['o.o.o.o.', 'o.ho.ho.', 'G....o..'],
     },
+    {
+      a: ['o.ho.ho.', 'o..o..o.', 'g....ho.', 'O.hO.ho.'],
+      b: ['G....ho.', 'h.o.h.o.', 'O.ho.ho.'],
+      c: ['o.o.o.o.', 'O.hO.ho.', 'g....O..'],
+    },
   ],
   chorus: [
     {
@@ -343,6 +438,11 @@ const PHRASES: Record<'verse' | 'chorus' | 'drop', PhrasePool[]> = {
       a: ['h..g....', 'o.ho.ho.', 'g....ho.', 'O.ho.ho.'],
       b: ['G....o..', 'h.h.o.o.', 'o.ho.ho.'],
       c: ['h.o.h.o.', 'g....ho.', 'O.hO.ho.'],
+    },
+    {
+      a: ['g....ho.', 'O.hO.ho.', 'o.ho.ho.', 'O.hg....'],
+      b: ['G....ho.', 'O.o.O.o.', 'h.h.o.o.'],
+      c: ['O.hO.ho.', 'g....ho.', 'h.o.o.o.'],
     },
   ],
   drop: [
@@ -356,6 +456,11 @@ const PHRASES: Record<'verse' | 'chorus' | 'drop', PhrasePool[]> = {
       b: ['O.ho.ho.', 'G....ho.', 'o.o.o.o.'],
       c: ['o.o.o.o.', 'O.hO.ho.', 'g....ho.'],
     },
+    {
+      a: ['O.hg....', 'G....ho.', 'O.hO.ho.', 'g....O..'],
+      b: ['O.O.O.o.', 'G....ho.', 'o.ho.ho.'],
+      c: ['O.hO.ho.', 'o.o.o.o.', 'g....ho.'],
+    },
   ],
 };
 
@@ -365,7 +470,11 @@ function choose<T>(random: () => number, options: T[]): T {
 
 function phrasesFor(world: RunnerWorld, section: number): Phrase[] {
   const kind = sectionKind(section);
-  const pool = kind === 'intro' ? INTRO : PHRASES[kind as 'verse' | 'chorus' | 'drop'][Math.min(1, lap(section))];
+  if (kind === 'boss') {
+    const set = choose(world.random, bossOf(world, lap(section)).sets[endless(section) ? 1 : 0]);
+    return set.map((pattern) => ({ pattern, kinds: [...pattern].map(() => null) }));
+  }
+  const pool = kind === 'intro' ? INTRO : PHRASES[kind as 'verse' | 'chorus' | 'drop'][endless(section) ? 2 : Math.min(1, lap(section))];
   const make = (pattern: string): Phrase => ({
     pattern,
     kinds: [...pattern].map((step) => (step === 'o' || step === 'O' ? pickObstacle(world.random, section, step === 'O') : null)),
@@ -377,11 +486,11 @@ function phrasesFor(world: RunnerWorld, section: number): Phrase[] {
 function addEvent(world: RunnerWorld, type: RunnerEvent['type'], kind: ObstacleKind | null, pressBeat: number) {
   const pressTime = timeAtBeat(pressBeat);
   const image = kind ? OBSTACLE_SPRITES[kind] : null;
-  const width = image ? image.width : 6;
+  const width = image ? image.width : NOTE_WIDTH;
   let centerBeat = beatAtTime(pressTime + AIRTIME / 2);
   // A pan is over the toast on its beat; a grill starts just after take-off and runs under the float.
   if (type === 'overhead') centerBeat = pressBeat;
-  else if (kind === 'grill' || kind === 'grillLong') centerBeat = beatAtTime(pressTime + GRILL_LEAD) + (HIT_HALF_WIDTH + width / 2) / PX_PER_BEAT;
+  else if (isLong(kind)) centerBeat = beatAtTime(pressTime + GRILL_LEAD) + (HIT_HALF_WIDTH + width / 2) / PX_PER_BEAT;
   world.events.push({
     id: world.nextId,
     type,
@@ -389,6 +498,7 @@ function addEvent(world: RunnerWorld, type: RunnerEvent['type'], kind: ObstacleK
     pressBeat,
     centerBeat,
     width,
+    speed: isShot(kind) ? SHOT_SPEED : 1,
     profile: image ? columnProfile(image) : [],
     pressOffset: null,
     resolved: false,
@@ -398,28 +508,35 @@ function addEvent(world: RunnerWorld, type: RunnerEvent['type'], kind: ObstacleK
 }
 
 /** Seconds something this wide takes to pass from the toast's front edge to clear of its back. */
-function passing(beat: number, width: number) {
-  return (HIT_HALF_WIDTH + width / 2) / ((PX_PER_BEAT * bpmAt(beat)) / 60);
+function passing(beat: number, width: number, speed = 1) {
+  return (HIT_HALF_WIDTH + width / 2) / ((PX_PER_BEAT * speed * bpmAt(beat)) / 60);
 }
 
 /** Lays one phrase step if the toast can make it after what came before, otherwise skips it. */
 function placeStep(world: RunnerWorld, step: string, kind: ObstacleKind | null, beat: number) {
   const time = timeAtBeat(beat);
-  if (step === 'h') {
-    const reach = passing(beat, OBSTACLE_SPRITES.pan.width);
+  const boss = bossOf(world, lap(Math.floor(beat / BEATS_PER_SECTION)));
+  // With the boss beaten the shots still to come are notes, and nothing flies overhead.
+  const beaten = world.boss !== null && world.boss.downAt !== null;
+  if (beaten && step === 'f') return;
+  if (step === 'h' || step === 'f') {
+    const overhead = step === 'h' ? 'pan' : boss.high;
+    const reach = passing(beat, OBSTACLE_SPRITES[overhead].width, step === 'h' ? 1 : SHOT_SPEED);
     // Back on the ground before the pan arrives, and no jump until it has gone.
     if (time - reach < world.lastPressTime + world.airtime + PAN_MARGIN) return;
-    addEvent(world, 'overhead', 'pan', beat);
+    addEvent(world, 'overhead', overhead, beat);
     world.freeAt = Math.max(world.freeAt, time + reach + 0.04);
     return;
   }
   if (time < world.freeAt) return;
-  const grill = step === 'g' || step === 'G';
-  if (step === 'n') addEvent(world, 'note', null, beat);
-  else if (grill) addEvent(world, 'obstacle', step === 'g' ? 'grill' : 'grillLong', beat);
+  const long = step === 'g' || step === 'G' || (step === 'v' && !beaten);
+  if (step === 'n' || (beaten && (step === 's' || step === 'v'))) addEvent(world, 'note', null, beat);
+  else if (step === 's') addEvent(world, 'obstacle', boss.low, beat);
+  else if (step === 'v') addEvent(world, 'obstacle', boss.long, beat);
+  else if (long) addEvent(world, 'obstacle', step === 'g' ? 'grill' : 'grillLong', beat);
   else addEvent(world, 'obstacle', kind, beat);
   world.lastPressTime = time;
-  world.airtime = grill ? GLIDE_AIRTIME : AIRTIME;
+  world.airtime = long ? GLIDE_AIRTIME : AIRTIME;
   world.freeAt = time + world.airtime + GROUND_TIME;
 }
 
@@ -459,7 +576,7 @@ function plan(world: RunnerWorld, untilBeat: number) {
 
 /** Horizontal distance in pixels from the toast's centre to an event's centre. */
 export function eventOffset(world: RunnerWorld, event: RunnerEvent) {
-  return (event.centerBeat - world.beat) * PX_PER_BEAT;
+  return (event.centerBeat - world.beat) * PX_PER_BEAT * event.speed;
 }
 
 export function noteLift() {
@@ -592,7 +709,13 @@ function substep(world: RunnerWorld, dt: number, cues: RunnerCue[]) {
     world.score += 1;
     cues.push({ type: 'beat', beat: Math.floor(world.beat) });
     const section = Math.floor(world.beat / BEATS_PER_SECTION);
-    if (section > Math.floor(previousBeat / BEATS_PER_SECTION)) cues.push({ type: 'section', section, kind: sectionKind(section) });
+    if (section > Math.floor(previousBeat / BEATS_PER_SECTION)) {
+      const kind = sectionKind(section);
+      const round = lap(section);
+      const boss = bossOf(world, round);
+      world.boss = kind === 'boss' ? { boss, section, lap: round, hits: 0, maxHits: boss.hits[endless(section) ? 1 : 0], hitAt: -Infinity, downAt: null } : null;
+      cues.push({ type: 'section', section, kind });
+    }
   }
   if (previousBeat < world.feverUntil && world.beat >= world.feverUntil) cues.push({ type: 'fever', on: false });
 

@@ -26,7 +26,7 @@ const STEPS_PER_SECTION = BEATS_PER_SECTION * STEPS_PER_BEAT;
 const ECHO_BEATS = 0.75;
 const LAYER_LEVEL: Record<Layer, number> = { base: 1, groove: 0.9, lead: 1, full: 0.85, fever: 0.8 };
 
-export type RunnerSound = 'jump' | 'perfect' | 'good' | 'offbeat' | 'note' | 'hurt' | 'crash' | 'tick' | 'fever' | 'feverEnd';
+export type RunnerSound = 'jump' | 'perfect' | 'good' | 'offbeat' | 'note' | 'hurt' | 'crash' | 'tick' | 'fever' | 'feverEnd' | 'bossHit' | 'bossDown';
 export type RunnerMix = { combo: number; fever: boolean };
 
 function frequency(midi: number) {
@@ -288,6 +288,16 @@ export class RunnerAudio {
           this.blip(this.pulse, tone(degree), now + (degree - 6) * 0.03, 0.07, 0.06, out);
         }
         this.noiseHit(now, 0.4, 0.12, 'bandpass', 900, out, { sweepTo: 7000, music: false });
+        break;
+      case 'bossHit':
+        // Knuckles on sheet metal, tucked under the hit's own sound.
+        this.blip('square', 523, now, 0.05, 0.035, out, 392);
+        this.blip('triangle', 1390, now, 0.09, 0.05, out, 1320);
+        break;
+      case 'bossDown':
+        this.noiseHit(now, 0.7, 0.42, 'lowpass', 4200, out, { sweepTo: 140, music: false });
+        this.blip('square', 220, now, 0.5, 0.1, out, 45);
+        [6, 8, 9, 11, 12, 15].forEach((degree, index) => this.blip(this.pulse, tone(degree), now + 0.12 + index * 0.07, index === 5 ? 0.3 : 0.08, 0.07, out));
         break;
       case 'feverEnd':
         [12, 10, 8, 6].forEach((degree, index) => this.blip('triangle', tone(degree), now + index * 0.06, 0.09, 0.09, out));

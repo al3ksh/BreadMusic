@@ -862,8 +862,107 @@ a { color: inherit; text-decoration: none; }
 .activity-runner-score span:first-child:not(:last-child) { color: #5f5c78; }
 
 .activity-runner-screen {
+  position: relative;
   display: flex;
   justify-content: center;
+}
+
+.activity-runner-bread {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.activity-runner .activity-runner-bread canvas {
+  width: 18px;
+  height: 19.5px;
+  border-radius: 0;
+}
+
+.activity-runner-bread[aria-expanded='true'] { background: #1b1b1e; border-color: rgba(162, 156, 229, 0.5); }
+
+/* A bread was won since the shelf was last open. */
+.activity-runner-bread[data-fresh]::after {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  background: #ffb454;
+  border: 2px solid #121215;
+  border-radius: 50%;
+  content: '';
+}
+
+/* The shelf lies over the picture, so opening it moves nothing. */
+.activity-runner-shelf {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  overflow: auto;
+  padding: 8px;
+  background: rgba(14, 14, 17, 0.94);
+  border-radius: 8px;
+  cursor: default;
+}
+
+.activity-runner-shelf > div {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  width: min(560px, 100%);
+  margin: auto;
+}
+
+.activity-runner-shelf button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 4px;
+  color: #d9dbe5;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.activity-runner-shelf button[aria-pressed='true'] { background: #1b1b1e; border-color: rgba(162, 156, 229, 0.6); }
+.activity-runner-shelf button[aria-disabled] { color: #8d8aa8; cursor: default; }
+.activity-runner .activity-runner-shelf canvas { width: 36px; height: 39px; border-radius: 0; }
+.activity-runner-shelf b { font-size: 12px; line-height: 14px; font-weight: 700; }
+.activity-runner-shelf small { min-height: 26px; color: #8d8aa8; font-size: 11px; line-height: 13px; text-align: center; }
+
+.activity-runner-bread:focus-visible,
+.activity-runner-shelf button:focus-visible {
+  outline: 2px solid rgba(162, 156, 229, 0.7);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .activity-runner-bread:hover { background: #1b1b1e; border-color: rgba(255, 255, 255, 0.16); }
+  .activity-runner-shelf button:not([aria-disabled]):hover { background: #1b1b1e; }
+}
+
+/* On a phone the names and goals need the whole line. */
+@media (max-width: 560px) {
+  .activity-runner-shelf > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .activity-runner-shelf button { display: grid; grid-template-columns: 24px auto minmax(0, 1fr); gap: 8px; min-height: 36px; padding: 4px 8px; }
+  .activity-runner .activity-runner-shelf canvas { width: 24px; height: 26px; }
+  .activity-runner-shelf small { min-height: 0; text-align: right; }
 }
 
 .activity-runner canvas {
