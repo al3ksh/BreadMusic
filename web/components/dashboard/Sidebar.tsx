@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { apiFetch, type DiscordUser, type DashboardCapabilities, getUserAvatar } from '@/lib/api';
 import {
@@ -63,6 +63,12 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
       .then(setCapabilities)
       .catch(() => setCapabilities(null));
   }, [currentGuildId]);
+
+  // On short screens the nav scrolls. Capabilities are a dependency because they add entries after load.
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+  }, [pathname, currentView, capabilities, mobileOpen]);
 
   const mobileTitle = currentGuildId
     ? dashboardViews[currentView as DashboardView]?.label ?? null
@@ -136,7 +142,7 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
         }`}
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-5 py-5 border-b border-border">
+        <div className="flex items-center justify-between gap-3 px-5 py-5 border-b border-border [@media(max-height:800px)]:py-3">
           <button
             onClick={() => router.push('/dashboard')}
             className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
@@ -157,8 +163,8 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 py-2.5 overflow-y-auto">
-          <div className="px-5 py-2.5 text-[11px] uppercase text-text-secondary tracking-[1px] mt-1.5">
+        <nav ref={navRef} className="flex-1 py-2.5 overflow-y-auto [@media(max-height:800px)]:py-1">
+          <div className="px-5 py-2.5 text-[11px] uppercase text-text-secondary tracking-[1px] mt-1.5 [@media(max-height:800px)]:mt-0 [@media(max-height:800px)]:py-1.5">
             Menu
           </div>
           {navItems.map((item) => {
@@ -169,7 +175,8 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
               <button
                 key={item.href}
                 onClick={() => router.push(item.href)}
-                className={`w-full flex items-center gap-3 px-5 py-3 text-sm transition-all border-l-[3px] cursor-pointer ${
+                aria-current={active ? 'page' : undefined}
+                className={`w-full flex items-center gap-3 px-5 py-3 text-sm transition-all border-l-[3px] cursor-pointer [@media(max-height:800px)]:py-2.5 ${
                   active
                     ? 'bg-bg-card text-text-primary border-l-accent'
                     : 'text-text-secondary border-l-transparent hover:bg-bg-hover hover:text-text-primary'
@@ -183,7 +190,7 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
 
           {guildNavItems.length > 0 && (
             <>
-              <div className="px-5 py-2.5 text-[11px] uppercase text-text-secondary tracking-[1px] mt-3">
+              <div className="px-5 py-2.5 text-[11px] uppercase text-text-secondary tracking-[1px] mt-3 [@media(max-height:800px)]:mt-1 [@media(max-height:800px)]:py-1.5">
                 Server
               </div>
               {guildNavItems.map((item) => {
@@ -194,7 +201,8 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
                   <button
                     key={item.href}
                     onClick={() => router.push(item.href)}
-                    className={`w-full flex items-center gap-3 px-5 py-3 text-sm transition-all border-l-[3px] cursor-pointer ${
+                    aria-current={active ? 'page' : undefined}
+                    className={`w-full flex items-center gap-3 px-5 py-3 text-sm transition-all border-l-[3px] cursor-pointer [@media(max-height:800px)]:py-2.5 ${
                       active
                         ? 'bg-bg-card text-text-primary border-l-accent'
                         : 'text-text-secondary border-l-transparent hover:bg-bg-hover hover:text-text-primary'
@@ -210,8 +218,8 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
         </nav>
 
         {/* User profile footer */}
-        <div className="p-4 border-t border-border bg-black/10">
-          <div className="flex items-center gap-3 bg-bg-card p-3 rounded-lg border border-border">
+        <div className="p-4 border-t border-border bg-black/10 [@media(max-height:800px)]:px-3 [@media(max-height:800px)]:py-2">
+          <div className="flex items-center gap-3 bg-bg-card p-3 rounded-lg border border-border [@media(max-height:800px)]:py-1.5">
             <img
               src={getUserAvatar(user)}
               alt={user.username}
@@ -233,7 +241,7 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
               <LogOut size={14} />
             </button>
           </div>
-          <div className="mt-2 flex items-center justify-center gap-2 text-[10px] text-text-muted">
+          <div className="mt-2 flex items-center justify-center gap-2 text-[10px] text-text-muted [@media(max-height:800px)]:mt-1">
             <a href="https://github.com/al3ksh/BreadMusic" target="_blank" rel="noreferrer" className="hover:text-text-secondary transition-colors">
               Source
             </a>

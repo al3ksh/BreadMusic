@@ -275,12 +275,6 @@ export interface GuildInsights {
   trend14d: GuildInsightsTrendPoint[];
 }
 
-export interface FilterPreset {
-  value: string;
-  label: string;
-  description?: string;
-}
-
 export interface EconomyLeaderboardEntry {
   rank: number;
   userId: string;

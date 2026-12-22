@@ -1,8 +1,8 @@
-import { Activity, Pause, Play, Repeat, Shuffle, SkipBack, SkipForward, Square, SlidersHorizontal, Volume2, X } from 'lucide-react';
+import { Activity, Pause, Play, Repeat, Shuffle, SkipBack, SkipForward, Square, SlidersHorizontal, Volume2 } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { PlayerStatus } from '@/lib/api';
+import { soundPresetLabel } from '@/components/activity/ActivitySoundPanel';
 import { CtrlBtn } from '@/components/dashboard/DashboardPrimitives';
-import { Select } from '@/components/dashboard/DashboardSelect';
 
 type DashboardPlayerControlsProps = {
   status: PlayerStatus;
@@ -10,15 +10,11 @@ type DashboardPlayerControlsProps = {
   canUsePlayerControls: boolean;
   canControlTrack: boolean;
   queueHasTracks: boolean;
-  selectedFilter: string;
-  filterOptions: { value: string; label: string }[];
-  applyingFilter: boolean;
   volume: number;
   onAction: (action: string, body?: Record<string, unknown>) => Promise<boolean>;
   onVolumeChange: (value: number) => void;
   onVolumeCommit: (value: number) => void;
-  onFilterChange: (value: string) => void;
-  onApplyFilter: () => void;
+  onOpenSound: () => void;
 };
 
 export function DashboardPlayerControls({
@@ -27,16 +23,19 @@ export function DashboardPlayerControls({
   canUsePlayerControls,
   canControlTrack,
   queueHasTracks,
-  selectedFilter,
-  filterOptions,
-  applyingFilter,
   volume,
   onAction,
   onVolumeChange,
   onVolumeCommit,
-  onFilterChange,
-  onApplyFilter,
+  onOpenSound,
 }: DashboardPlayerControlsProps) {
+  const preset = status.sound?.preset ?? status.filters;
+  const customSound = Boolean(status.sound && (status.sound.speed !== 1 || status.sound.pitch !== 1 || status.sound.eq.some((gain) => gain !== 0)));
+  const soundActive = Boolean(preset) || customSound;
+  const soundName = preset
+    ? soundPresetLabel(preset)
+    : customSound ? 'Custom' : 'Off';
+
   return (
     <>
       <div className="flex items-center justify-center gap-3 mt-6">
@@ -61,7 +60,7 @@ export function DashboardPlayerControls({
       </div>
 
       <div className="mt-6 flex flex-col gap-3 border-t border-border pt-5 lg:flex-row lg:items-center">
-        <div className={`flex items-center gap-3 rounded-lg border border-border bg-bg-input px-3 py-2 lg:w-[260px] lg:shrink-0 ${canUsePlayerControls && canUseDJControls ? '' : 'opacity-45 pointer-events-none'}`}>
+        <div className={`flex items-center gap-3 rounded-lg border border-border bg-bg-input px-3 py-2 lg:min-w-0 lg:flex-1 ${canUsePlayerControls && canUseDJControls ? '' : 'opacity-45 pointer-events-none'}`}>
           <Volume2 size={17} className="text-text-muted shrink-0" aria-hidden="true" />
           <SegmentedVolume
             value={volume}
@@ -72,52 +71,34 @@ export function DashboardPlayerControls({
           <span className="w-11 shrink-0 text-right text-xs font-medium tabular-nums text-text-secondary" aria-hidden="true">{volume}%</span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onAction('autoplay', { enabled: !status.autoplay })}
-          disabled={!canUseDJControls || !canUsePlayerControls}
-          aria-pressed={status.autoplay}
-          className={`inline-flex h-[42px] shrink-0 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${status.autoplay ? 'border-success/30 bg-success/15 text-success hover:bg-success/20' : 'border-border bg-bg-input text-text-secondary hover:border-accent/30 hover:text-text-primary'}`}
-        >
-          <Activity size={15} />
-          Autoplay
-          <span className={`rounded px-1.5 py-px text-[10px] font-semibold tracking-wider ${status.autoplay ? 'bg-success/20' : 'bg-bg-hover text-text-muted'}`}>
-            {status.autoplay ? 'ON' : 'OFF'}
-          </span>
-        </button>
-
-        <div className="flex min-w-0 flex-1 gap-2">
-          <Select
-            ariaLabel="Audio filter"
-            value={selectedFilter}
-            onChange={onFilterChange}
-            options={filterOptions}
-            placeholder={status.filters ? `Active: ${status.filters}` : 'Audio filter'}
-            disabled={!canUseDJControls || !canUsePlayerControls}
-            className="min-w-0 flex-1"
-          />
+        <div className="flex gap-2 sm:gap-3 lg:shrink-0">
           <button
             type="button"
-            onClick={onApplyFilter}
-            disabled={applyingFilter || !selectedFilter || !canUseDJControls || !canUsePlayerControls}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-bg-input px-3 py-2 text-sm text-text-secondary transition-colors hover:border-accent/30 hover:text-text-primary disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-            title="Apply filter preset"
+            onClick={() => onAction('autoplay', { enabled: !status.autoplay })}
+            disabled={!canUseDJControls || !canUsePlayerControls}
+            aria-pressed={status.autoplay}
+            className={`inline-flex h-[42px] flex-auto items-center justify-center gap-1.5 rounded-lg border px-2 sm:gap-2 sm:px-4 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${status.autoplay ? 'border-success/30 bg-success/15 text-success hover:bg-success/20' : 'border-border bg-bg-input text-text-secondary hover:border-accent/30 hover:text-text-primary'}`}
           >
-            <SlidersHorizontal size={14} />
-            Apply
+            <Activity size={15} />
+            Autoplay
+            <span className={`rounded px-1.5 py-px text-[10px] font-semibold tracking-wider ${status.autoplay ? 'bg-success/20' : 'bg-bg-hover text-text-muted'}`}>
+              {status.autoplay ? 'ON' : 'OFF'}
+            </span>
           </button>
-          {status.filters && (
-            <button
-              type="button"
-              onClick={() => onAction('filter', { preset: 'clear' })}
-              disabled={!canUseDJControls || !canUsePlayerControls}
-              aria-label="Clear filter"
-              title="Clear filter"
-              className="inline-flex shrink-0 items-center rounded-lg border border-danger/25 bg-danger/10 px-3 py-2 text-danger transition-colors hover:bg-danger/15 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/50"
-            >
-              <X size={14} />
-            </button>
-          )}
+
+          <button
+            type="button"
+            onClick={onOpenSound}
+            aria-label={`Sound, ${soundName}`}
+            title="Open sound settings"
+            className={`inline-flex h-[42px] min-w-0 flex-auto items-center justify-center gap-1.5 rounded-lg border px-2 text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 sm:gap-2 sm:px-4 ${soundActive ? 'border-accent/35 bg-accent/15 text-accent-text hover:bg-accent/20' : 'border-border bg-bg-input text-text-secondary hover:border-accent/30 hover:text-text-primary'}`}
+          >
+            <SlidersHorizontal size={15} className="shrink-0" />
+            Sound
+            <span className={`truncate rounded px-1.5 py-px text-[10px] font-semibold tracking-wider ${soundActive ? 'bg-accent/20' : 'bg-bg-hover text-text-muted'}`}>
+              {soundName}
+            </span>
+          </button>
         </div>
       </div>
     </>

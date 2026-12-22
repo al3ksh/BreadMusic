@@ -17,6 +17,10 @@ const SOUND_PRESETS: { value: string; label: string; icon: LucideIcon }[] = [
   { value: 'tremolo', label: 'Tremolo', icon: Waves },
 ];
 
+export function soundPresetLabel(value: string) {
+  return SOUND_PRESETS.find((preset) => preset.value === value)?.label ?? value;
+}
+
 const EQ_BANDS = ['Sub', 'Bass', 'Low-mid', 'Mid', 'Presence', 'Air'];
 const EQ_RANGE = 6;
 const SEND_DELAY_MS = 320;

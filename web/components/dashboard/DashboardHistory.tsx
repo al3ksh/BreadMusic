@@ -74,8 +74,12 @@ export function DashboardHistory({ guildId, canQueue = false, onRequeue, onOpenP
                   <p className="truncate text-xs text-text-secondary">
                     {entry.track.author}{entry.requester ? `  requested by ${entry.requester.displayName}` : ''}
                   </p>
+                  <p className="mt-0.5 flex flex-wrap gap-x-1.5 text-[11px] tabular-nums text-text-muted sm:hidden">
+                    <span>{formatDuration(entry.track.duration)}</span>
+                    <span>{new Date(entry.playedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                  </p>
                 </div>
-                <div className="shrink-0 text-right">
+                <div className="hidden shrink-0 text-right sm:block">
                   <p className="text-xs tabular-nums text-text-secondary">{formatDuration(entry.track.duration)}</p>
                   <p className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-text-muted">
                     <Clock3 size={10} />{new Date(entry.playedAt).toLocaleString()}
@@ -87,7 +91,7 @@ export function DashboardHistory({ guildId, canQueue = false, onRequeue, onOpenP
                       type="button"
                       disabled={busy}
                       onClick={() => replay(entry.track.uri, 'queue')}
-                      className="rounded-md border border-border p-2 text-text-secondary transition-colors hover:border-accent/40 hover:text-text-primary disabled:opacity-40"
+                      className="rounded-md border border-border p-3 sm:p-2 text-text-secondary transition-colors hover:border-accent/40 hover:text-text-primary disabled:opacity-40"
                       aria-label={`Add ${entry.track.title} to queue`}
                       title="Add to queue"
                     >
@@ -97,7 +101,7 @@ export function DashboardHistory({ guildId, canQueue = false, onRequeue, onOpenP
                       type="button"
                       disabled={busy}
                       onClick={() => replay(entry.track.uri, 'now')}
-                      className="rounded-md border border-border p-2 text-text-secondary transition-colors hover:border-accent/40 hover:text-text-primary disabled:opacity-40"
+                      className="rounded-md border border-border p-3 sm:p-2 text-text-secondary transition-colors hover:border-accent/40 hover:text-text-primary disabled:opacity-40"
                       aria-label={`Play ${entry.track.title} now`}
                       title="Play now"
                     >
@@ -111,9 +115,9 @@ export function DashboardHistory({ guildId, canQueue = false, onRequeue, onOpenP
         </div>
         {history && history.totalPages > 1 && (
           <div className="flex items-center justify-between border-t border-border bg-bg-secondary px-4 py-3">
-            <button className="rounded-md border border-border p-2 disabled:opacity-40" disabled={page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))} aria-label="Previous history page"><ChevronLeft size={16} /></button>
+            <button className="rounded-md border border-border p-3 sm:p-2 disabled:opacity-40" disabled={page === 0} onClick={() => setPage((value) => Math.max(0, value - 1))} aria-label="Previous history page"><ChevronLeft size={16} /></button>
             <span className="text-xs text-text-secondary">Page {page + 1} of {history.totalPages}</span>
-            <button className="rounded-md border border-border p-2 disabled:opacity-40" disabled={page + 1 >= history.totalPages} onClick={() => setPage((value) => value + 1)} aria-label="Next history page"><ChevronRight size={16} /></button>
+            <button className="rounded-md border border-border p-3 sm:p-2 disabled:opacity-40" disabled={page + 1 >= history.totalPages} onClick={() => setPage((value) => value + 1)} aria-label="Next history page"><ChevronRight size={16} /></button>
           </div>
         )}
       </div>

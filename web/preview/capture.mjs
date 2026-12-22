@@ -7,7 +7,7 @@ const base = process.env.PREVIEW_URL || 'http://127.0.0.1:3180';
 const dashboardOnly = process.argv.includes('--dashboard-only');
 const activityHeroOnly = process.argv.includes('--activity-hero-only');
 const activityMobileOnly = process.argv.includes('--activity-mobile-only');
-const assets = path.resolve('public/assets/landing-preview');
+const assets = path.resolve(process.env.PREVIEW_ASSETS || 'public/assets/landing-preview');
 await fs.mkdir(assets, { recursive: true });
 const captures = path.resolve('../.tmp/landing-preview');
 await fs.mkdir(captures, { recursive: true });
@@ -88,12 +88,14 @@ try {
     if (p.endsWith('/roles')) return send([{ id: 'role-dj', name: 'DJ', color: '#b7a9eb' }, { id: 'role-mod', name: 'Moderator', color: '#61d59b' }]);
     if (p.endsWith('/channels')) return send([]);
     if (p.endsWith('/lyrics')) return send(lyrics);
-    if (p.endsWith('/player/filters')) return send({ presets: [] });
+    if (p.endsWith('/library')) return send({ liked: [], playlists: [], stations: [], sounds: [] });
     return send({ success: true });
   });
   if (!activityHeroOnly && !activityMobileOnly) {
-    await page.goto(`${base}/dashboard/${guildId}?view=settings`);
-    await page.getByText('Vote Skip Threshold', { exact: true }).waitFor();
+    await page.goto(`${base}/dashboard/${guildId}?view=player`);
+    await page.getByRole('button', { name: 'Sound, Bass boost' }).waitFor();
+    await page.getByRole('list', { name: 'Queued tracks' }).getByRole('listitem').first().waitFor({ state: 'attached' });
+    await page.waitForFunction(() => [...document.images].every((image) => image.complete && image.naturalWidth > 0));
     await page.evaluate(() => document.fonts.ready);
     await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
     await page.waitForTimeout(1500);
@@ -103,7 +105,7 @@ try {
     await page.screenshot({ path: path.join(assets, 'dashboard-phone.png') });
   }
   if (dashboardOnly) {
-    console.log('Captured desktop and mobile server settings with sample permissions.');
+    console.log('Captured desktop and mobile player with sample data.');
   } else {
   await page.setViewportSize({ width: 1000, height: 560 });
   await page.setContent(`<iframe title="Activity" src="${base}/activity?frame_id=demo&instance_id=demo&platform=desktop" style="width:100%;height:100vh;border:0"></iframe><style>body{margin:0}</style>`);

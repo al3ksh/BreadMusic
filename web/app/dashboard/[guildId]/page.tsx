@@ -3,7 +3,7 @@ import { ArtworkImage } from '@/components/ArtworkImage';
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
-import { apiFetch, type GuildConfig, type PlayerStatus, type QueueTrack, type GuildHealth, type GuildInsights, type GuildInsightsRange, type FilterPreset, type EconomyLeaderboardEntry, type EconomyMember, type DashboardCapabilities, type HistoryPage, type LyricsResult, formatDuration, formatTrackLength } from '@/lib/api';
+import { apiFetch, type GuildConfig, type PlayerStatus, type QueueTrack, type GuildHealth, type GuildInsights, type GuildInsightsRange, type EconomyLeaderboardEntry, type EconomyMember, type DashboardCapabilities, type HistoryPage, type LyricsResult, formatDuration, formatTrackLength } from '@/lib/api';
 import { clockPosition, type SongClock } from '@/lib/playerClock';
 import { Search, ArrowLeft, X, Upload, FileAudio, Unplug } from 'lucide-react';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -100,7 +100,7 @@ export default function GuildPage() {
       <div key={invalidView ?? activeTab} className="animate-view-in">
         {!invalidView && !restrictedView && activeTab === 'settings' && <DashboardSettings guildId={guildId} />}
         {!invalidView && activeTab === 'status' && <DashboardStatus guildId={guildId} onOpenPlayer={() => openView('player')} />}
-        {!invalidView && activeTab === 'player' && <PlayerTab guildId={guildId} capabilities={capabilities} />}
+        {!invalidView && activeTab === 'player' && <PlayerTab guildId={guildId} capabilities={capabilities} onOpenSound={() => openView('sound')} />}
         {!invalidView && activeTab === 'sound' && <DashboardSound guildId={guildId} capabilities={capabilities} onOpenPlayer={() => openView('player')} />}
         {!invalidView && activeTab === 'library' && <DashboardLibrary guildId={guildId} capabilities={capabilities} />}
         {!invalidView && activeTab === 'history' && (
@@ -198,7 +198,7 @@ function formatFileSize(bytes: number) {
   return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
 }
 
-function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: DashboardCapabilities }) {
+function PlayerTab({ guildId, capabilities, onOpenSound }: { guildId: string; capabilities: DashboardCapabilities; onOpenSound: () => void }) {
   const toast = useToast();
   const [status, setStatus] = useState<PlayerStatus | null>(null);
   const [queue, setQueue] = useState<{ current: QueueTrack | null; tracks: QueueTrack[]; total: number; page: number; totalPages: number } | null>(null);
@@ -207,9 +207,6 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
   const [searchedQuery, setSearchedQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [queuePage, setQueuePage] = useState(0);
-  const [filterPresets, setFilterPresets] = useState<FilterPreset[]>([]);
-  const [selectedFilter, setSelectedFilter] = useState('');
-  const [applyingFilter, setApplyingFilter] = useState(false);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [seekPreview, setSeekPreview] = useState<{ value: number; left: number } | null>(null);
@@ -426,18 +423,6 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
     return () => clearInterval(timer);
   }, [localSeek]);
 
-  useEffect(() => {
-    apiFetch<{ presets: FilterPreset[] }>(`/guilds/${guildId}/player/filters`)
-      .then((res) => {
-        const presets = res.presets || [];
-        setFilterPresets(presets);
-        if (presets.length > 0) {
-          setSelectedFilter((current) => current || presets[0].value);
-        }
-      })
-      .catch(() => {});
-  }, [guildId]);
-
   const playerAction = useCallback(async (action: string, body?: Record<string, unknown>) => {
     const actionDescriptions: Record<string, string> = {
       play: 'Track queued in player.',
@@ -447,7 +432,6 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
       loop: 'Loop mode updated.',
       autoplay: 'Autoplay setting updated.',
       clearqueue: 'Queue cleared.',
-      filter: 'Filter setting updated.',
       remove: 'Track removed from queue.',
       move: 'Queue order updated.',
       shuffle: 'Queue shuffled.',
@@ -498,10 +482,6 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
       }
       if (action === 'autoplay' && typeof body?.enabled === 'boolean') {
         newStatus.autoplay = body.enabled as boolean;
-      }
-      if (action === 'filter') {
-        const preset = typeof body?.preset === 'string' ? body.preset : null;
-        newStatus.filters = preset && preset !== 'clear' ? preset : null;
       }
       setStatus(newStatus);
     }
@@ -634,16 +614,6 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
       setUploading(false);
     }
   }, [fetchData, guildId, toast, uploadFile]);
-
-  const handleApplyFilter = useCallback(async () => {
-    if (!selectedFilter) return;
-    setApplyingFilter(true);
-    try {
-      await playerAction('filter', { preset: selectedFilter });
-    } finally {
-      setApplyingFilter(false);
-    }
-  }, [playerAction, selectedFilter]);
 
   const handleClearQueue = useCallback(async () => {
     if (!confirm('Clear the entire upcoming queue?')) return;
@@ -914,15 +884,11 @@ function PlayerTab({ guildId, capabilities }: { guildId: string; capabilities: D
             canUsePlayerControls={canUsePlayerControls}
             canControlTrack={canControlTrack}
             queueHasTracks={Boolean(queue?.tracks.length)}
-            selectedFilter={selectedFilter}
-            filterOptions={filterPresets}
-            applyingFilter={applyingFilter}
             volume={localVolume !== null ? localVolume : status.volume}
             onAction={playerAction}
             onVolumeChange={setLocalVolume}
             onVolumeCommit={handleVolumeCommit}
-            onFilterChange={setSelectedFilter}
-            onApplyFilter={handleApplyFilter}
+            onOpenSound={onOpenSound}
           />
         </div>
       </div>

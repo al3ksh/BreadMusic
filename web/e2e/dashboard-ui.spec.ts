@@ -217,9 +217,17 @@ test.describe('player accessibility', () => {
     await expect.poll(() => actions.filter((a) => a.action === 'volume').map((a) => (a.body as { volume: number }).volume)).toEqual([90, 0]);
 
     await expect(page.getByRole('button', { name: /^Autoplay/ })).toHaveAttribute('aria-pressed', 'true');
-    // No filter is active, so there is nothing to clear.
-    await expect(page.getByRole('button', { name: 'Clear filter' })).toHaveCount(0);
-    await expect(page.getByRole('combobox', { name: 'Audio filter' })).toHaveText('Audio filter');
+
+    await page.getByRole('button', { name: 'Sound, Off' }).click();
+    await expect(page).toHaveURL(/view=sound/);
+    await expect(page.getByRole('heading', { name: 'Sound', level: 2 })).toBeVisible();
+  });
+
+  test('the sound button names the active preset', async ({ page }) => {
+    await mockApi(page);
+    await mockPlayer(page, { ...status, filters: 'nightcore', sound: { preset: 'nightcore', eq: [0, 0, 0, 0, 0, 0], speed: 1, pitch: 1 } }, twoTrackQueue);
+    await page.goto(`/dashboard/${guildId}?view=player`);
+    await expect(page.getByRole('button', { name: 'Sound, Nightcore' })).toBeVisible();
   });
 
   test('queue rows can be reordered and removed from the keyboard', async ({ page }) => {
