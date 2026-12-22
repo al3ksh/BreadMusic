@@ -14,6 +14,8 @@ export const PALETTE: Record<string, string> = {
   P: '#f2928a', // cheeks
   l: '#8a5228', // legs
   r: '#e0574f', // sneakers
+  j: '#c08443', // singed crumb
+  J: '#a86d33', // singed crumb shade
   // Burnt toast
   X: '#140d09', // charred outline
   x: '#33231a', // char
@@ -37,10 +39,14 @@ export const PALETTE: Record<string, string> = {
   N: '#a29ce5', // note
   n: '#ece9ff', // note shine
   M: '#6c66b8', // note shade
-  Q: '#3f3a72', // equalizer, low
-  U: '#5d56a6', // equalizer, mid
-  u: '#8b84d8', // equalizer, high
-  q: '#d6d2ff', // equalizer peak
+  // A level meter's green, amber and red, which nothing in the scenery uses
+  Q: '#35c08a', // equalizer, low
+  U: '#f2c14e', // equalizer, mid
+  u: '#f0604d', // equalizer, high
+  q: '#fff1d6', // equalizer peak
+  // Fried egg
+  G: '#f7f3ea', // white
+  Y: '#ffc02e', // yolk
 };
 
 export type Sprite = { rows: string[]; width: number; height: number };
@@ -59,7 +65,7 @@ function joinSprites(parts: Sprite[], gap: number): Sprite {
   return sprite(rows);
 }
 
-/** Equalizer columns lit in two-row segments like a hardware meter, cooler at the bottom. */
+/** Equalizer columns lit in two-row segments like a hardware meter, green up to red. */
 function equalizer(heights: number[]): Sprite {
   const height = Math.max(...heights);
   const rows = Array.from({ length: height }, (_, rowIndex) => heights.map((barHeight) => {
@@ -136,6 +142,28 @@ export const TOAST_BURNT = sprite([
   '...rr...rr..',
 ]);
 
+// Hit once: the crumb browns, the crust chars and one corner has caught. Same outline, so the
+// toast is as big as it looks.
+const SINGE: Record<string, string> = { C: 'V', c: 'C', B: 'j', b: 'd', d: 'J', P: 'J' };
+const SINGE_SPOTS: [number, number, string][] = [[8, 2, 'x'], [9, 2, 'x'], [9, 3, 'x'], [7, 2, 'y'], [8, 3, 'y'], [2, 8, 'x'], [3, 8, 'y']];
+
+function singed(image: Sprite): Sprite {
+  const rows = image.rows.map((row) => [...row].map((key) => SINGE[key] ?? key));
+  for (const [x, y, key] of SINGE_SPOTS) {
+    if (rows[y][x] !== '.' && rows[y][x] !== 'O') rows[y][x] = key;
+  }
+  return sprite(rows.map((row) => row.join('')));
+}
+
+const SINGED = new Map([
+  TOAST_STAND, TOAST_STAND_BLINK, TOAST_RUN_A, TOAST_RUN_B, TOAST_RUN_A_BLINK, TOAST_RUN_B_BLINK, TOAST_JUMP, TOAST_SQUASH,
+].map((image) => [image, singed(image)]));
+
+/** The same pose after a hit. */
+export function singedToast(image: Sprite) {
+  return SINGED.get(image) ?? image;
+}
+
 export const TOAST_WIDTH = TOAST_STAND.width;
 export const TOAST_HEIGHT = TOAST_STAND.height;
 
@@ -181,22 +209,24 @@ export const NOTE = sprite([
   '.MM...',
 ]);
 
-// A cast-iron pan hanging by its handle, low enough to clip a jumping toast.
+// A frying pan hanging by its handle, breakfast and all, low enough to clip a jumping toast.
 const PAN = sprite([
-  '....KWK....',
-  '....KWK....',
-  '....KVK....',
-  '....KWK....',
-  '...KKKKK...',
-  '.KKSSSSSKK.',
-  '.KSssSSSTK.',
-  'KSsSSSSSSTK',
-  'KSsSSSSSSTK',
-  'KSSSSSSSSTK',
-  'KSSSSSSSTTK',
-  '.KSSSSSTTK.',
-  '.KKTTTTTKK.',
-  '...KKKKK...',
+  '.....KWK.....',
+  '.....KvK.....',
+  '.....KWK.....',
+  '.....KWK.....',
+  '.....KVK.....',
+  '...KKKKKKK...',
+  '.KKsssSSSSKK.',
+  '.KsoooooooTK.',
+  'KsooGGGooooTK',
+  'KsoGGGGGGooTK',
+  'KSoGGYYGGooTK',
+  'KSooGYYGGooTK',
+  'KSoooGGGoooTK',
+  '.KSoooooooTK.',
+  '.KKTTTTTTTKK.',
+  '...KKKKKKK...',
 ]);
 
 /** A long grill with flames licking over its bars: too long to clear with a plain jump. */
@@ -258,6 +288,7 @@ const GLYPHS: Record<string, string[]> = {
   X: ['#.#', '#.#', '.#.', '#.#', '#.#'],
   Y: ['#.#', '#.#', '.#.', '.#.', '.#.'],
   '+': ['...', '.#.', '###', '.#.', '...'],
+  '%': ['#.#', '..#', '.#.', '#..', '#.#'],
   '!': ['.#.', '.#.', '.#.', '...', '.#.'],
   ' ': ['...', '...', '...', '...', '...'],
   0: ['###', '#.#', '#.#', '#.#', '###'],
@@ -316,6 +347,34 @@ function paint(image: Sprite) {
   }
   painted.set(image, canvas);
   return canvas;
+}
+
+const outlines = new WeakMap<Sprite, HTMLCanvasElement>();
+const OUTLINE = '#0b0a12';
+
+/** A sprite with a dark edge all round, so it stands off whatever the scenery puts behind it. */
+export function drawOutlined(ctx: CanvasRenderingContext2D, image: Sprite, x: number, y: number) {
+  let canvas = outlines.get(image);
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.width = image.width + 2;
+    // Nothing under the feet: what stands on the counter should still touch it.
+    canvas.height = image.height + 1;
+    const edge = canvas.getContext('2d');
+    if (edge) {
+      edge.fillStyle = OUTLINE;
+      image.rows.forEach((row, rowIndex) => {
+        for (let column = 0; column < row.length; column += 1) {
+          if (row[column] === '.') continue;
+          edge.fillRect(column, rowIndex + 1, 3, 1);
+          edge.fillRect(column + 1, rowIndex, 1, 3);
+        }
+      });
+    }
+    outlines.set(image, canvas);
+  }
+  ctx.drawImage(canvas, Math.round(x) - 1, Math.round(y) - 1);
+  drawSprite(ctx, image, x, y);
 }
 
 export function drawSprite(ctx: CanvasRenderingContext2D, image: Sprite, x: number, y: number) {

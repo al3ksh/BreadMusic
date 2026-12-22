@@ -5,7 +5,7 @@
 // The song follows the sections the engine lays out (intro, verse, chorus, breakdown, drop) in
 // A minor. Every part sits on a layer, and the layers come in as the combo grows: a run that
 // stays on the beat builds the track up from a bare beat and bass to the full band, and losing
-// the combo strips it back down.
+// the combo strips it back down. The tune comes in early, so even a short first run gets to hear it.
 
 import { BEATS_PER_SECTION, sectionKind, type SectionKind } from './engine';
 
@@ -17,7 +17,7 @@ export type Layer = 'base' | 'groove' | 'lead' | 'full' | 'fever';
 export const LAYERS: Layer[] = ['base', 'groove', 'lead', 'full', 'fever'];
 
 /** Combo at which each layer joins in. Fever brings in the last one. */
-const LAYER_COMBO = { groove: 4, lead: 8, full: 16 };
+const LAYER_COMBO = { groove: 2, lead: 4, full: 12 };
 
 export function layersFor(combo: number, fever: boolean): Record<Layer, boolean> {
   return {

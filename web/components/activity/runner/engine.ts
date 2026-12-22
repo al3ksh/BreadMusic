@@ -8,7 +8,8 @@
 // The run is shaped like a song. After a short intro the sections go verse, chorus, breakdown,
 // drop and round again: the breakdown trades obstacles for a run of notes and a build, and the
 // drop comes back harder; the back half of a breakdown slips obstacles in among the notes.
-// Hits in a row charge fever, a few bars of double points.
+// Hits in a row charge fever, a few bars of double points. The first mistake only toasts the bread;
+// the second one burns it.
 //
 // Sections are built from authored eight-beat phrases rather than random gaps, and every press
 // is on a beat, so a player keeping count can jump without looking: a phrase plays twice so it
@@ -21,7 +22,6 @@ import { columnProfile, OBSTACLE_SPRITES, TOAST_HEIGHT, TOAST_WIDTH, type Obstac
 export const PX_PER_BEAT = 56;
 export const TOAST_X = 24;
 export const TOAST_CENTER = TOAST_X + TOAST_WIDTH / 2;
-export const GROUND_MARGIN = 10;
 export const BEATS_PER_SECTION = 32;
 
 const START_BPM = 124;
@@ -60,6 +60,11 @@ const GROUND_TIME = 0.1;
 const MIN_GAP_SECONDS = AIRTIME + GROUND_TIME;
 const SUBSTEP = 1 / 240;
 const MAX_FRAME = 0.05;
+
+/** Hits the toast can take before one ends the run. */
+const SPARE_HITS = 1;
+/** After a hit nothing can touch the toast for this long, enough to find the beat again. */
+export const HURT_SECONDS = 1.3;
 
 /** Hits in a row that charge fever, and how long it then lasts. */
 export const FEVER_CHARGE = 24;
@@ -135,6 +140,7 @@ export type RunnerCue =
   | { type: 'judge'; grade: Grade | 'offbeat'; points: number; event: RunnerEvent }
   | { type: 'note'; points: number; event: RunnerEvent }
   | { type: 'dodge'; points: number; event: RunnerEvent }
+  | { type: 'hurt'; event: RunnerEvent }
   | { type: 'crash'; event: RunnerEvent }
   | { type: 'section'; section: number; kind: SectionKind }
   | { type: 'fever'; on: boolean };
@@ -167,6 +173,14 @@ export type RunnerWorld = {
   feverCharge: number;
   /** Beat at which the current fever ends. */
   feverUntil: number;
+  /** Hits left before the next one ends the run. */
+  spare: number;
+  /** Song time until which nothing can touch the toast. */
+  hurtUntil: number;
+  /** For the results: obstacles and pans met, how many were taken on the beat, longest combo. */
+  met: number;
+  onBeat: number;
+  bestCombo: number;
   over: boolean;
 };
 
@@ -213,6 +227,11 @@ export function createWorld(seed = Math.floor(Math.random() * 2 ** 32)): RunnerW
     combo: 0,
     feverCharge: 0,
     feverUntil: -Infinity,
+    spare: SPARE_HITS,
+    hurtUntil: -Infinity,
+    met: 0,
+    onBeat: 0,
+    bestCombo: 0,
     over: false,
   };
 }
@@ -225,6 +244,16 @@ export function inFever(world: RunnerWorld) {
   return world.beat < world.feverUntil;
 }
 
+/** Whether the toast has just been hit and is being let through. */
+export function hurting(world: RunnerWorld) {
+  return world.songTime < world.hurtUntil;
+}
+
+/** Share of obstacles and pans taken on the beat, as a whole percentage. */
+export function accuracy(world: RunnerWorld) {
+  return world.met ? Math.round((100 * world.onBeat) / world.met) : 0;
+}
+
 /** How full the fever meter is: charging up between fevers, draining during one. */
 export function feverLevel(world: RunnerWorld) {
   if (inFever(world)) return Math.max(0, (world.feverUntil - world.beat) / FEVER_BEATS);
@@ -233,6 +262,7 @@ export function feverLevel(world: RunnerWorld) {
 
 function countHit(world: RunnerWorld, cues: RunnerCue[]) {
   world.combo += 1;
+  world.bestCombo = Math.max(world.bestCombo, world.combo);
   if (inFever(world)) return;
   world.feverCharge += 1;
   if (world.feverCharge >= FEVER_CHARGE) {
@@ -267,7 +297,7 @@ function minGapBeats(beat: number) {
 
 function pickObstacle(random: () => number, section: number, big: boolean): ObstacleKind {
   if (big) return weighted(random, [['knives', 2], ['eqWide', 3], ['toaster', 1]]);
-  if (sectionKind(section) === 'intro') return weighted(random, [['eq', 3], ['knife', 2], ['toaster', 1]]);
+  if (sectionKind(section) === 'intro') return weighted(random, [['eq', 3], ['knife', 2]]);
   return weighted(random, [['eq', 3], ['knife', 2], ['toaster', 2]]);
 }
 
@@ -282,9 +312,9 @@ type PhrasePool = { a: string[]; b: string[]; c: string[] };
 type Phrase = { pattern: string; kinds: (ObstacleKind | null)[] };
 
 const INTRO: PhrasePool = {
-  a: ['o...o...', 'o...o.o.'],
-  b: ['o.o.o...', 'o...o.n.'],
-  c: ['o.o.n.n.', 'o.o.o.o.'],
+  a: ['o...o...'],
+  b: ['o...o.o.', 'o...o.n.'],
+  c: ['o.o.o...', 'o.o.n.n.'],
 };
 
 // Indexed by lap: pans first turn up in the first chorus and grills in the first drop, then
@@ -481,6 +511,7 @@ export function gliding(world: RunnerWorld) {
 
 function resolveObstacle(world: RunnerWorld, event: RunnerEvent, cues: RunnerCue[]) {
   event.resolved = true;
+  world.met += 1;
   const offset = event.pressOffset;
   if (offset === null) {
     // Cleared, but not on the beat: the toast survives and the combo does not.
@@ -489,18 +520,48 @@ function resolveObstacle(world: RunnerWorld, event: RunnerEvent, cues: RunnerCue
     return;
   }
   const grade: Grade = Math.abs(offset) <= PERFECT_WINDOW ? 'perfect' : 'good';
+  world.onBeat += 1;
   countHit(world, cues);
   const points = award(world, grade === 'perfect' ? 10 : 5);
   cues.push({ type: 'judge', grade, points, event });
 }
 
+/**
+ * Pixels an obstacle gives away on each side and on top. A slow obstacle takes longer to pass, which
+ * makes the opening the least forgiving part of the run, so the first sections give away more.
+ */
+function forgiveness(event: RunnerEvent) {
+  const section = Math.floor(event.pressBeat / BEATS_PER_SECTION);
+  return section === 0 ? 3 : section === 1 ? 2 : 1;
+}
+
+/** Takes a hit. The first one costs the combo and lets the toast run on; the next one ends the run. */
+function takeHit(world: RunnerWorld, event: RunnerEvent, cues: RunnerCue[]) {
+  // Still shaking off the last hit: this one passes without a word, or a point.
+  if (hurting(world)) {
+    event.resolved = true;
+    return;
+  }
+  world.met += 1;
+  if (world.spare <= 0) {
+    world.over = true;
+    cues.push({ type: 'crash', event });
+    return;
+  }
+  event.resolved = true;
+  world.spare -= 1;
+  world.hurtUntil = world.songTime + HURT_SECONDS;
+  cues.push({ type: 'hurt', event });
+  breakCombo(world, cues);
+}
+
 function collides(world: RunnerWorld, event: RunnerEvent) {
+  const spare = forgiveness(event);
   const left = eventOffset(world, event) - event.width / 2;
   for (let column = 0; column < event.width; column += 1) {
     const x = left + column;
-    // One pixel of forgiveness on each side and on top.
-    if (x + 1 <= -HIT_HALF_WIDTH + 1 || x >= HIT_HALF_WIDTH - 1) continue;
-    if (event.profile[column] - 1 > world.lift) return true;
+    if (x + 1 <= -HIT_HALF_WIDTH + spare || x >= HIT_HALF_WIDTH - spare) continue;
+    if (event.profile[column] - spare > world.lift) return true;
   }
   return false;
 }
@@ -567,21 +628,23 @@ function substep(world: RunnerWorld, dt: number, cues: RunnerCue[]) {
     }
     if (event.type === 'overhead') {
       if (hitsOverhead(world, event)) {
-        world.over = true;
-        cues.push({ type: 'crash', event });
-        return;
+        takeHit(world, event, cues);
+        if (world.over) return;
+        continue;
       }
       if (offset + event.width / 2 < -HIT_HALF_WIDTH) {
         event.resolved = true;
+        world.met += 1;
+        world.onBeat += 1;
         countHit(world, cues);
         cues.push({ type: 'dodge', points: award(world, 5), event });
       }
       continue;
     }
     if (collides(world, event)) {
-      world.over = true;
-      cues.push({ type: 'crash', event });
-      return;
+      takeHit(world, event, cues);
+      if (world.over) return;
+      continue;
     }
     if (offset + event.width / 2 < -HIT_HALF_WIDTH) resolveObstacle(world, event, cues);
   }

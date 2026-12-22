@@ -120,4 +120,16 @@ test('An open panel pauses the run and keeps keys away from the game', async ({ 
   await page.keyboard.press('Escape');
   await expect(activity.getByRole('complementary', { name: 'queue panel' })).toHaveCount(0);
   await expect(runner).toHaveAttribute('data-state', 'paused');
+
+  // Coming back counts in first, so nobody lands straight on a knife; the count can be paused too.
+  await runner.press('Space');
+  await expect(runner).toHaveAttribute('data-state', 'resuming');
+  await page.keyboard.press('KeyP');
+  await expect(runner).toHaveAttribute('data-state', 'paused');
+  await runner.press('Space');
+  await expect(runner).toHaveAttribute('data-state', 'running');
+
+  // Left alone, the toast is singed, then burnt, and the results are read out.
+  await expect(runner).toHaveAttribute('data-state', 'over', { timeout: 30_000 });
+  await expect(runner.getByText(/Score \d+, \d+% on the beat, best combo \d+\./)).toBeAttached();
 });

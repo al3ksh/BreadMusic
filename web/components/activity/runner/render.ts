@@ -9,11 +9,12 @@
 // down into the drop, and fever turns everything gold for as long as it lasts.
 
 import {
+  accuracy,
   BEATS_PER_SECTION,
   eventOffset,
   feverLevel,
   gliding,
-  GROUND_MARGIN,
+  hurting,
   inFever,
   multiplier,
   noteLift,
@@ -28,10 +29,12 @@ import {
   type SectionKind,
 } from './engine';
 import {
+  drawOutlined,
   drawSprite,
   drawText,
   NOTE,
   OBSTACLE_SPRITES,
+  singedToast,
   textWidth,
   TOAST_BURNT,
   TOAST_JUMP,
@@ -47,7 +50,7 @@ import {
 } from './sprites';
 import { mix, rgbOf, THEMES, timeOfDay, TRANSITION_STEPS, type Theme, type TimeOfDay } from './themes';
 
-export type RunnerMode = 'idle' | 'running' | 'paused' | 'over';
+export type RunnerMode = 'idle' | 'running' | 'paused' | 'resuming' | 'over';
 
 type Particle = {
   x: number;
@@ -68,6 +71,8 @@ export type RunnerFx = {
   shake: number;
   flash: number;
   smoke: number;
+  /** Seconds since the run ended. */
+  over: number;
 };
 
 export type RunnerScene = {
@@ -77,6 +82,9 @@ export type RunnerScene = {
   width: number;
   height: number;
   reducedMotion: boolean;
+  /** Beats left before a paused run picks up again. */
+  countdown: number;
+  newBest: boolean;
 };
 
 const STAR = '#3a3656';
@@ -108,10 +116,14 @@ const SECTION_LABELS: Record<SectionKind, string> = {
 /** Beats a section's name stays up once the section starts. */
 const BANNER_BEATS = 3;
 const POPUP_LIFE = 0.75;
+/** Popups stop rising here, clear of the fever meter. */
+const POPUP_TOP = 11;
+/** The results wait until the crash has been seen. */
+const RESULTS_DELAY = 0.35;
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
 export function createFx(): RunnerFx {
-  return { particles: [], popups: [], shake: 0, flash: 0, smoke: 0 };
+  return { particles: [], popups: [], shake: 0, flash: 0, smoke: 0, over: 0 };
 }
 
 function hash(value: number) {
@@ -119,8 +131,9 @@ function hash(value: number) {
   return x - Math.floor(x);
 }
 
+/** Taller views show more of the counter's front as well as more sky. */
 function groundY(height: number) {
-  return height - GROUND_MARGIN;
+  return height - 10 - Math.round(Math.max(0, height - 96) * 0.25);
 }
 
 /** How hard the current beat hits, from 1 on the beat fading towards 0. */
@@ -202,7 +215,8 @@ export function applyCues(fx: RunnerFx, cues: RunnerCue[], world: RunnerWorld, h
       case 'fever': {
         if (!cue.on) break;
         const y = toastTop(world, height, TOAST_JUMP) - 17;
-        fx.popups.push({ text: 'FEVER!', x: TOAST_CENTER + 4, y, life: POPUP_LIFE * 1.6, color: FEVER });
+        // Beside the toast, as the hit that set it off has its own popup overhead.
+        fx.popups.push({ text: 'FEVER!', x: TOAST_CENTER + 34, y, life: POPUP_LIFE * 1.6, color: FEVER });
         burst(fx, TOAST_CENTER, y + 14, 22, [FEVER, FEVER_HOT, FEVER_PALE], 72, 10, 30, 0.8, true);
         fx.flash = Math.max(fx.flash, 0.08);
         break;
@@ -214,6 +228,15 @@ export function applyCues(fx: RunnerFx, cues: RunnerCue[], world: RunnerWorld, h
           fx.flash = Math.max(fx.flash, 0.1);
         }
         break;
+      case 'hurt': {
+        const y = toastTop(world, height, TOAST_JUMP);
+        fx.popups.push({ text: 'TOASTED!', x: TOAST_CENTER + 4, y: y - 9, life: POPUP_LIFE * 1.5, color: '#fff1d6' });
+        burst(fx, TOAST_CENTER + 3, y + 5, 9, [...CRUMBS, '#ff7a3d'], 48, 26, 180, 0.5);
+        burst(fx, TOAST_CENTER, y + 1, 5, ['#6b6880', '#8a8799'], 12, 22, -20, 0.8);
+        fx.shake = Math.max(fx.shake, 0.22);
+        fx.flash = Math.max(fx.flash, 0.1);
+        break;
+      }
       case 'crash': {
         const y = toastTop(world, height, TOAST_BURNT);
         burst(fx, TOAST_CENTER, y + 2, 14, ['#6b6880', '#4a4760', '#8a8799'], 18, 34, -20, 1.1);
@@ -228,16 +251,20 @@ export function applyCues(fx: RunnerFx, cues: RunnerCue[], world: RunnerWorld, h
   }
 }
 
-/** Keeps a thin line of smoke rising from the burnt toast while the run is over. */
-export function smoulder(fx: RunnerFx, height: number, dt: number) {
+/**
+ * Keeps a thin line of smoke rising from the burnt toast while the run is over, and a wisp trailing
+ * behind one that has been hit once and is still going.
+ */
+export function smoulder(fx: RunnerFx, world: RunnerWorld, height: number, dt: number) {
+  const every = world.over ? 0.14 : 0.3;
   fx.smoke += dt;
-  while (fx.smoke > 0.14) {
-    fx.smoke -= 0.14;
-    const top = groundY(height) - TOAST_BURNT.height;
+  while (fx.smoke > every) {
+    fx.smoke -= every;
+    const top = groundY(height) - TOAST_BURNT.height - Math.round(world.over ? 0 : world.lift);
     fx.particles.push({
       x: TOAST_CENTER - 2 + Math.random() * 4,
       y: top + 1,
-      vx: 3 + Math.random() * 4,
+      vx: world.over ? 3 + Math.random() * 4 : -34 - Math.random() * 10,
       vy: -10 - Math.random() * 6,
       gravity: -4,
       life: 1.4,
@@ -258,7 +285,7 @@ export function updateFx(fx: RunnerFx, dt: number) {
   fx.particles = fx.particles.filter((particle) => particle.life > 0);
   for (const popup of fx.popups) {
     popup.life -= dt;
-    popup.y -= 14 * dt;
+    popup.y = Math.max(POPUP_TOP, popup.y - 14 * dt);
   }
   fx.popups = fx.popups.filter((popup) => popup.life > 0);
   fx.shake = Math.max(0, fx.shake - dt);
@@ -271,6 +298,7 @@ export function clearFx(fx: RunnerFx) {
   fx.shake = 0;
   fx.flash = 0;
   fx.smoke = 0;
+  fx.over = 0;
 }
 
 function bayer(x: number, y: number) {
@@ -488,14 +516,14 @@ function drawCounter(ctx: CanvasRenderingContext2D, scene: RunnerScene, theme: T
   ctx.fillStyle = TILE_A;
   ctx.fillRect(-4, ground + 2, width + 8, bottom - ground);
 
-  // Two courses of tiles, the lower one offset by half a tile.
+  // Courses of tiles, every other one offset by half a tile.
   const tile = PX_PER_BEAT / 4;
-  const courses = [
-    { top: ground + 2, shift: 0 },
-    { top: ground + 7, shift: tile / 2 },
-  ];
+  const courses: { top: number; shift: number }[] = [];
+  for (let top = ground + 2; top < bottom; top += top === ground + 2 ? 5 : 7) {
+    courses.push({ top, shift: courses.length % 2 ? tile / 2 : 0 });
+  }
   for (const [courseIndex, course] of courses.entries()) {
-    const courseHeight = courseIndex === 0 ? 4 : bottom - course.top;
+    const courseHeight = courseIndex === 0 ? 4 : 6;
     const first = Math.floor((scroll - course.shift) / tile) - 1;
     for (let index = first; (index * tile + course.shift) - scroll < width + tile; index += 1) {
       const x = Math.round(index * tile + course.shift - scroll);
@@ -554,14 +582,14 @@ function drawOverhead(ctx: CanvasRenderingContext2D, scene: RunnerScene, event: 
   const top = groundY(height) - panBottom() - image.height;
   ctx.fillStyle = '#4a4760';
   for (let y = 0; y < top; y += 2) ctx.fillRect(centre + Math.round((sway * y) / Math.max(1, top)), y, 1, 1);
-  drawSprite(ctx, image, left, top);
+  drawOutlined(ctx, image, left, top);
   // Its shadow on the counter shows where not to jump.
   ctx.fillStyle = SHADOW;
   ctx.fillRect(left + 2, groundY(height), image.width - 4, 1);
   if (!reducedMotion && pulse > 0.5 && !event.resolved) {
     ctx.globalAlpha = (pulse - 0.5) * 1.4;
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(left + 2, top + 6, 2, 1);
+    ctx.fillRect(left + 3, top + 6, 3, 1);
     ctx.globalAlpha = 1;
   }
 }
@@ -573,7 +601,7 @@ function drawObstacle(ctx: CanvasRenderingContext2D, scene: RunnerScene, event: 
   const top = groundY(scene.height) - image.height;
   ctx.fillStyle = SHADOW;
   ctx.fillRect(left, top + image.height, image.width, 1);
-  drawSprite(ctx, image, left, top);
+  drawOutlined(ctx, image, left, top);
   if (scene.reducedMotion) return;
 
   if (event.kind === 'toaster') {
@@ -710,7 +738,8 @@ function drawSpeedLines(ctx: CanvasRenderingContext2D, scene: RunnerScene) {
 function drawToast(ctx: CanvasRenderingContext2D, scene: RunnerScene) {
   const { world, height, mode, reducedMotion } = scene;
   const ground = groundY(height);
-  const image = toastSprite(scene);
+  const pose = toastSprite(scene);
+  const image = world.spare > 0 ? pose : singedToast(pose);
 
   // A shadow on the counter that shrinks as the toast rises.
   const shadow = Math.max(4, Math.round(10 - world.lift / 6));
@@ -728,7 +757,10 @@ function drawToast(ctx: CanvasRenderingContext2D, scene: RunnerScene) {
   }
 
   const idleBob = mode === 'idle' && !reducedMotion && world.beat - Math.floor(world.beat) < 0.18 ? 1 : 0;
+  // Flickers while it cannot be hit again.
+  if (mode === 'running' && hurting(world)) ctx.globalAlpha = reducedMotion ? 0.65 : Math.floor(world.songTime * 14) % 2 ? 0.3 : 1;
   drawSprite(ctx, image, TOAST_X, toastTop(world, height, image) - idleBob);
+  ctx.globalAlpha = 1;
 }
 
 function drawSilhouette(ctx: CanvasRenderingContext2D, image: Sprite, x: number, y: number, color: string) {
@@ -784,7 +816,7 @@ function feverGlowCanvas(width: number, height: number, level: number) {
  */
 function drawFeverMeter(ctx: CanvasRenderingContext2D, scene: RunnerScene, pulse: number) {
   const { world, mode, reducedMotion } = scene;
-  if (mode !== 'running' && mode !== 'paused') return;
+  if (mode !== 'running' && mode !== 'paused' && mode !== 'resuming') return;
   const fever = inFever(world);
   const level = feverLevel(world);
   if (!fever && level <= 0) return;
@@ -798,9 +830,6 @@ function drawFeverMeter(ctx: CanvasRenderingContext2D, scene: RunnerScene, pulse
     const lit = index < filled;
     ctx.fillStyle = !lit ? METER_EMPTY : fever ? (pulse > 0.6 && !reducedMotion ? FEVER_PALE : FEVER) : METER_CHARGE;
     ctx.fillRect(left + index * 3, top, 2, 2);
-  }
-  if (fever && (reducedMotion || Math.floor(world.beat * 2) % 2 === 0 || level > 0.25)) {
-    drawText(ctx, 'FEVER', left, top + 4, FEVER);
   }
 }
 
@@ -863,15 +892,50 @@ function countText(beat: number) {
   return null;
 }
 
+function resumeText(stoppedAt: number, beat: number) {
+  const left = Math.floor(stoppedAt) - Math.floor(beat);
+  return left > 0 ? String(left) : 'GO';
+}
+
+/** How the run went, set down beside the burnt toast. */
+function drawResults(ctx: CanvasRenderingContext2D, scene: RunnerScene) {
+  const { world, fx, width, height, mode, newBest, reducedMotion } = scene;
+  if (mode !== 'over' || fx.over < RESULTS_DELAY) return;
+  const lines: [string, string][] = [
+    ['SCORE', String(world.score)],
+    ['ON BEAT', `${accuracy(world)}%`],
+    ['BEST COMBO', String(world.bestCombo)],
+  ];
+  const panelWidth = 78;
+  const panelHeight = 41;
+  const clear = TOAST_X + TOAST_BURNT.width + 6;
+  const left = Math.round(Math.max(clear, (width - panelWidth) / 2));
+  const settle = reducedMotion ? 0 : Math.round(5 * Math.max(0, 1 - (fx.over - RESULTS_DELAY) / 0.16));
+  const top = Math.round((groundY(height) - panelHeight) * 0.42) + settle;
+  ctx.fillStyle = '#0b0a12';
+  ctx.fillRect(left, top, panelWidth, panelHeight);
+  ctx.fillStyle = newBest ? FEVER : METER_CHARGE;
+  ctx.fillRect(left, top, panelWidth, 1);
+  const title = newBest ? 'NEW BEST!' : 'BURNT!';
+  drawText(ctx, title, left + (panelWidth - textWidth(title)) / 2, top + 5, newBest ? FEVER : '#ff9a4a');
+  lines.forEach(([label, value], index) => {
+    const y = top + 15 + index * 8;
+    drawText(ctx, label, left + 6, y, '#8f8aad');
+    drawText(ctx, value, left + panelWidth - 6 - textWidth(value), y, '#ece9ff');
+  });
+}
+
 /**
  * Counts the player in over the bar before the first obstacle, and counts the last bar of a
  * breakdown down into the drop, in time with the music.
  */
 function drawCountIn(ctx: CanvasRenderingContext2D, scene: RunnerScene) {
-  const { world, width, mode } = scene;
-  const text = mode === 'running' ? countText(world.beat) : null;
+  const { world, width, mode, countdown } = scene;
+  // Coming back from a pause counts in the same way, on the beats that lead up to where it stopped.
+  const beat = mode === 'resuming' ? world.beat - countdown : world.beat;
+  const text = mode === 'running' ? countText(beat) : mode === 'resuming' ? resumeText(world.beat, beat) : null;
   if (!text) return;
-  const fade = world.beat - Math.floor(world.beat);
+  const fade = beat - Math.floor(beat);
   if (fade > 0.7) return;
   ctx.save();
   ctx.translate(Math.round(width / 2 - textWidth(text)), Math.round(groundY(scene.height) * 0.2));
@@ -919,6 +983,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: RunnerScene) {
   drawCountIn(ctx, scene);
   drawSectionBanner(ctx, scene, theme);
   drawFeverMeter(ctx, scene, pulse);
+  drawResults(ctx, scene);
 
   if (fx.flash > 0) {
     ctx.globalAlpha = (fx.flash / 0.18) * 0.22;

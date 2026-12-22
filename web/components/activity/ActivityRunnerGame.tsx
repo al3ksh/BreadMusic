@@ -3,7 +3,7 @@
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { DEFAULT_VOLUME, RunnerAudio, type RunnerSound } from './runner/audio';
-import { bpmAt, createWorld, inFever, multiplier, press, release, step, type RunnerCue, type RunnerWorld } from './runner/engine';
+import { accuracy, bpmAt, createWorld, gliding, inFever, multiplier, press, release, step, type RunnerCue, type RunnerWorld } from './runner/engine';
 import { applyCues, clearFx, createFx, drawScene, smoulder, updateFx, type RunnerMode } from './runner/render';
 
 // A rhythm runner for the Activity outage screens and the idle player: a slice of toast jumps
@@ -15,9 +15,14 @@ const MUTED_KEY = 'bread-activity-runner-muted';
 const VOLUME_KEY = 'bread-activity-runner-volume';
 const MAX_WIDTH = 300;
 const MIN_HEIGHT = 72;
-const MAX_HEIGHT = 120;
+// A phone held upright has the room, so the picture may grow tall there.
+const MAX_HEIGHT = 160;
 // Stops a jump meant for the toast from instantly restarting the run it just ended.
 const RESTART_LOCK_MS = 450;
+/** Beats counted out before a paused run picks up again. */
+const RESUME_BEATS = 3;
+/** A jump pressed this many beats before the count ends still counts. */
+const RESUME_EARLY_BEATS = 0.25;
 
 type Size = 'invite' | 'stage';
 
@@ -46,7 +51,7 @@ function readVolume() {
 function soundFor(cue: RunnerCue): RunnerSound | null {
   if (cue.type === 'judge') return cue.grade;
   if (cue.type === 'dodge') return 'good';
-  if (cue.type === 'jump' || cue.type === 'note' || cue.type === 'crash') return cue.type;
+  if (cue.type === 'jump' || cue.type === 'note' || cue.type === 'hurt' || cue.type === 'crash') return cue.type;
   if (cue.type === 'fever') return cue.on ? 'fever' : 'feverEnd';
   return null;
 }
@@ -126,6 +131,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
   const [mode, setMode] = useState<RunnerMode>('idle');
   const [best, setBest] = useState(0);
   const [newBest, setNewBest] = useState(false);
+  const [result, setResult] = useState('');
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(DEFAULT_VOLUME);
 
@@ -209,6 +215,10 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
     let lockedUntil = 0;
     let frame = 0;
     let last = 0;
+    let countdown = 0;
+    let earlyPress = false;
+    let held = false;
+    let beaten = false;
 
     const changeMode = (next: RunnerMode) => {
       gameMode = next;
@@ -248,16 +258,18 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       const view = viewRef.current;
       ctx.setTransform(view.scale, 0, 0, view.scale, 0, 0);
       ctx.imageSmoothingEnabled = false;
-      drawScene(ctx, { world, fx, mode: gameMode, width: view.width, height: view.height, reducedMotion: motionQuery.matches });
+      drawScene(ctx, { world, fx, mode: gameMode, width: view.width, height: view.height, reducedMotion: motionQuery.matches, countdown, newBest: beaten });
     };
     redrawRef.current = draw;
 
     const finish = () => {
       audioRef.current?.stopMusic();
       lockedUntil = performance.now() + RESTART_LOCK_MS;
-      const beaten = world.score > bestScore;
-      setNewBest(beaten && bestScore > 0);
-      if (beaten) {
+      const higher = world.score > bestScore;
+      beaten = higher && bestScore > 0;
+      setNewBest(beaten);
+      setResult(`Score ${world.score}, ${accuracy(world)}% on the beat, best combo ${world.bestCombo}.`);
+      if (higher) {
         bestScore = world.score;
         writeStored(BEST_KEY, String(bestScore));
         setBest(bestScore);
@@ -281,16 +293,30 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       if (gameMode === 'running') {
         handleCues(step(world, dt, viewRef.current.width));
         if (gameMode === 'running') audioRef.current?.update(world.songTime, { combo: world.combo, fever: inFever(world) });
+        if (gameMode === 'running' && world.spare <= 0 && !motionQuery.matches) smoulder(fx, world, viewRef.current.height, dt);
         showScore();
+      } else if (gameMode === 'resuming') {
+        // Counts on the beats that lead up to where the run stopped, so it carries on in time.
+        const before = Math.floor(world.beat - countdown);
+        countdown = Math.max(0, countdown - (dt * bpmAt(world.beat)) / 60);
+        if (Math.floor(world.beat - countdown) > before && countdown > 0) audioRef.current?.play('tick');
+        if (countdown === 0) {
+          changeMode('running');
+          if (earlyPress) {
+            handleCues(press(world));
+            if (!held) release(world);
+          }
+        }
       } else if (gameMode === 'idle') {
         // The idle screen keeps a gentle pulse going on a loop of its own.
         idleTime += dt;
         world.songTime = idleTime;
         world.beat = (idleTime * bpmAt(0)) / 60;
-      } else if (gameMode === 'over' && !motionQuery.matches) {
-        smoulder(fx, viewRef.current.height, dt);
+      } else if (gameMode === 'over') {
+        fx.over += dt;
+        if (!motionQuery.matches) smoulder(fx, world, viewRef.current.height, dt);
       }
-      updateFx(fx, dt);
+      if (gameMode !== 'resuming') updateFx(fx, dt);
       draw();
       frame = gameMode === 'paused' ? 0 : window.requestAnimationFrame(loop);
     };
@@ -319,17 +345,29 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       } else if (gameMode === 'over') {
         begin();
       } else if (gameMode === 'paused') {
-        changeMode('running');
+        // Starts on a whole beat: three of them, then whatever was left of the one it stopped in.
+        countdown = RESUME_BEATS + (world.beat - Math.floor(world.beat));
+        earlyPress = false;
+        changeMode('resuming');
+        audioRef.current?.play('tick');
         run();
+      } else if (gameMode === 'resuming') {
+        earlyPress = countdown <= RESUME_EARLY_BEATS;
+        held = true;
       } else {
         handleCues(press(world));
       }
     };
 
-    releaseRef.current = () => release(world);
+    releaseRef.current = () => {
+      held = false;
+      // Letting go to reach for a menu should not drop a floating toast onto the grill under it.
+      if (gameMode !== 'running' && gliding(world)) return;
+      release(world);
+    };
 
     pauseRef.current = () => {
-      if (gameMode !== 'running') return;
+      if (gameMode !== 'running' && gameMode !== 'resuming') return;
       audioRef.current?.stopMusic();
       changeMode('paused');
     };
@@ -390,7 +428,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
         if (!event.repeat) pressRef.current?.();
       } else if (event.code === 'KeyM' && !event.repeat) {
         toggleMuted();
-      } else if (event.code === 'Escape' && modeRef.current !== 'running' && onExitRef.current) {
+      } else if (event.code === 'Escape' && modeRef.current !== 'running' && modeRef.current !== 'resuming' && onExitRef.current) {
         onExitRef.current();
       } else if (event.code === 'Escape' || event.code === 'KeyP') {
         pauseRef.current?.();
@@ -468,7 +506,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       <div ref={screenRef} className="activity-runner-screen">
         <canvas ref={canvasRef} role="img" aria-label="Toast rhythm runner. Jump on the beat with space or a tap." />
       </div>
-      <p className="activity-runner-hint" aria-live="polite">{hintFor(mode, newBest)}</p>
+      <p className="activity-runner-hint" aria-live="polite">{hintFor(mode, newBest)}{mode === 'over' && <span className="activity-runner-result"> {result}</span>}</p>
       </div>
     </div>
   );

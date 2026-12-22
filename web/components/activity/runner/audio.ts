@@ -26,7 +26,7 @@ const STEPS_PER_SECTION = BEATS_PER_SECTION * STEPS_PER_BEAT;
 const ECHO_BEATS = 0.75;
 const LAYER_LEVEL: Record<Layer, number> = { base: 1, groove: 0.9, lead: 1, full: 0.85, fever: 0.8 };
 
-export type RunnerSound = 'jump' | 'perfect' | 'good' | 'offbeat' | 'note' | 'crash' | 'fever' | 'feverEnd';
+export type RunnerSound = 'jump' | 'perfect' | 'good' | 'offbeat' | 'note' | 'hurt' | 'crash' | 'tick' | 'fever' | 'feverEnd';
 export type RunnerMix = { combo: number; fever: boolean };
 
 function frequency(midi: number) {
@@ -269,6 +269,14 @@ export class RunnerAudio {
         break;
       case 'note':
         [9, 10, 11, 12].forEach((degree, index) => this.blip(this.pulse, tone(degree), now + index * 0.035, 0.05, 0.065, out));
+        break;
+      case 'hurt':
+        // A short sizzle over a thud: the crash's little brother.
+        this.noiseHit(now, 0.3, 0.26, 'bandpass', 5200, out, { sweepTo: 1400, q: 0.8, music: false });
+        this.blip('triangle', 210, now, 0.18, 0.2, out, 80);
+        break;
+      case 'tick':
+        this.blip(this.softPulse, tone(9), now, 0.06, 0.07, out);
         break;
       case 'crash':
         this.noiseHit(now, 0.55, 0.5, 'lowpass', 3200, out, { sweepTo: 160, music: false });

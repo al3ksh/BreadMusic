@@ -1502,7 +1502,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
 
   // A song starting hands the view back to the player, but never pulls a run out from under someone.
   useEffect(() => {
-    if (!gameOpen || !hasTrack || gameMode === 'running' || gameMode === 'paused') return;
+    if (!gameOpen || !hasTrack || gameMode === 'running' || gameMode === 'paused' || gameMode === 'resuming') return;
     const timer = window.setTimeout(closeGame, gameMode === 'over' ? GAME_HANDBACK_MS : 0);
     return () => window.clearTimeout(timer);
   }, [closeGame, gameMode, gameOpen, hasTrack]);
@@ -1882,7 +1882,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
             </div>
             <div key={hasTrack ? 'copy-live' : 'copy-idle'} className="activity-game-copy" aria-live="polite">
               <strong>{hasTrack ? 'Now playing' : 'Nothing is playing yet'}</strong>
-              <span>{hasTrack ? status.currentTrack?.title : 'Add music any time and the game steps aside.'}</span>
+              <span>{hasTrack ? status.currentTrack?.title : 'Add a song and the game makes way.'}</span>
             </div>
             <button type="button" className={`activity-error-button${hasTrack ? ' primary' : ''}`} onClick={closeGame}>
               {hasTrack ? <Play size={16} aria-hidden="true" /> : <X size={16} aria-hidden="true" />}
