@@ -1,6 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const discord = require('discord.js');
 const { buildQueueEmbed } = require('../src/music/queueFormatter');
+const { createMusicCommands } = require('../src/commands/domains/music');
+const { CommandError } = require('../src/utils/commandError');
 
 const MAX_LONG = Number.MAX_SAFE_INTEGER;
 const song = (title, minutes, extra = {}) => ({ info: { title, author: 'Band', uri: `https://youtu.be/${title}`, duration: minutes * 60_000, ...extra } });
@@ -54,4 +57,29 @@ test('a page of very long links still fits in one embed', () => {
   for (const track of [long, edge]) {
     assert.ok(render(track, Array.from({ length: 12 }, () => track)).description.length <= 4096);
   }
+});
+
+test('queue editing replies count tracks properly and say which positions exist', async () => {
+  const player = { queue: { tracks: [song('One', 1), song('Two', 1), song('Three', 1)] } };
+  const remove = createMusicCommands({
+    ...discord,
+    CommandError,
+    ensurePlayer: async () => ({ player, config: {} }),
+    assertDJ: () => {},
+    queuePersist: async () => {},
+  }).find((command) => command.data.name === 'remove');
+  const run = async (start, end = null) => {
+    let reply;
+    await remove.execute({
+      options: { getInteger: (name) => (name === 'start' ? start : end) },
+      deferReply: async () => {},
+      editReply: async (value) => { reply = value; },
+    });
+    return reply;
+  };
+
+  await assert.rejects(run(9), { message: 'Pick a position from 1 to 3, with the end no earlier than the start.' });
+  assert.equal(await run(1, 2), 'Removed 2 tracks from the queue.');
+  assert.equal(await run(1), 'Removed 1 track from the queue.');
+  await assert.rejects(run(1), { message: 'The queue is empty.' });
 });

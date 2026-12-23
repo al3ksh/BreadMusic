@@ -73,6 +73,10 @@ export const PALETTE: Record<string, string> = {
   p: '#c8860d', // shade
   Z: '#f6b61c', // gold
   m: '#ffe680', // lit
+  // The spring, in the green that nothing harmful ever wears
+  0: '#5fc49a', // mint
+  '*': '#c4f5dd', // mint shine
+  '&': '#2f7a63', // mint shade
 };
 
 export type Sprite = { rows: string[]; width: number; height: number };
@@ -482,11 +486,27 @@ export const SHOT_TURNS: Record<ShotKind, Sprite[]> = {
   wave: [WAVE, WAVE_LOW],
 };
 
+// Solid gold with a pale rim, whatever it is made of, and dark eyes so the face still shows.
+const GILT: Partial<Record<ShotKind, Record<string, string>>> = {
+  slice: { e: 'f', y: 'm', x: 'Z', z: 'p', g: 't' },
+  puff: { e: 'f', w: 'm', s: 'Z', K: 't' },
+  fireball: { e: 'f', H: 'Z', F: 'm', X: 't' },
+};
+const gilded = new Map<ShotKind, Sprite[]>();
+/** The same shot, golden: the kind that goes back when it is jumped right on the beat. */
+export function goldenTurns(kind: ShotKind) {
+  let all = gilded.get(kind);
+  if (!all) {
+    all = SHOT_TURNS[kind].map((image) => recolored(image, GILT[kind] ?? { e: 'f', H: 'Z', F: 'm' }));
+    gilded.set(kind, all);
+  }
+  return all;
+}
+
 export function isShot(kind: ObstacleKind | null): kind is ShotKind {
   return kind !== null && kind in SHOT_TURNS;
 }
 
-/** Too long for a plain jump, so the button has to be held. */
 /** A sprite with some of its colours swapped. */
 export function recolored(image: Sprite, swap: Record<string, string>) {
   return sprite(image.rows.map((row) => [...row].map((key) => swap[key] ?? key).join('')));
@@ -495,8 +515,62 @@ export function recolored(image: Sprite, swap: Record<string, string>) {
 /** A note to hit a winded boss with. */
 export const COUNTER_NOTE = recolored(NOTE, { N: 'F', n: 'f', M: 'U' });
 
+/** Too long for a plain jump, so the button has to be held. */
 export function isLong(kind: ObstacleKind | null) {
   return kind === 'grill' || kind === 'grillLong' || kind === 'steam' || kind === 'flood' || kind === 'fire';
+}
+
+const PAD = ['..**************..', '.*00000000000000&.', '*0000000000000000&', '.&&&&&&&&&&&&&&&&.'];
+const COIL = ['...ssssSSSSSSTT...', '..sS..........TT..', '...TTTTTTTTTTTT...'];
+export const SPRING_WIDTH = PAD[0].length;
+/** How tall the spring is before it is jumped off, and how far it reaches afterwards. */
+export const SPRING_LOW = 7;
+export const SPRING_HIGH = 19;
+/** The spring for every height between them, wound tight at the bottom. */
+export const SPRINGS = Array.from({ length: SPRING_HIGH - SPRING_LOW + 1 }, (_, stretch) => {
+  const coil = SPRING_LOW + stretch - PAD.length - 1;
+  // Pulled out, the same few turns stand further apart.
+  const wind = (row: number) => (coil < 5 ? COIL[(row % 2) * 2] : COIL[Math.floor((row * 8) / coil) % 3]);
+  return sprite([...PAD, ...Array.from({ length: coil }, (__, row) => wind(row)), '.KKKKKKKKKKKKKKKK.']);
+});
+
+/** What an endless lap has changed, for the corner of the screen. */
+export const TWIST_BADGES = {
+  lights: sprite(['..nnn..', '.nnD...', 'nnD....', 'nnD....', 'nnD...n', '.nnnnn.', '..nnn..']),
+  double: sprite(['..ee...', '.eHHe..', '.eHHee.', '..eeHHe', '...eHHe', '....ee.', '.......']),
+  dry: sprite(['......R', '.fffFR.', '.fFFRF.', '.fFRFU.', '.fRFFU.', '.RUUUU.', 'R......']),
+  fast: sprite(['...u..u', '..u..u.', '.u..u..', 'u..u...', '.u..u..', '..u..u.', '...u..u']),
+};
+
+/** For a boss that has been round a few times. The more often, the more stones in it. */
+export const CROWNS = [0, 1, 3].map((stones) => sprite([
+  'm....m....m',
+  'mZ..mZp..mp',
+  'mZZmZZZpmZp',
+  stones === 3 ? 'mRZZZDZZZRp' : stones ? 'mZZZZRZZZZp' : 'mZZZZZZZZZp',
+  'tpppppppppt',
+]));
+
+const stretchedOut = new WeakMap<Sprite, Sprite>();
+/** Pulled long by going up faster than it should: a row of its face and one of its legs twice over. */
+export function stretched(image: Sprite) {
+  let long = stretchedOut.get(image);
+  if (!long) {
+    long = sprite(image.rows.flatMap((row, index) => (index === 3 || index === 8 || index === image.height - 2 ? [row, row] : [row])));
+    stretchedOut.set(image, long);
+  }
+  return long;
+}
+
+const lit = new WeakMap<Sprite, Sprite>();
+/** Only what gives off light of its own: the eyes of a boss, its mouth and whatever is burning in it. */
+export function embersOf(image: Sprite) {
+  let glow = lit.get(image);
+  if (!glow) {
+    glow = sprite(image.rows.map((row) => row.replace(/[^eHwF]/g, '.')));
+    lit.set(image, glow);
+  }
+  return glow;
 }
 
 /** Height of the topmost solid pixel in every column, used for pixel-accurate collisions. */

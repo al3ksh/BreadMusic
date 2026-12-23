@@ -5,7 +5,7 @@ export default function PrivacyPage() {
     <LegalLayout active="/privacy">
       <div className="max-w-3xl mx-auto rounded-xl border border-border bg-bg-card p-6 sm:p-8">
         <h1 className="text-2xl font-bold mt-2 text-text-primary">Privacy Policy</h1>
-        <p className="text-sm text-text-secondary mt-2">Last updated: 2026-08-31</p>
+        <p className="text-sm text-text-secondary mt-2">Last updated: 2026-12-23</p>
 
         <div className="mt-6 space-y-5 text-sm text-text-secondary leading-relaxed">
           <section>
@@ -22,7 +22,8 @@ export default function PrivacyPage() {
               <li>Discord OAuth data: user ID, username, display name, avatar, server list, server permissions, and OAuth tokens.</li>
               <li>Discord server, channel, role, and member identifiers needed for features and access control.</li>
               <li>Track, requester, queue, history, autoplay, and server music configuration data.</li>
-              <li>Economy balances and cooldown timestamps associated with Discord user IDs.</li>
+              <li>Economy balances, cooldown timestamps, and daily earnings associated with Discord user IDs.</li>
+              <li>Leaderboard entries from the game in the Activity, described below.</li>
               <li>Uploaded audio files, original filenames, and technical metadata.</li>
               <li>Messages and attachments briefly fetched for live chat, plus Remote Control content sent to Discord.</li>
               <li>Direct messages sent to Bread, used only to return the automated help response.</li>
@@ -43,6 +44,23 @@ export default function PrivacyPage() {
           </section>
 
           <section>
+            <h2 className="text-base font-semibold text-text-primary">Game leaderboard</h2>
+            <p className="mt-2">
+              When you finish a run of the game in the Activity while signed in, Bread checks the run and keeps
+              your best score with the number of bosses beaten, the bread you ran as, and the date. It keeps one
+              for each server you play in and one for the leaderboard across all servers, together with your
+              Discord user ID, display name, and avatar. The button presses of a run are only used to check the
+              score and are not stored. A checked run can also add BREAD, the bot&apos;s play currency, to your balance.
+            </p>
+            <p className="mt-2">
+              Members of a server can see your entry on that server&apos;s leaderboard. The one across all servers is
+              visible to everyone who opens the Activity and shows your name and avatar unless you turn off
+              &quot;Show my name to other servers&quot; next to it. Your score then stays there without them.
+              User IDs are never shown.
+            </p>
+          </section>
+
+          <section>
             <h2 className="text-base font-semibold text-text-primary">Why we process it</h2>
             <p className="mt-2">
               We process data to authenticate users, enforce permissions, provide the requested bot and dashboard
@@ -57,6 +75,10 @@ export default function PrivacyPage() {
               <li>Dashboard sessions expire after 7 days and are removed on logout.</li>
               <li>Uploaded audio is deleted after approximately 24 hours without use.</li>
               <li>Detailed playback history is retained for up to 35 days, subject to per-server limits.</li>
+              <li>
+                Leaderboard entries, and the choice to hide your name, remain until deleted on request or removed
+                with the service data. A better run replaces the entry before it.
+              </li>
               <li>Lyrics results are cached in memory for up to 6 hours.</li>
               <li>Live chat data is cached briefly in memory and is not stored as a permanent chat archive.</li>
               <li>

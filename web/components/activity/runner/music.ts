@@ -8,7 +8,7 @@
 // the combo strips it back down. The tune comes in early, so even a short first run gets to hear it.
 
 import type { BossId } from './bosses';
-import { BEATS_PER_SECTION, comeback, ENCORE_BEATS, fightPart, FURIOUS_PART, sectionKind, type SectionKind } from './engine';
+import { BEATS_PER_SECTION, comeback, ENCORE_BEATS, endless, fightPart, FURIOUS_PART, partnersTurn, sectionKind, type SectionKind } from './engine';
 
 export const STEPS_PER_BEAT = 4;
 const STEPS_PER_BAR = 16;
@@ -17,6 +17,8 @@ const BARS_PER_SECTION = BEATS_PER_SECTION / 4;
 const BREATHER_BAR = 6;
 /** Semitones the whole song goes up by when a boss turns furious, and again for the last of the fight. */
 const FURIOUS_LIFT = 2;
+/** Endless ones are furious from the door, so the band starts a step up and never settles down. */
+const ENDLESS_LIFT = 1;
 
 export type Layer = 'base' | 'groove' | 'lead' | 'full' | 'fever';
 export const LAYERS: Layer[] = ['base', 'groove', 'lead', 'full', 'fever'];
@@ -64,8 +66,8 @@ export type MusicEvent = {
 
 /** What a section sounds like: its own kind, or the fanfare that follows a beaten boss. */
 export type SongKind = SectionKind | 'won';
-/** The boss of this lap, and the beat it went down on. */
-export type Fight = { boss: BossId; downAt: number | null };
+/** The boss of this lap, the beat it went down on, and whoever rides on its back. Two of them take turns with the tune. */
+export type Fight = { boss: BossId; downAt: number | null; partner?: BossId | null };
 
 export type Chord = { root: number; tones: number[] };
 
@@ -282,7 +284,7 @@ export function positionAt(step: number, fight?: Fight): SongPosition {
   const bar = Math.floor(whole / STEPS_PER_BAR) % BARS_PER_SECTION;
   const chord = PROGRESSIONS[kind][bar];
   const fighting = kind === 'boss';
-  const lift = fighting ? FURIOUS_LIFT * Math.max(0, fightPart(section) - FURIOUS_PART + 1) : 0;
+  const lift = fighting ? FURIOUS_LIFT * Math.max(0, fightPart(section) - FURIOUS_PART + 1) + (endless(section) ? ENDLESS_LIFT : 0) : 0;
   return {
     section,
     kind,
@@ -478,6 +480,7 @@ export function arrange(step: number, fight?: Fight): MusicEvent[] {
   drums(position, out);
   bass(position, out);
   harmony(position, out);
-  melody(position, fight?.boss ?? 'toaster', out);
+  const partner = partnersTurn(step / STEPS_PER_BEAT) ? fight?.partner : null;
+  melody(position, partner ?? fight?.boss ?? 'toaster', out);
   return out;
 }

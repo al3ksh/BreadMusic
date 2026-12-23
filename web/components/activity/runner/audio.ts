@@ -27,12 +27,14 @@ const STEPS_PER_SECTION = BEATS_PER_SECTION * STEPS_PER_BEAT;
 const ECHO_BEATS = 0.75;
 const LAYER_LEVEL: Record<Layer, number> = { base: 1, groove: 0.9, lead: 1, full: 0.85, fever: 0.8 };
 
-export type RunnerSound = 'jump' | 'perfect' | 'good' | 'offbeat' | 'note' | 'hurt' | 'crash' | 'tick' | 'fever' | 'feverEnd' | 'bossHit' | 'bossDown' | 'bossGone' | 'butter' | 'throw' | 'splat' | 'furious';
+export type RunnerSound = 'jump' | 'perfect' | 'good' | 'offbeat' | 'note' | 'hurt' | 'crash' | 'tick' | 'fever' | 'feverEnd' | 'bossHit' | 'bossDown' | 'bossGone' | 'butter' | 'throw' | 'splat' | 'furious' | 'spring' | 'reflect' | 'smash';
 /** A boss's shot leaving it, on a beat, or one of a volley being loaded, `step` along. The rest belong to the signatures. */
 export type ShotCall = {
   beat: number;
   shot: 'low' | 'high' | 'long' | 'slam' | 'load' | 'pop' | 'drop' | 'leap' | 'whistle' | 'signHot' | 'signCold' | 'dark';
   step?: number;
+  /** Whose it is, when there are two of them. */
+  from?: BossId;
 };
 export type RunnerMix = { combo: number; fever: boolean; fight?: Fight; calls: ShotCall[] };
 
@@ -235,7 +237,7 @@ export class RunnerAudio {
       if (this.muted || at < this.ctx.currentTime + 0.005) continue;
       this.playStep(step, at);
       for (const call of mix.calls) {
-        if (call.beat * STEPS_PER_BEAT === step && mix.fight) this.call(mix.fight.boss, call, at, chordAt(call.beat, mix.fight));
+        if (call.beat * STEPS_PER_BEAT === step && mix.fight) this.call(call.from ?? mix.fight.boss, call, at, chordAt(call.beat, mix.fight));
       }
     }
   }
@@ -318,6 +320,25 @@ export class RunnerAudio {
         this.noiseHit(now, 0.22, 0.5, 'lowpass', 1500, out, { sweepTo: 180, music: false });
         this.blip('sine', 260, now, 0.16, 0.26, out, 70);
         this.blip(this.pulse, tone(12), now + 0.05, 0.12, 0.06, out);
+        break;
+      case 'spring':
+        // A coil let go: up two octaves, and a wobble on the end of it.
+        this.blip('triangle', tone(3), now, 0.24, 0.2, out, tone(9));
+        [9, 10, 9, 10].forEach((degree, index) => this.blip(this.softPulse, tone(degree), now + 0.1 + index * 0.045, 0.05, 0.06 - index * 0.01, out, tone(degree + 1)));
+        this.noiseHit(now, 0.04, 0.16, 'highpass', 3200, out, { music: false });
+        break;
+      case 'reflect':
+        // The ring of a bat, and the air behind it.
+        this.blip('triangle', tone(12), now, 0.32, 0.14, out);
+        this.blip(this.pulse, tone(9), now, 0.16, 0.08, out, tone(14));
+        this.noiseHit(now, 0.2, 0.16, 'bandpass', 1200, out, { sweepTo: 5200, q: 1.2, music: false });
+        break;
+      case 'smash':
+        // Its own medicine: a thump, a clang and the bits coming down.
+        this.blip('sine', 210, now, 0.22, 0.38, out, 48);
+        this.noiseHit(now, 0.2, 0.36, 'bandpass', 2200, out, { sweepTo: 500, q: 0.8, music: false });
+        this.blip('square', 880, now, 0.16, 0.06, out, 784);
+        [12, 14, 15].forEach((degree, index) => this.blip(this.pulse, tone(degree), now + 0.05 + index * 0.04, 0.07, 0.06, out));
         break;
       case 'furious':
         // A roar: two saws growling against each other, over gravel.

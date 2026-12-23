@@ -37,7 +37,7 @@ export function BreakfastGame({ onClose }: { onClose: () => void }) {
       <div><h2 id="breakfast-title">You caught breakfast.</h2><p>Now get it across town in one piece.</p></div>
       <button type="button" aria-label="Close game" title="Close" onClick={onClose}><X size={22} /></button>
     </div>
-    <div className={styles.breakfastStage}><ActivityRunnerGame size="stage" onExit={onClose} /></div>
-    <p className={styles.breakfastNote}>It also lives in Bread Activity, for when the queue runs dry.</p>
+    <div className={styles.breakfastStage}><ActivityRunnerGame size="stage" trial onExit={onClose} /></div>
+    <p className={styles.breakfastNote}>Your best score is kept in this browser.</p>
   </dialog>;
 }

@@ -25,9 +25,70 @@ const LABELS = {
   UP_NEXT: '📻 Up next',
 };
 const UP_NEXT_MAX_LENGTH = 200;
+const PLAYLIST_NAME_MAX_LENGTH = 200;
+const TITLE_MAX_LENGTH = 80;
+const TITLE_LINK_MAX_LENGTH = 180;
+const PLAYLIST_LINK_MAX_LENGTH = 1000;
+
+const isWebUrl = (value) => typeof value === 'string' && /^https?:\/\/\S+$/i.test(value);
+const clip = (value, max) => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
+// Square brackets would end a masked link early, so they become round ones.
+const escapeLabel = (value, max) => escapeMarkdown(clip(value, max)).replace(/\[/g, '(').replace(/\]/g, ')');
+const requesterName = (requester) => requester?.tag ?? requester?.username ?? requester?.id ?? 'Unknown user';
+
+// A track title that is safe inside an embed: escaped, clipped and linked when the address allows it.
+function formatTitleLink(track, { max = TITLE_MAX_LENGTH } = {}) {
+  const label = escapeLabel(formatTrackTitle(track), max);
+  const uri = track?.info?.uri;
+  if (!isWebUrl(uri) || uri.length > TITLE_LINK_MAX_LENGTH) return label;
+  return formatTrackLink(track, label);
+}
+
+// Null when a live or unknown length would make the sum wrong.
+function totalDuration(tracks) {
+  let total = 0;
+  for (const track of tracks) {
+    const length = Number(track.info.duration ?? track.info.length);
+    if (isStreamTrack(track) || !(length > 0)) return null;
+    total += length;
+  }
+  return total;
+}
+
+/**
+ * @param {any[]} tracks
+ * @param {any} requester
+ * @param {string | null | undefined} voiceChannelId
+ * @param {{ title?: string, name?: string, url?: string, artworkUrl?: string, skipped?: number, limit?: number }} [details]
+ */
+function buildPlaylistEmbed(tracks, requester, voiceChannelId, {
+  title = 'Playlist queued', name, url, artworkUrl, skipped = 0, limit,
+} = {}) {
+  const label = `**${escapeLabel(name || 'Playlist', PLAYLIST_NAME_MAX_LENGTH)}**`;
+  const linked = isWebUrl(url) && url.length <= PLAYLIST_LINK_MAX_LENGTH;
+  const total = totalDuration(tracks);
+  const footer = [`Requested by ${requesterName(requester)}`];
+  if (skipped > 0) footer.push(`${skipped} more left out: the limit is ${limit} waiting tracks per person.`);
+
+  const embed = new EmbedBuilder()
+    .setTitle(title)
+    .setDescription(linked ? `[${label}](${url})` : label)
+    .addFields(
+      { name: 'Tracks', value: `${tracks.length}`, inline: true },
+      ...(total ? [{ name: LABELS.DURATION, value: formatDuration(total), inline: true }] : []),
+      { name: LABELS.CHANNEL, value: voiceChannelId ? `<#${voiceChannelId}>` : 'Not connected', inline: true },
+    )
+    .setColor(BRAND_COLORS.primary)
+    .setTimestamp()
+    .setFooter({ text: footer.join(' · ') });
+
+  const cover = isWebUrl(artworkUrl) ? artworkUrl : resolveArtwork(tracks[0]);
+  if (cover) embed.setThumbnail(cover);
+  return embed;
+}
 
 function buildTrackEmbed(track, requester, voiceChannelId, { next = false } = {}) {
-  const requesterLabel = requester?.tag ?? requester?.username ?? requester?.id ?? 'Unknown user';
+  const requesterLabel = requesterName(requester);
   const trackTitle = formatTrackTitle(track);
   const trackAuthor = formatTrackAuthor(track);
   const description = formatTrackLink(track, trackTitle);
@@ -185,5 +246,7 @@ function resolveArtwork(track) {
 module.exports = {
   buildTrackEmbed,
   buildNowPlayingEmbed,
+  buildPlaylistEmbed,
+  formatTitleLink,
   resolveArtwork,
 };

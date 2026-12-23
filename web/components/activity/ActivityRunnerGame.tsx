@@ -1,13 +1,16 @@
 'use client';
 
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Volume2, VolumeX } from 'lucide-react';
+import { Coins, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { isRefused, type RunnerBoardClient, type RunNews, type RunTicket } from '@/lib/activity/runnerBoard';
+import { ActivityBreadIcon } from './ActivityBreadIcon';
+import { ActivityRunnerBoard, readNews, type BoardPlace } from './ActivityRunnerBoard';
 import { DEFAULT_VOLUME, RunnerAudio, type RunnerSound } from './runner/audio';
-import { breadOf, BREADS, breadShadow, breadSprite, DEFAULT_BREAD, owns, type Bread, type RunnerRecord } from './runner/breads';
+import { breadOf, BREADS, DEFAULT_BREAD, owns, type Bread, type RunnerRecord } from './runner/breads';
 import { accuracy, BEATS_PER_SECTION, bpmAt, createWorld, gliding, HIT_STOP, inFever, lap, lastStop, multiplier, press, release, reportOf, sceneSongTime, step, type RunnerCue, type RunnerReport, type RunnerWorld, type Stop } from './runner/engine';
 import { newGifts, readGifts, seeGifts } from './runner/gifts';
 import { applyCues, clearFx, createFx, drawScene, passedFurthest, shotCalls, smoulder, updateFx, type RunnerMode } from './runner/render';
-import { drawSprite, TOAST_HEIGHT, TOAST_WIDTH } from './runner/sprites';
+import { recordOf } from './runner/replay';
 
 // A rhythm runner for the Activity outage screens and the idle player: a slice of toast jumps
 // kitchen hazards and equalizer bars to a chiptune loop. Jumps on the beat build a combo; the tempo
@@ -28,6 +31,18 @@ const RESTART_LOCK_MS = 450;
 const RESUME_BEATS = 3;
 /** A jump pressed this many beats before the count ends still counts. */
 const RESUME_EARLY_BEATS = 0.25;
+/** The bot takes a ticket back after six hours; one near that age would only burn with the run. */
+const TICKET_LASTS_MS = 5 * 60 * 60 * 1000;
+/** The results the picture shows are this many of its pixels wide, right in the middle. */
+const RESULTS_WIDTH = 78;
+/** The least room, in CSS pixels, the leaderboard is worth showing in by itself. */
+const BESIDE_MIN = { width: 280, height: 300 };
+const UNDER_MIN_HEIGHT = 200;
+const BOARD_GAP = 10;
+/** On an upright phone the picture gives up some of its sky for a leaderboard under it, down to this. */
+const LEAN_HEIGHT = 136;
+/** Up to this wide, as in the styles, the game stands at the top of its room rather than in the middle. */
+const UPRIGHT = '(max-width: 560px)';
 
 type Size = 'invite' | 'stage';
 
@@ -72,6 +87,11 @@ function soundFor(cue: RunnerCue): RunnerSound | null {
   if (cue.type !== 'fever') return cue.type;
   return cue.on ? 'fever' : 'feverEnd';
 }
+
+/** What a trial says after a run, where the Activity tells of new breads, a rank and BREAD earned. */
+const TRIAL_LINE = 'New breads, BREAD and leaderboard spots are earned in the Bread Activity on Discord.';
+/** The furthest beat of a trial, which only lasts as long as the page. */
+let trialFar = 0;
 
 /** Seconds before the end of a boss's last scene that the band is woken, to be in on the beat. */
 const BAND_WAKES = 0.6;
@@ -121,15 +141,27 @@ function measure(cssWidth: number, cssHeight: number, size: Size) {
   return { scale, ratio, width: gameWidth, height: gameHeight };
 }
 
-function BreadIcon({ bread, locked = false }: { bread: Bread; locked?: boolean }) {
-  const ref = useRef<HTMLCanvasElement | null>(null);
-  useEffect(() => {
-    const ctx = ref.current?.getContext('2d');
-    if (!ctx) return;
-    ctx.clearRect(0, 0, TOAST_WIDTH, TOAST_HEIGHT);
-    drawSprite(ctx, locked ? breadShadow(bread) : breadSprite(bread, 'stand'), 0, 0);
-  }, [bread, locked]);
-  return <canvas ref={ref} width={TOAST_WIDTH} height={TOAST_HEIGHT} aria-hidden="true" />;
+/** Keeps a strip under the game for the leaderboard, if a little less sky is all it takes. */
+function leaveRoom<View extends { scale: number; ratio: number; height: number }>(view: View, room: number): View {
+  const short = UNDER_MIN_HEIGHT + BOARD_GAP - (room - (view.height * view.scale) / view.ratio);
+  const height = view.height - Math.ceil((short * view.ratio) / view.scale);
+  return short > 0 && height >= LEAN_HEIGHT ? { ...view, height } : view;
+}
+
+/**
+ * Where the leaderboard fits without moving or covering anything after a run: beside the results,
+ * under the game, or nowhere, and then it lies over the game when asked for.
+ */
+function placeBoard(wrapper: HTMLElement, board: HTMLElement, screen: HTMLElement, resultsWidth: number): BoardPlace {
+  const beside = (screen.clientWidth - resultsWidth) / 2;
+  const under = wrapper.clientHeight - board.offsetTop - board.offsetHeight - BOARD_GAP;
+  wrapper.style.setProperty('--ranks-beside', `${Math.floor(beside)}px`);
+  wrapper.style.setProperty('--ranks-top', `${screen.offsetTop}px`);
+  wrapper.style.setProperty('--ranks-right', `${wrapper.clientWidth - screen.offsetLeft - screen.offsetWidth}px`);
+  wrapper.style.setProperty('--ranks-height', `${screen.offsetHeight}px`);
+  wrapper.style.setProperty('--ranks-under', `${board.offsetTop + board.offsetHeight + BOARD_GAP}px`);
+  if (beside >= BESIDE_MIN.width && screen.offsetHeight >= BESIDE_MIN.height) return 'beside';
+  return under >= UNDER_MIN_HEIGHT ? 'under' : 'cover';
 }
 
 type RunnerGameProps = {
@@ -145,9 +177,14 @@ type RunnerGameProps = {
   /** Something sits on top of the game; the run pauses and keys are left alone. */
   suspended?: boolean;
   autoFocus?: boolean;
+  /** Signed in to a bot that keeps a leaderboard. Without it, or its tickets, there is no sign of one. */
+  leaderboard?: RunnerBoardClient;
+  /** Outside the Activity: all of the game, but nothing to win, and what was won there is left alone. */
+  trial?: boolean;
 };
 
-export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onExit, ducked = false, suspended = false, autoFocus = false }: RunnerGameProps) {
+export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onExit, ducked = false, suspended = false, autoFocus = false, leaderboard: rankedBy, trial = false }: RunnerGameProps) {
+  const leaderboard = trial ? undefined : rankedBy;
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const boardRef = useRef<HTMLDivElement | null>(null);
   const screenRef = useRef<HTMLDivElement | null>(null);
@@ -161,6 +198,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
   const onModeChangeRef = useRef(onModeChange);
   const onReportRef = useRef(onReport);
   const onExitRef = useRef(onExit);
+  const leaderboardRef = useRef(leaderboard);
   const duckedRef = useRef(ducked);
   const suspendedRef = useRef(suspended);
   const modeRef = useRef<RunnerMode>('idle');
@@ -190,13 +228,24 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
   const [choosing, setChoosing] = useState(false);
   /** Won or handed over since the shelf was last looked at. */
   const [freshBreads, setFreshBreads] = useState<string[]>([]);
+  /** The bot gave out a ticket, so there is a leaderboard to show. */
+  const [ranked, setRanked] = useState(false);
+  /** How the run that just burnt fared on it. */
+  const [news, setNews] = useState<RunNews | null>(null);
+  const [place, setPlace] = useState<BoardPlace>('cover');
+  /** 'peek' only shows the leaderboard where the game leaves room for it, 'full' wherever it takes. */
+  const [ranks, setRanks] = useState<'closed' | 'peek' | 'full'>('closed');
+  const [ranksFocus, setRanksFocus] = useState(false);
+  /** Put away by hand after a run, so it waits to be asked for from then on. */
+  const ranksQuietRef = useRef(false);
 
   useEffect(() => {
     onStartRef.current = onStart;
     onModeChangeRef.current = onModeChange;
     onReportRef.current = onReport;
     onExitRef.current = onExit;
-  }, [onStart, onModeChange, onReport, onExit]);
+    leaderboardRef.current = leaderboard;
+  }, [onStart, onModeChange, onReport, onExit, leaderboard]);
 
   useEffect(() => {
     duckedRef.current = ducked;
@@ -220,6 +269,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
     setVolume(volumeRef.current);
     const stored = readRecord();
     setBest(stored.best);
+    if (trial) return;
     setRecord(stored);
     const given = readGifts();
     setGifts(given);
@@ -230,7 +280,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
       setBread(chosen);
       redrawRef.current?.();
     }
-  }, []);
+  }, [trial]);
 
   useLayoutEffect(() => {
     const wrapper = wrapperRef.current;
@@ -241,7 +291,8 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
     const resize = () => {
       // On the stage the board may use the height the wrapper was given, less the HUD and hint.
       const room = size === 'stage' ? wrapper.clientHeight - (board.offsetHeight - screen.offsetHeight) : 0;
-      const next = measure(screen.clientWidth, room, size);
+      const full = measure(screen.clientWidth, room, size);
+      const next = leaderboardRef.current && size === 'stage' && window.matchMedia(UPRIGHT).matches ? leaveRoom(full, room) : full;
       viewRef.current = next;
       const pixelWidth = next.width * next.scale;
       const pixelHeight = next.height * next.scale;
@@ -251,6 +302,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
       }
       canvas.style.width = `${pixelWidth / next.ratio}px`;
       canvas.style.height = `${pixelHeight / next.ratio}px`;
+      setPlace(placeBoard(wrapper, board, screen, (RESULTS_WIDTH * next.scale) / next.ratio));
       redrawRef.current?.();
     };
     resize();
@@ -288,17 +340,61 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
     let held = false;
     let beaten = false;
     let unlocked: string | null = null;
-    let far = readRecord().far;
+    const farthest = () => (trial ? trialFar : readRecord().far);
+    let far = farthest();
     let furthest = false;
     let nextStop: Stop | null = null;
     let startedAt = 0;
     let reported = '';
+    /** For the next run, fetched ahead so nobody waits for it. */
+    let ticket: (RunTicket & { at: number }) | null = null;
+    let asking = false;
+    let runTicket: RunTicket | null = null;
+    let closed = false;
+
+    const wantTicket = () => {
+      const client = leaderboardRef.current;
+      if (!client || ticket || asking || closed) return;
+      asking = true;
+      client.ticket().then((next) => {
+        if (closed) return;
+        ticket = { ...next, at: Date.now() };
+        setRanked(true);
+      }, () => undefined).finally(() => { asking = false; });
+    };
+
+    const takeTicket = () => {
+      const taken = ticket && Date.now() - ticket.at < TICKET_LASTS_MS ? ticket : null;
+      ticket = null;
+      return taken;
+    };
+
+    /** The bot plays the run again and counts it itself; a new one can start meanwhile. */
+    const submit = () => {
+      const client = leaderboardRef.current;
+      const mine = runTicket;
+      runTicket = null;
+      if (!client || !mine) return;
+      const tell = (next: RunNews) => {
+        if (!closed) setNews((current) => (current === sending ? next : current));
+      };
+      const sending: RunNews = { state: 'sending' };
+      setNews(sending);
+      if (!ranksQuietRef.current) setRanks('peek');
+      client.submit(mine, { ...recordOf(world), score: world.score, bread: breadRef.current.id }).then(
+        (counted) => tell({ state: 'counted', ...counted }),
+        (error) => tell({ state: isRefused(error) ? 'refused' : 'unsent' }),
+      );
+    };
 
     const changeMode = (next: RunnerMode) => {
       gameMode = next;
       modeRef.current = next;
       setMode(next);
-      if (next === 'running' || next === 'resuming') setChoosing(false);
+      if (next === 'running' || next === 'resuming') {
+        setChoosing(false);
+        setRanks('closed');
+      }
       onModeChangeRef.current?.(next);
     };
 
@@ -345,15 +441,8 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
       onReportRef.current?.({ ...now, bread: breadRef.current.name, startedAt });
     };
 
-    const finish = () => {
-      audioRef.current?.stopMusic();
-      lockedUntil = performance.now() + RESTART_LOCK_MS;
-      const higher = world.score > bestScore;
-      beaten = higher && bestScore > 0;
-      setNewBest(beaten);
-      nextStop = lastStop(world);
-      setStop(nextStop?.kind ?? null);
-      setResult(`Score ${world.score}, ${accuracy(world)}% on the beat, best combo ${world.bestCombo}.`);
+    /** Adds the run to the record on this device, with any bread it won. */
+    const keep = () => {
       const before = readRecord();
       const after = { best: Math.max(before.best, world.score), combo: Math.max(before.combo, world.bestCombo), bosses: Math.max(before.bosses, world.bossesBeaten), flawless: Math.max(before.flawless, world.flawless), far: Math.max(before.far, far, world.beat) };
       const given = readGifts();
@@ -365,11 +454,26 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
         setFreshBreads((current) => [...current, ...won.map((entry) => entry.id)]);
         setResult((current) => `${current} New bread to run as: ${won.map((entry) => entry.name).join(', ')}.`);
       }
+    };
+
+    const finish = () => {
+      audioRef.current?.stopMusic();
+      lockedUntil = performance.now() + RESTART_LOCK_MS;
+      const higher = world.score > bestScore;
+      beaten = higher && bestScore > 0;
+      setNewBest(beaten);
+      nextStop = lastStop(world);
+      setStop(nextStop?.kind ?? null);
+      setResult(`Score ${world.score}, ${accuracy(world)}% on the beat, best combo ${world.bestCombo}.`);
+      if (trial) trialFar = Math.max(far, world.beat);
+      else keep();
       if (higher) {
         bestScore = world.score;
         writeStored(BEST_KEY, String(bestScore));
         setBest(bestScore);
       }
+      submit();
+      wantTicket();
       changeMode('over');
     };
 
@@ -390,7 +494,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
       const dt = last ? Math.min(0.1, (time - last) / 1000) : 0;
       last = time;
       if (gameMode === 'running') {
-        handleCues(step(world, dt, viewRef.current.width));
+        handleCues(step(world, dt));
         if (!furthest && far > world.startBeat && world.beat > far) {
           furthest = true;
           passedFurthest(fx, world, viewRef.current.height);
@@ -402,7 +506,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
           audioRef.current?.update(songTime, {
             combo: world.combo,
             fever: inFever(world),
-            fight: boss && { boss: boss.id, downAt: world.boss?.downAt ?? null },
+            fight: boss && { boss: boss.id, partner: world.boss?.partner?.id ?? null, downAt: world.boss?.downAt ?? null },
             calls: shotCalls(world, viewRef.current.width),
           });
         }
@@ -441,9 +545,12 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
     };
 
     const begin = (from: Stop | null = null) => {
-      world = createWorld(undefined, from);
+      runTicket = takeTicket();
+      wantTicket();
+      setNews(null);
+      world = createWorld(runTicket?.seed, from);
       startedAt = Date.now();
-      far = Math.max(far, readRecord().far);
+      far = Math.max(far, farthest());
       furthest = false;
       unlocked = null;
       clearFx(fx);
@@ -499,8 +606,12 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
     };
 
     run();
+    // A moment later, so React's rehearsal of this effect in development does not ask for one too.
+    const firstTicket = window.setTimeout(wantTicket);
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
+      closed = true;
+      window.clearTimeout(firstTicket);
       document.removeEventListener('visibilitychange', handleVisibility);
       if (frame) window.cancelAnimationFrame(frame);
       pressRef.current = null;
@@ -511,7 +622,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
       audioRef.current?.close();
       audioRef.current = null;
     };
-  }, []);
+  }, [trial]);
 
   const toggleMuted = useCallback(() => {
     const next = !mutedRef.current;
@@ -557,6 +668,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
       return;
     }
     pauseRef.current?.();
+    setRanks('closed');
     setFreshBreads([]);
     seeGifts();
     setChoosing(true);
@@ -576,6 +688,40 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
     return () => window.removeEventListener('keydown', handleEscape, true);
   }, [choosing, closeShelf]);
 
+  const ranksPlace = ranks === 'full' && place === 'under' ? 'cover' : place;
+  const ranksOpen = ranks === 'full' || (ranks === 'peek' && place !== 'cover');
+  const covered = ranksOpen && ranksPlace === 'cover';
+  const counted = news?.state === 'counted' ? news : null;
+  const rank = counted ? counted.server ?? counted.world : null;
+
+  const closeRanks = useCallback(() => {
+    if (ranks === 'peek') ranksQuietRef.current = true;
+    setRanks('closed');
+    takeKeysBack();
+  }, [ranks, takeKeysBack]);
+
+  const openRanks = (byKeyboard: boolean) => {
+    pauseRef.current?.();
+    ranksQuietRef.current = false;
+    setChoosing(false);
+    setRanksFocus(byKeyboard);
+    setRanks('full');
+    if (!byKeyboard) takeKeysBack();
+  };
+
+  useEffect(() => {
+    if (!ranksOpen) return;
+    // As with the shelf, Escape only puts the leaderboard away. A panel on top of the game goes first.
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || suspendedRef.current) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      closeRanks();
+    };
+    window.addEventListener('keydown', handleEscape, true);
+    return () => window.removeEventListener('keydown', handleEscape, true);
+  }, [closeRanks, ranksOpen]);
+
   const silent = muted || volume === 0;
 
   useEffect(() => {
@@ -591,6 +737,8 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
       const fromSlider = event.code === 'Space' && !event.ctrlKey && !event.metaKey && !event.altKey && event.target === volumeInputRef.current;
       if (fromSlider) takeKeysBack();
       else if (!ownsKeyboard(event)) return;
+      // Up scrolls a list that has the focus.
+      if (event.code === 'ArrowUp' && (event.target as HTMLElement | null)?.closest('.runner-ranks')) return;
       if (event.code === 'Space' || event.code === 'ArrowUp' || event.code === 'KeyW') {
         event.preventDefault();
         if (!event.repeat) pressRef.current?.();
@@ -643,7 +791,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
         pressRef.current?.();
       }}
     >
-      <div ref={boardRef} className="activity-runner-board">
+      <div ref={boardRef} className="activity-runner-board" inert={covered}>
       <div className="activity-runner-hud">
         <button
           type="button"
@@ -674,7 +822,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
           onPointerDown={(event) => event.stopPropagation()}
           onChange={(event) => changeVolume(Number(event.target.value))}
         />
-        <button
+        {!trial && <button
           type="button"
           className="activity-runner-bread"
           aria-label={freshBreads.length ? 'Choose your bread, new one unlocked' : 'Choose your bread'}
@@ -684,8 +832,24 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
           onPointerDown={(event) => event.stopPropagation()}
           onClick={toggleShelf}
         >
-          <BreadIcon bread={bread} />
-        </button>
+          <ActivityBreadIcon bread={bread} />
+        </button>}
+        {ranked && (
+          <button
+            type="button"
+            className="activity-runner-rank"
+            aria-label={rank ? `Leaderboard, you are number ${rank} ${counted?.server ? 'on this server' : 'everywhere'}` : 'Leaderboard'}
+            aria-expanded={ranksOpen}
+            title="Leaderboard"
+            data-best={(counted?.newBest && !ranksOpen) || undefined}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => { if (ranksOpen) closeRanks(); else openRanks(event.detail === 0); }}
+          >
+            <Trophy aria-hidden="true" />
+            {rank && !ranksOpen && <b>#{rank}</b>}
+            {counted?.earned && !ranksOpen ? <span><Coins aria-hidden="true" />+{counted.earned.toLocaleString('en-US')} BREAD</span> : null}
+          </button>
+        )}
         <span ref={comboRef} className="activity-runner-combo" aria-hidden="true">
           <span ref={comboCountRef}>0</span> combo <b ref={comboMultRef}>x1</b>
         </span>
@@ -720,7 +884,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
                     aria-disabled={locked || undefined}
                     onClick={() => { if (!locked) chooseBread(entry); }}
                   >
-                    <BreadIcon bread={entry} locked={locked} />
+                    <ActivityBreadIcon bread={entry} look={locked ? 'shadow' : 'calm'} />
                     <b>{locked && entry.secret ? '???' : entry.name}</b>
                     <small>{locked ? entry.goal : ''}</small>
                   </button>
@@ -730,8 +894,25 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
           </div>
         )}
       </div>
-      <p className="activity-runner-hint" aria-live="polite">{hintFor(mode, newBest, stop)}{mode === 'over' && <span className="activity-runner-result"> {result}</span>}</p>
+      <p className="activity-runner-hint" aria-live="polite">{hintFor(mode, newBest, stop)}{mode === 'over' && <span className="activity-runner-result"> {result} {trial ? TRIAL_LINE : readNews(news)}</span>}</p>
+      {/* Always there, so the room it takes is the same before it shows. Read out with the results above. */}
+      {trial && <p className="activity-runner-trial" aria-hidden="true">{TRIAL_LINE}</p>}
       </div>
+      {leaderboard && ranked && (
+        <ActivityRunnerBoard
+          client={leaderboard}
+          open={ranksOpen}
+          place={ranksPlace}
+          news={mode === 'over' ? news : null}
+          bread={bread}
+          uninvited={ranks === 'peek'}
+          peeking={ranksPlace === 'under'}
+          focusOnOpen={ranksFocus}
+          onExpand={() => openRanks(false)}
+          onClose={closeRanks}
+          onTouched={takeKeysBack}
+        />
+      )}
     </div>
   );
 }

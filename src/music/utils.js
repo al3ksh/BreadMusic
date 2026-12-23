@@ -25,7 +25,7 @@ async function ensurePlayer(interaction, options = {}) {
 
   const lavalink = interaction.client.lavalink;
   if (!lavalink || !lavalink.useable) {
-    throw new CommandError('No available Lavalink connection.');
+    throw new CommandError('The music server is not reachable right now. Try again in a minute.');
   }
 
   const guildId = interaction.guildId;

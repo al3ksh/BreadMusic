@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const express = require('express');
 
 const { createActivityRouter } = require('../src/routes/activity');
+const { createGiftedBreads } = require('../src/games/giftedBreads');
 const { isAllowedActivityArtworkHost } = require('../src/api/playerSnapshot');
 const { createFixedWindowRateLimiter } = require('../src/utils/rateLimit');
 
@@ -49,7 +50,7 @@ async function withActivityApp({ discordApi = 'http://127.0.0.1:9', artworkMax =
     artworkRateLimit: createFixedWindowRateLimiter({ windowMs: 60_000, max: artworkMax }),
     tokenRateLimit: createFixedWindowRateLimiter({ windowMs: 60_000, max: tokenMax }),
     isAllowedArtworkHost: isAllowedActivityArtworkHost,
-    getOwnerId,
+    giftedBreads: createGiftedBreads(getOwnerId),
     resolveAuth,
   }));
   const { server, url } = await listen(app);

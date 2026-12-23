@@ -7,7 +7,7 @@ const { after, test } = require('node:test');
 const originalCwd = process.cwd();
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bread-economy-'));
 process.chdir(tempDir);
-const { addBalance, claimHourly, getBalance, getListeningEarned, rewardListening, LISTENING_DAILY_CAP } = require('../src/games/economy');
+const { addBalance, claimHourly, getBalance, getListeningEarned, getRunEarned, rewardListening, rewardRun, LISTENING_DAILY_CAP, RUN_DAILY_CAP, RUN_POINTS_PER_BREAD } = require('../src/games/economy');
 const { closeDatabases } = require('../src/state/sqliteStore');
 
 after(() => {
@@ -41,4 +41,84 @@ test('spending and the hourly claim leave the daily count alone', () => {
   addBalance('u3', -20);
   assert.equal(claimHourly('u3').success, true);
   assert.equal(getListeningEarned('u3'), 20);
+});
+
+test('a run pays by the points, and next to nothing for burning at once', () => {
+  assert.equal(rewardRun('u4', RUN_POINTS_PER_BREAD - 1), 0);
+  assert.equal(rewardRun('u4', RUN_POINTS_PER_BREAD * 23 + 5), 23);
+  assert.equal(getBalance('u4'), 23);
+  assert.equal(getRunEarned('u4'), 23);
+});
+
+test('running has a daily limit of its own, next to the one for listening', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-06-10T20:00:00Z') });
+  assert.equal(rewardRun('u5', 150 * RUN_POINTS_PER_BREAD), 150);
+  assert.equal(rewardRun('u5', 1e9), RUN_DAILY_CAP - 150, 'however far an endless run goes');
+  assert.equal(rewardRun('u5', 1e9), 0);
+  assert.equal(getBalance('u5'), RUN_DAILY_CAP);
+
+  assert.equal(getListeningEarned('u5'), 0);
+  assert.equal(rewardListening('u5', 1000 * MINUTE), LISTENING_DAILY_CAP);
+  assert.equal(getRunEarned('u5'), RUN_DAILY_CAP);
+
+  t.mock.timers.setTime(Date.parse('2026-06-11T00:01:00Z'));
+  assert.equal(getRunEarned('u5'), 0);
+  assert.equal(rewardRun('u5', 10 * RUN_POINTS_PER_BREAD), 10);
+  assert.equal(getListeningEarned('u5'), 0);
+});
+
+test('the economy cards use BREAD, the brand colour and grouped numbers', async (t) => {
+  const discord = require('discord.js');
+  const { createEconomyCommands } = require('../src/commands/domains/economy');
+  t.mock.method(console, 'error', () => {});
+  let board = [{ userId: '900000000000000001', balance: 12_500 }];
+  const commands = Object.fromEntries(createEconomyCommands({
+    ...discord,
+    BRAND_COLORS: { primary: '#5a5494' },
+    getBalance: () => 12_500,
+    claimHourly: () => ({ success: true, reward: 50, newBalance: 12_550 }),
+    getListeningEarned: () => 0,
+    getRunEarned: () => 0,
+    LISTENING_DAILY_CAP,
+    RUN_DAILY_CAP,
+    getLeaderboard: () => board,
+  }).map((command) => [command.data.name, command]));
+
+  const run = async (name, guildName = 'Toast Club') => {
+    const sent = [];
+    await commands[name].execute({
+      user: { id: '900000000000000001', username: 'alex', displayAvatarURL: () => 'https://img.example/a.png' },
+      options: { getUser: () => null },
+      guild: { name: guildName, iconURL: () => null, members: { fetch: async () => new Map([['900000000000000001', {}]]) } },
+      client: { users: { fetch: async () => ({ username: 'alex' }) } },
+      reply: async (payload) => sent.push(payload),
+      deferReply: async () => {},
+      editReply: async (payload) => sent.push(payload),
+      deleteReply: async () => sent.push('deleted'),
+      followUp: async (payload) => sent.push(payload),
+    });
+    return sent;
+  };
+
+  const [hourly] = await run('hourly');
+  assert.equal(hourly.embeds[0].data.title, '💰 Hourly reward');
+  assert.equal(hourly.embeds[0].data.color, 0x5a5494);
+  assert.equal(hourly.embeds[0].data.fields[0].value, `${(12_550).toLocaleString()} 🍞`);
+  const [balance] = await run('balance');
+  assert.equal(balance.embeds[0].data.description, `**${(12_500).toLocaleString()}** 🍞`);
+
+  const [leaderboard] = await run('leaderboard');
+  const card = leaderboard.embeds[0].toJSON();
+  assert.equal(card.title, '🏆 BREAD leaderboard');
+  assert.equal(card.color, 0x5a5494);
+  assert.equal(card.author.name, 'Toast Club');
+  assert.doesNotMatch(card.description, /```/);
+
+  board = [];
+  assert.deepEqual(await run('leaderboard'), ['Nobody on this server has any BREAD yet.']);
+
+  board = null;
+  const [removed, failure] = await run('leaderboard');
+  assert.equal(removed, 'deleted');
+  assert.equal(failure.flags, discord.MessageFlags.Ephemeral);
 });

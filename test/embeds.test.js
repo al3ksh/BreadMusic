@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildTrackEmbed, buildNowPlayingEmbed } = require('../src/music/embeds');
+const { buildTrackEmbed, buildNowPlayingEmbed, buildPlaylistEmbed } = require('../src/music/embeds');
 
 function makeTrack(overrides = {}) {
   return {
@@ -87,4 +87,27 @@ test('now playing names the artist once and the source properly', () => {
   assert.match(embed.description, /^\[One More Time\]\(/);
   assert.equal(field('Artist'), 'Daft Punk');
   assert.equal(field('Source'), 'YouTube');
+});
+
+test('a playlist card shows cover, count, total length, requester and what was left out', () => {
+  const tracks = [makeTrack(), makeTrack()];
+  tracks[0].info.artworkUrl = 'https://img.example/one.jpg';
+  const embed = buildPlaylistEmbed(tracks, { username: 'alex' }, 'voice', {
+    name: 'Road [2026] *mix*', url: 'https://open.spotify.com/playlist/abc', skipped: 3, limit: 2,
+  }).toJSON();
+
+  assert.equal(embed.description, '[**Road (2026) \\*mix\\***](https://open.spotify.com/playlist/abc)');
+  assert.equal(embed.thumbnail.url, 'https://img.example/one.jpg');
+  assert.deepEqual(embed.fields.map((field) => field.value), ['2', '6:00', '<#voice>']);
+  assert.equal(embed.footer.text, 'Requested by alex · 3 more left out: the limit is 2 waiting tracks per person.');
+});
+
+test('a playlist card drops a total it cannot know, a search as a link and missing artwork', () => {
+  const live = makeTrack({ info: { isStream: true, sourceName: 'http', uri: 'http://stream.example/a' } });
+  const embed = buildPlaylistEmbed([live], null, null, { name: 'x'.repeat(500), url: 'lofi beats' }).toJSON();
+
+  assert.equal(embed.description, `**${'x'.repeat(199)}…**`);
+  assert.equal(embed.thumbnail, undefined);
+  assert.deepEqual(embed.fields.map((field) => field.name), ['Tracks', '🔈 Channel']);
+  assert.equal(embed.footer.text, 'Requested by Unknown user');
 });

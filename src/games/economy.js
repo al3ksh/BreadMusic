@@ -10,6 +10,9 @@ const GAMBLING_COOLDOWN = 3000;
 const LISTENING_PER_MINUTE = 2;
 // Three hours a day, so leaving the bot on overnight does not beat playing.
 const LISTENING_DAILY_CAP = 360;
+// Reaching the first boss makes about 3500 points and beating all three about 21000, so 23 and 140 BREAD.
+const RUN_POINTS_PER_BREAD = 150;
+const RUN_DAILY_CAP = 360;
 
 const gamblingCooldowns = new Map();
 
@@ -106,10 +109,22 @@ function claimHourly(userId) {
   return { success: true, reward, newBalance: data.balance };
 }
 
-// Today's listening pay; the stored day rolls over at midnight UTC.
-function listeningPay(data) {
+// Today's pay from one source, listening or runner; the stored day rolls over at midnight UTC.
+function paidToday(data, source) {
   const day = new Date().toISOString().slice(0, 10);
-  return data.listening?.day === day ? data.listening : { day, earned: 0 };
+  return data[source]?.day === day ? data[source] : { day, earned: 0 };
+}
+
+/** Pays into a balance until the source's cap for the day is reached, and returns the BREAD added. */
+function payDaily(userId, source, amount, cap) {
+  const data = getUserData(userId);
+  const pay = paidToday(data, source);
+  const reward = Math.min(amount, cap - pay.earned);
+  if (!(reward > 0)) return 0;
+  data.balance += reward;
+  data[source] = { day: pay.day, earned: pay.earned + reward };
+  saveUserData(userId, data);
+  return reward;
 }
 
 /**
@@ -119,18 +134,25 @@ function listeningPay(data) {
  * @returns {number} the BREAD added
  */
 function rewardListening(userId, ms) {
-  const data = getUserData(userId);
-  const pay = listeningPay(data);
-  const reward = Math.min(Math.floor(ms / 60_000) * LISTENING_PER_MINUTE, LISTENING_DAILY_CAP - pay.earned);
-  if (!(reward > 0)) return 0;
-  data.balance += reward;
-  data.listening = { day: pay.day, earned: pay.earned + reward };
-  saveUserData(userId, data);
-  return reward;
+  return payDaily(userId, 'listening', Math.floor(ms / 60_000) * LISTENING_PER_MINUTE, LISTENING_DAILY_CAP);
+}
+
+/**
+ * Pays for a finished run in the Activity's game, up to a daily cap of its own.
+ * @param {string} userId
+ * @param {number} score what the bot counted, never what the player claims
+ * @returns {number} the BREAD added
+ */
+function rewardRun(userId, score) {
+  return payDaily(userId, 'runner', Math.floor(score / RUN_POINTS_PER_BREAD), RUN_DAILY_CAP);
 }
 
 function getListeningEarned(userId) {
-  return listeningPay(getUserData(userId)).earned;
+  return paidToday(getUserData(userId), 'listening').earned;
+}
+
+function getRunEarned(userId) {
+  return paidToday(getUserData(userId), 'runner').earned;
 }
 
 function getLeaderboard(limit = 10) {
@@ -152,10 +174,14 @@ module.exports = {
   claimHourly,
   rewardListening,
   getListeningEarned,
+  rewardRun,
+  getRunEarned,
   getLeaderboard,
   getUserData,
   checkGamblingCooldown,
   HOURLY_COOLDOWN,
   LISTENING_DAILY_CAP,
+  RUN_POINTS_PER_BREAD,
+  RUN_DAILY_CAP,
   GAMBLING_COOLDOWN,
 };

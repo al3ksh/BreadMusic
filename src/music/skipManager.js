@@ -11,6 +11,7 @@ const { canActAsDJ } = require('../state/guildConfig');
 const { CommandError } = require('./utils');
 const { isAutoplayEnabled, recordAutoplaySkip } = require('./autoplay');
 const { BRAND_COLORS } = require('../theme');
+const { formatTitleLink, resolveArtwork } = require('./embeds');
 
 const VOTE_SKIP_BUTTON_PREFIX = 'voteskip';
 const voteMessages = new Map();
@@ -44,7 +45,8 @@ function emitSkipNotice(client, player, title, voted = false) {
 }
 
 function buildVotePayload(player, vote, options = {}) {
-  const title = vote.title || player.queue.current?.info?.title || 'Current track';
+  // The vote keeps its track, so the finished card still shows it after the player moved on.
+  const track = vote.track || player.queue.current;
   const complete = Boolean(options.complete);
   const voterMentions = (vote.userIds || []).slice(0, 20).map((userId) => `<@${userId}>`).join(', ');
   const hiddenVoterCount = Math.max(0, (vote.userIds?.length || 0) - 20);
@@ -53,11 +55,11 @@ function buildVotePayload(player, vote, options = {}) {
     : 'No votes yet.';
   const embed = new EmbedBuilder()
     .setTitle(complete ? 'Vote skip passed' : 'Vote to skip')
-    .setDescription(`**${title}**`)
+    .setDescription(track?.info ? formatTitleLink(track, { max: 200 }) : 'Current track')
     .addFields(
       {
         name: complete ? 'Result' : 'Votes',
-        value: complete ? `${vote.votes}/${vote.requiredVotes} - track skipped` : `${vote.votes}/${vote.requiredVotes}`,
+        value: complete ? `${vote.votes}/${vote.requiredVotes} · track skipped` : `${vote.votes}/${vote.requiredVotes}`,
         inline: true,
       },
       { name: 'Voters', value: voterList.slice(0, 1024) },
@@ -65,9 +67,8 @@ function buildVotePayload(player, vote, options = {}) {
     .setColor(complete ? BRAND_COLORS.primary : BRAND_COLORS.secondary)
     .setFooter({ text: 'Only listeners in the bot voice channel can vote.' });
 
-  if (typeof vote.latestVoter?.displayAvatarURL === 'function') {
-    embed.setThumbnail(vote.latestVoter.displayAvatarURL({ size: 128 }));
-  }
+  const artworkUrl = track ? resolveArtwork(track) : null;
+  if (artworkUrl) embed.setThumbnail(artworkUrl);
 
   const button = new ButtonBuilder()
     .setCustomId(`${VOTE_SKIP_BUTTON_PREFIX}:${player.guildId}:${getTrackToken(vote.trackKey)}`)
@@ -191,7 +192,7 @@ async function handleSkipRequest(interaction, player, config, client) {
     trackKey: currentTrackKey,
     title: player.queue.current?.info?.title || 'Current track',
     userIds: currentVote ? [...currentVote.userIds] : [],
-    latestVoter: interaction.user,
+    track: player.queue.current,
   };
   if (votes >= requiredVotes) {
     await publishVote(interaction, player, client, vote);

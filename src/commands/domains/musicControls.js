@@ -7,6 +7,7 @@ const createMusicControlCommands = (context) => {
   const {
     SlashCommandBuilder,
     EmbedBuilder,
+    BRAND_COLORS,
     MessageFlags,
     ensurePlayer,
     assertDJ,
@@ -93,13 +94,13 @@ const createMusicControlCommands = (context) => {
       const enabled = toggleAutoplay(interaction.guildId);
 
       const embed = new EmbedBuilder()
-        .setTitle(enabled ? 'Autoplay Enabled' : 'Autoplay Disabled')
+        .setTitle(enabled ? 'Autoplay on' : 'Autoplay off')
         .setDescription(
           enabled
             ? 'When the queue ends, I\'ll automatically find and play similar tracks based on the last played song.'
             : 'Autoplay has been turned off. Playback will stop when the queue is empty.'
         )
-        .setColor(enabled ? '#22c55e' : '#ef4444');
+        .setColor(enabled ? BRAND_COLORS.primary : BRAND_COLORS.muted);
 
       await interaction.editReply({ embeds: [embed] });
     },
@@ -132,7 +133,7 @@ const createMusicControlCommands = (context) => {
   {
     data: new SlashCommandBuilder()
       .setName('volume')
-      .setDescription('Set volume (0-100) with per-guild limit.')
+      .setDescription('Set the volume, up to this server\'s limit.')
       .addIntegerOption((option) =>
         option.setName('value').setDescription('Volume in %').setRequired(true),
       ),

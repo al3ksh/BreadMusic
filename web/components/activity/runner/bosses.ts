@@ -39,7 +39,8 @@ export type Boss = {
   /** Seconds into its last scene at which something happens to it. The engine calls each one out. */
   fall: number[];
   // Eight-beat phrases, written like the ones in engine.ts: 's' low shot, 'f' high shot to stay under,
-  // 'v' long one, 'w' a slam that sends a wave along the counter. In capitals they are a volley: all
+  // 'v' long one, 'w' a slam that sends a wave along the counter, '*' a golden low shot that goes back
+  // at whoever sent it when it is jumped right on the beat. In capitals they are a volley: all
   // loaded at once, then sent one by one. The signatures have steps of their own: 'r' a slice out of a
   // rain of them, 'W' a slam from off the top of the screen, 'V' a flood, and 'm' and 'M' a low and a
   // high shot that do not show which they are until they are close.
@@ -52,7 +53,12 @@ export type Boss = {
     signature: { calm: [string, string]; fury: [string, string] };
     /** Once it is furious: two to follow the roar, and one into its signature. Always the same as well. */
     rage: [string, string, string];
-    /** What an endless fight picks from. */
+    /**
+     * What an endless fight picks from, by how much there is in them: it asks for fours at first, then
+     * fives, then sixes, with a long one counting for two (see fightOf in engine.ts). At least two
+     * of each size, as nothing comes twice running, and one of those without a slam for when it rides
+     * on another's back.
+     */
     volley: string[];
     fury: string[];
   };
@@ -62,8 +68,12 @@ export type Boss = {
 export const OPENING = '......s.';
 /** Out of breath at the end of each part of the fight: notes to hit back with, and once some butter. */
 export const RESTS = ['..n.n...', '..b.n...', '..n.n...', '..n.n...'];
+/** What becomes of the first three of them further into the endless laps: one note, and it is up again. */
+export const SHORT_RESTS = ['..n..fs.', '..b..fs.', '..n..fs.'];
 /** It roars, and comes down hard. */
-export const TURN = '....w.s.';
+export const TURN = '....w.*.';
+/** What the endless fights pick from when shots come in pairs, whoever sends them. */
+export const PAIRS = ['s.s.ff..', 'ffs.s...', '..s.s.ff', 's.ffs.s.', 's.s.ffs.', 'ffs.s.f.', 'ffs.s.ff', 'ffs.ffs.'];
 
 const TOASTER = [
   '.....KKKKKKKKKKKKKKKKKKKKKK.....',
@@ -364,12 +374,12 @@ export const BOSSES: Boss[] = [
     fall: [0.28, 0.75, 1.15, 1.6, 1.78, 2.2, 2.7],
     attacks: {
       lair: ['s...s...', 'f.s.f.s.', 's.s.f.s.'],
-      script: ['s.s.s.s.', 's.f.s.s.', 'S.S.S.S.'],
+      script: ['s.s.s.*.', 's.f.s.s.', 'S.S.S.S.'],
       // Fires the lot into the air, and comes down after them.
       signature: { calm: ['....r.r.', 'r.r...W.'], fury: ['r.r.r.r.', 'r.fr..W.'] },
-      rage: ['s.fs.fs.', 's..s..s.', 'S.FS.FS.'],
-      volley: ['S.S.S.S.', 'S.S.S...'],
-      fury: ['s.fs.fs.', 'w.fs.s..', 'S.FS.FS.', 'w.s.w.s.', 'S.S.S.S.'],
+      rage: ['s.fs.fs.', 's..s..*.', 'S.FS.FS.'],
+      volley: ['S.S.S.S.', 'S.S.F.S.', 'S.FS.FS.', 'FS.S.FS.', 'S.FFS.FF', 'FFS.FFS.'],
+      fury: ['s.s.s.s.', 'w.fs.s..', 'w.s.w.s.', 's.f.s.s.', 's.fs.fs.', 'fs.s.fs.', 'w.s.ffs.', 'fs.fs.s.', 's.ffs.ff', 'fs.fs.ff', 'ffs.ffs.'],
     },
   },
   {
@@ -383,12 +393,12 @@ export const BOSSES: Boss[] = [
     fall: [0.28, 0.65, 0.75, 1.6, 2.3, 3.1],
     attacks: {
       lair: ['s...f...', 'v....s..', 'v....fs.'],
-      script: ['v....fs.', 's.v.....', 'S.F.S.S.'],
+      script: ['v....f*.', 's.v.....', 'S.F.S.S.'],
       // Boils over: one float, a breath, and another.
       signature: { calm: ['.....V..', '..V.....'], fury: ['..V....V', '....V...'] },
-      rage: ['s.fs.fs.', 'v....fs.', 'S.FS.FS.'],
-      volley: ['S.S.S.S.', 'S.F.S.S.'],
-      fury: ['v....fs.', 's.fs.fs.', 'S.FS.FS.', 'w.v.....', 's.s.s.s.'],
+      rage: ['s.fs.f*.', 'v....fs.', 'S.FS.FS.'],
+      volley: ['S.S.S.S.', 'S.F.S.S.', 'S.FS.FS.', 'S.FFS.S.', 'S.FFS.FF', 'FS.FFFS.'],
+      fury: ['v....fs.', 's.v....f', 's.s.s.s.', 'fv....ff', 's.fs.fs.', 's.ffs.s.', 'ffs.ffs.', 's.ffs.ff', 'fs.fs.ff'],
     },
   },
   {
@@ -402,12 +412,12 @@ export const BOSSES: Boss[] = [
     fall: [0.6, 1, 1.4, 2.5],
     attacks: {
       lair: ['s.f.s.f.', 'w...s.f.', 'v....fs.'],
-      script: ['s.fs.s..', 'v....fs.', 'S.F.S.F.'],
+      script: ['s.fs.*..', 'v....fs.', 'S.F.S.F.'],
       // Shows the order on its burners, then plays it.
       signature: { calm: ['........', 'm.M.m.m.'], fury: ['......m.', 'm.Mm.Mm.'] },
-      rage: ['w.fs.fs.', 's.ff.fs.', 'S.FS.FS.'],
-      volley: ['S.FS.FS.', 'S.F.S.F.'],
-      fury: ['s.fs.fs.', 'w.fs.fs.', 'v....fs.', 'S.FS.FS.', 's.ff.s..'],
+      rage: ['w.fs.f*.', 'fv....ff', 'S.FS.FS.'],
+      volley: ['S.F.S.F.', 'S.FF.S..', 'S.FS.FS.', 'FS.FFS..', 'FS.FFFS.', 'FFS.FFS.'],
+      fury: ['v....fs.', 's.ff.s..', 'w.f.s.f.', 's.fs.fs.', 'w.fs.fs.', 'fv....ff', 's.ff.fs.', 'fs.fffs.', 's.ffs.ff', 'fs.fs.ff'],
     },
   },
 ];

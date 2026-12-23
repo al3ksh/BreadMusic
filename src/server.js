@@ -4,7 +4,7 @@ const session = require('express-session');
 const cookieParser = require('cookie-parser');
 const { getConfig, setConfig, deleteConfig, isDJListening } = require('./state/guildConfig');
 const { getGuildInsights, getGuildHistory } = require('./state/analyticsStore');
-const { getBalance, addBalance, removeBalance, getLeaderboard } = require('./games/economy');
+const { getBalance, addBalance, removeBalance, getLeaderboard, rewardRun } = require('./games/economy');
 const {
   setAutoplay,
   addManualSeed,
@@ -28,6 +28,7 @@ const { clearVoiceTrackStatus, setVoiceTrackStatus } = require('./music/voiceSta
 const { createFileSessionStore } = require('./state/sessionStore');
 const { createHealthRouter } = require('./routes/health');
 const { createActivityRouter } = require('./routes/activity');
+const { createActivityGameRouter, createGameBodyParser, GAME_PATH } = require('./routes/activityGame');
 const { createUploadRouter } = require('./routes/uploads');
 const { createAuthRouter } = require('./routes/auth');
 const { hydratePlayer, savePlayerState } = require('./state/queueStore');
@@ -38,6 +39,9 @@ const { createGuildStatusRouter } = require('./routes/guildStatus');
 const { createEconomyRouter } = require('./routes/economy');
 const { createControlRouter } = require('./routes/control');
 const { createPublicRouter } = require('./routes/public');
+const { createGiftedBreads } = require('./games/giftedBreads');
+const { createRunnerBoard } = require('./games/runnerBoard');
+const { createReplayer } = require('./games/runnerReplay');
 const library = require('./music/library');
 const { resolveActivityCapabilities, resolveDashboardCapabilities } = require('./dashboard/access');
 const { createServerExtensionHost } = require('./extensions/serverExtensions');
@@ -133,6 +137,8 @@ const PLAYER_PLAYLIST_CACHE_TTL_MS = 2 * 60_000;
 const PLAYER_SEARCH_CACHE_MAX_ENTRIES = 200;
 const PLAYER_PLAYLIST_CACHE_MAX_TRACKS = 5_000;
 const PLAYER_PLAYLIST_MAX_TRACKS = 500;
+// The game gives up on a request after 15 seconds, most of which counting a run may take.
+const GUILD_MEMBERS_TIMEOUT_MS = 2_500;
 
 function prunePlayerSearchCache(now = Date.now()) {
   for (const [key, entry] of playerSearchCache) {
@@ -204,6 +210,7 @@ function createApiServer(client) {
     next();
   });
 
+  app.use(GAME_PATH, createGameBodyParser());
   app.use(express.json({ limit: '2mb' }));
   app.use(cookieParser(sessionSecret));
   app.use(
@@ -224,13 +231,25 @@ function createApiServer(client) {
   );
 
   app.use(createHealthRouter(client));
+  const giftedBreads = createGiftedBreads(() => fetchApplicationOwnerId(client));
   app.use(createActivityRouter({
     discordApi: DISCORD_API,
     artworkMaxBytes: ACTIVITY_ARTWORK_MAX_BYTES,
     artworkRateLimit: ACTIVITY_ARTWORK_RATE_LIMIT,
     tokenRateLimit: ACTIVITY_TOKEN_RATE_LIMIT,
     isAllowedArtworkHost: isAllowedActivityArtworkHost,
-    getOwnerId: () => fetchApplicationOwnerId(client),
+    giftedBreads,
+  }));
+  app.use(createActivityGameRouter({
+    board: createRunnerBoard(),
+    replay: createReplayer(),
+    requireAuth,
+    requireTrustedOrigin,
+    isGuildMember,
+    getGuildMembers: (guildId) => getCompleteMembers(client.guilds.cache.get(guildId)),
+    giftedBreads,
+    rewardRun,
+    getBalance,
   }));
   app.use(createUploadRouter({
     uploadDir: UPLOAD_DIR,
@@ -256,6 +275,20 @@ function createApiServer(client) {
     if (auth.error) return res.status(401).json({ error: auth.error });
     if (auth.activityUser) req.activityUser = auth.activityUser;
     next();
+  }
+
+  async function findGuildMember(guild, userId) {
+    try {
+      return guild.members.cache.get(userId) ?? await guild.members.fetch(userId);
+    } catch {
+      // Not a member of this guild; the callers' access checks handle it.
+      return undefined;
+    }
+  }
+
+  async function isGuildMember(guildId, userId) {
+    const guild = isGuildAllowed(client.guildAccess, guildId) ? client.guilds.cache.get(guildId) : null;
+    return Boolean(guild && await findGuildMember(guild, userId));
   }
 
   async function loadGuildAccess(req, res) {
@@ -285,15 +318,7 @@ function createApiServer(client) {
       return null;
     }
 
-    let member = guild.members.cache.get(requestUser.id);
-    if (!member) {
-      try {
-        member = await guild.members.fetch(requestUser.id);
-      } catch {
-        // Not a member of this guild; the access check below handles it.
-      }
-    }
-
+    const member = await findGuildMember(guild, requestUser.id);
     const config = getConfig(guildId);
     const coreCapabilities = member ? resolveDashboardCapabilities(member, config) : null;
     const extensionCapabilities = req.activityUser ? null : await extensionHost.resolveGuildAccess({
@@ -622,6 +647,16 @@ async function getGuildMembersSnapshot(guild) {
   } catch {
     return guild.members.cache;
   }
+}
+
+/**
+ * Everyone in a guild, or null when the list cannot be had in full, as part of one would pass for people
+ * who left. Discord allows few full lookups, but the cache keeps itself complete after the first.
+ */
+async function getCompleteMembers(guild) {
+  if (!guild) return null;
+  if (guild.members.cache.size >= guild.memberCount) return guild.members.cache;
+  return guild.members.fetch({ time: GUILD_MEMBERS_TIMEOUT_MS }).catch(() => null);
 }
 
 async function addManualTrackToQueue(player, track) {

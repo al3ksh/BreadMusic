@@ -115,3 +115,22 @@ test('/playlist share gives a code that /playlist import copies', async () => {
   await assert.rejects(friend.run('playlist', 'import', { url: code }), /No shared playlist/);
   await assert.rejects(friend.run('playlist', 'import', { url: 'not a link' }), /share code/);
 });
+
+test('/playlist import says what to do and keeps the cause in the log', async (t) => {
+  const logged = [];
+  t.mock.method(console, 'error', (...args) => logged.push(args.join(' ')));
+  const node = { connected: true, search: async () => { throw new Error('secret node detail'); } };
+  const [playlist] = createLibraryCommands({ ...discord, CommandError });
+  const importFrom = (nodes) => playlist.execute({
+    user: { id: 'cmd-import' },
+    client: { lavalink: { nodeManager: { nodes } } },
+    options: { getSubcommand: () => 'import', getString: (key) => (key === 'url' ? 'https://youtu.be/list' : null) },
+    deferReply: async () => {},
+  });
+
+  await assert.rejects(importFrom(new Map([['main', node]])), {
+    message: 'Could not load that link. Check that the playlist is public and try again.',
+  });
+  assert.match(logged[0], /secret node detail/);
+  await assert.rejects(importFrom(new Map()), { message: 'The music server is not reachable right now. Try again in a minute.' });
+});

@@ -7,7 +7,9 @@ const createEconomyCommands = (context) => {
     getBalance,
     claimHourly,
     getListeningEarned,
+    getRunEarned,
     LISTENING_DAILY_CAP,
+    RUN_DAILY_CAP,
     getLeaderboard,
     BRAND_COLORS,
   } = context;
@@ -30,10 +32,10 @@ const createEconomyCommands = (context) => {
       }
 
       const embed = new EmbedBuilder()
-        .setTitle('💰 Hourly Reward')
-        .setColor('#22c55e')
+        .setTitle('💰 Hourly reward')
+        .setColor(BRAND_COLORS.primary)
         .setDescription(`You received **${result.reward}** 🍞!`)
-        .addFields({ name: 'New balance', value: `${result.newBalance} 🍞` });
+        .addFields({ name: 'New balance', value: `${result.newBalance.toLocaleString()} 🍞` });
 
       await interaction.reply({ embeds: [embed] });
     },
@@ -52,8 +54,11 @@ const createEconomyCommands = (context) => {
       const embed = new EmbedBuilder()
         .setTitle(`💰 Balance - ${targetUser.username}`)
         .setColor(BRAND_COLORS.primary)
-        .setDescription(`**${balance}** 🍞`)
-        .addFields({ name: 'Earned by listening today', value: `${getListeningEarned(targetUser.id)} / ${LISTENING_DAILY_CAP} 🍞` })
+        .setDescription(`**${balance.toLocaleString()}** 🍞`)
+        .addFields(
+          { name: 'Earned by listening today', value: `${getListeningEarned(targetUser.id)} / ${LISTENING_DAILY_CAP} 🍞` },
+          { name: 'Earned by playing today', value: `${getRunEarned(targetUser.id)} / ${RUN_DAILY_CAP} 🍞` },
+        )
         .setThumbnail(targetUser.displayAvatarURL());
 
       await interaction.reply({ embeds: [embed] });
@@ -81,7 +86,7 @@ const createEconomyCommands = (context) => {
           .slice(0, 10);
 
         if (guildTop.length === 0) {
-          await interaction.editReply('Nobody on this server has any money yet!');
+          await interaction.editReply('Nobody on this server has any BREAD yet.');
           return;
         }
 
@@ -120,12 +125,13 @@ const createEconomyCommands = (context) => {
         const totalBread = allGuildUsers.reduce((sum, e) => sum + e.balance, 0).toLocaleString();
 
         const embed = new EmbedBuilder()
-          .setTitle('🏆 Bread Leaderboard')
-          .setColor('#fbbf24')
-          .setDescription(`\`\`\`\n${interaction.guild.name}\n\`\`\`\n${lines.join('\n')}`)
+          .setTitle('🏆 BREAD leaderboard')
+          .setColor(BRAND_COLORS.primary)
+          .setAuthor({ name: interaction.guild.name })
+          .setDescription(lines.join('\n'))
           .addFields(
-            { name: '📍 Your Position', value: yourPositionText, inline: true },
-            { name: '💰 Total Server Bread', value: `\`${totalBread}\` 🍞`, inline: true },
+            { name: '📍 Your position', value: yourPositionText, inline: true },
+            { name: '💰 Total server BREAD', value: `\`${totalBread}\` 🍞`, inline: true },
           )
           .setThumbnail(interaction.guild.iconURL({ dynamic: true }))
           .setTimestamp();
@@ -133,7 +139,9 @@ const createEconomyCommands = (context) => {
         await interaction.editReply({ embeds: [embed] });
       } catch (error) {
         console.error('Leaderboard error:', error);
-        await interaction.editReply('Failed to load leaderboard.').catch(() => {});
+        // A public deferred reply cannot turn private, so it is removed and followed up.
+        await interaction.deleteReply().catch(() => {});
+        await interaction.followUp({ content: 'Could not load the leaderboard. Try again in a minute.', flags: MessageFlags.Ephemeral }).catch(() => {});
       }
     },
   },

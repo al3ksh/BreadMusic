@@ -34,13 +34,13 @@ export function bayer(x: number, y: number) {
 }
 
 // Backdrops only change with the size of the view and the time of day, so each one is painted
-// once and kept. Only a handful are ever alive at a time.
+// once and kept. Only a few dozen are ever alive at a time.
 const backdrops = new Map<string, HTMLCanvasElement>();
 
 export function cachedCanvas(key: string, width: number, height: number, paint: (image: ImageData) => void) {
   const found = backdrops.get(key);
   if (found) return found;
-  if (backdrops.size > 32) backdrops.clear();
+  if (backdrops.size > 64) backdrops.clear();
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;

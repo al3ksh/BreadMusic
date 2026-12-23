@@ -196,7 +196,7 @@ function reduce(state: DemoState, action: DemoAction): DemoState {
     const [sub = 'toggle', ...options] = parts.map(part => part.toLowerCase());
     if (sub === 'toggle') {
       const enabled = !state.autoplay;
-      return post({ ...state, autoplay: enabled }, { kind: 'embed', command, embed: { title: enabled ? 'Autoplay Enabled' : 'Autoplay Disabled', description: enabled ? 'When the queue ends, I\'ll automatically find and play similar tracks based on the last played song.' : 'Autoplay has been turned off. Playback will stop when the queue is empty.', color: enabled ? 0x22c55e : 0xef4444 } });
+      return post({ ...state, autoplay: enabled }, { kind: 'embed', command, embed: { title: enabled ? 'Autoplay on' : 'Autoplay off', description: enabled ? 'When the queue ends, I\'ll automatically find and play similar tracks based on the last played song.' : 'Autoplay has been turned off. Playback will stop when the queue is empty.', color: enabled ? 0x5a5494 : 0x424c8a } });
     }
     if (sub === 'disliked') {
       const artists = [...new Set(state.disliked.filter(entry => entry.blockedArtist).map(entry => entry.artist))].map(artist => `🚫 ${artist}`);

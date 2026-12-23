@@ -2,12 +2,15 @@
 const { tagOrigin } = require('../../music/trackOrigin');
 const { queueRequestedTracks, fitQueueLimit } = require('../../music/queueInsert');
 const library = require('../../music/library');
+const { buildPlaylistEmbed } = require('../../music/embeds');
 
 const CREATE_FAILURES = {
   name: 'Give the playlist a name.',
   exists: 'You already have a playlist with that name.',
   limit: `You can keep up to ${library.LIBRARY_LIMITS.playlists} playlists.`,
 };
+
+const LOAD_FAILED = 'Could not load that link. Check that the playlist is public and try again.';
 
 const SHARE_FAILURES = {
   unknown: 'No shared playlist has that code.',
@@ -51,16 +54,12 @@ const createLibraryCommands = (context) => {
     if (!player.playing && !player.paused) await player.play();
     await queuePersist(player);
 
-    const embed = new EmbedBuilder()
-      .setTitle(shuffle ? 'Playlist shuffled in' : 'Playlist queued')
-      .setDescription(`**${name}**`)
-      .addFields(
-        { name: 'Tracks', value: `${tracks.length}`, inline: true },
-        { name: 'Voice channel', value: `<#${voiceChannelId}>`, inline: true },
-      )
-      .setColor(BRAND_COLORS.primary)
-      .setTimestamp();
-    if (skipped > 0) embed.setFooter({ text: `${skipped} more left out: the limit is ${config.maxQueuedPerUser} waiting tracks per person.` });
+    const embed = buildPlaylistEmbed(tracks, interaction.user, voiceChannelId, {
+      title: shuffle ? 'Playlist shuffled in' : 'Playlist queued',
+      name,
+      skipped,
+      limit: config?.maxQueuedPerUser,
+    });
     await interaction.editReply({ embeds: [embed] });
   }
 
@@ -166,15 +165,19 @@ Others can copy it with \`/playlist import url:${result.code}\` or the Library t
     if (!/^https?:\/\//i.test(url)) throw new CommandError('Paste a Spotify, YouTube or SoundCloud playlist link, or a share code.');
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const node = findUsableNode(interaction.client);
-    if (!node) throw new CommandError('No available Lavalink connection.');
+    if (!node) throw new CommandError('The music server is not reachable right now. Try again in a minute.');
     let result;
     try {
       result = await node.search({ query: url }, interaction.user);
     } catch (error) {
-      throw new CommandError(`Could not load that link: ${error.message}`);
+      console.error('Playlist import failed:', error.message);
+      throw new CommandError(LOAD_FAILED);
     }
     const tracks = result?.tracks ?? [];
-    if (tracks.length === 0) throw new CommandError('No tracks found at that link.');
+    if (tracks.length === 0) {
+      if (result?.exception) console.error('Playlist import failed:', result.exception.message);
+      throw new CommandError(LOAD_FAILED);
+    }
     const created = library.createPlaylistWithFreeName(interaction.user.id, name || result?.playlist?.name || 'Imported', tracks);
     if (!created.ok) throw new CommandError(CREATE_FAILURES[created.reason]);
     await interaction.editReply(`${describeSave(created, 'Imported')} Play it with \`/playlist play\`.`);

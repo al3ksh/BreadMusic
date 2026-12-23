@@ -25,6 +25,7 @@ import {
 import type { DashboardCapabilities, HistoryPage, LyricsResult, PlayerStatus, QueueTrack, SoundState } from '@/lib/api';
 import { clockPosition, type SongClock } from '@/lib/playerClock';
 import { ActivityArtwork, activityArtworkSrc, ActivitySpinner } from '@/components/activity/ActivityArtwork';
+import { ActivityCoverPeek } from '@/components/activity/ActivityCoverPeek';
 import { ActivityPlayerControls } from '@/components/activity/ActivityPlayerControls';
 import { ActivityOutageScreen } from '@/components/activity/ActivityOutageScreen';
 import { ActivityRunnerGame } from '@/components/activity/ActivityRunnerGame';
@@ -41,6 +42,7 @@ import type { LibraryEntry, LibraryTrackMode, RadioStation } from '@/components/
 import { ActivityLyricsPanel } from '@/components/activity/ActivityLyricsPanel';
 import { ActivitySoundPanel } from '@/components/activity/ActivitySoundPanel';
 import { ActivityLibraryPanel } from '@/components/activity/ActivityLibraryPanel';
+import { createRunnerBoard } from '@/lib/activity/runnerBoard';
 import { activityRequest } from '@/lib/activity/transport';
 import { buildActivityRichPresence, type GameReport, type RichPresenceActivity } from '@/lib/activity/richPresence';
 
@@ -528,8 +530,8 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
 
         setMessage('Loading your server...');
         activityTokenRef.current = auth.access_token || tokenResponse.access_token;
-        // Breads for the runner that go with the account. Nothing waits for them.
-        void activityFetch<{ breads: string[] }>('/api/activity/breads').then(({ breads }) => keepGifts(breads)).catch(() => undefined);
+        // Breads for the runner that go with the account. Nothing waits for them, and the demo has none to give.
+        if (!backendRef.current) void activityFetch<{ breads: string[] }>('/api/activity/breads').then(({ breads }) => keepGifts(breads)).catch(() => undefined);
         if (!sdk.guildId) {
           failureKind = 'private';
           throw new Error('Private calls and DMs are not supported. Open the Activity from a voice channel on a server with Bread.');
@@ -1491,6 +1493,9 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   // With nothing playing, the cover opens the runner in the player's place.
   const [gameOpen, setGameOpen] = useState(false);
   const [gameMode, setGameMode] = useState<RunnerMode>('idle');
+  // The landing demo brings a backend of its own, and nobody there to rank.
+  const demo = Boolean(backend);
+  const leaderboard = useMemo(() => (demo ? undefined : createRunnerBoard(activityFetch, guildId)), [activityFetch, demo, guildId]);
   const trackArtRef = useRef<HTMLButtonElement | null>(null);
 
   // The cover grows into the game board and the board folds back into it where View Transitions exist.
@@ -1915,6 +1920,8 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
             autoFocus
             ducked={hasTrack}
             suspended={Boolean(activePanel)}
+            leaderboard={leaderboard}
+            trial={demo}
             onModeChange={setGameMode}
             onReport={setGameReport}
             onExit={closeGame}
@@ -1925,7 +1932,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
           <button
             ref={trackArtRef}
             type="button"
-            className="activity-track-art"
+            className={`activity-track-art${hasTrack ? '' : ' is-idle'}`}
             aria-busy={karaokePending}
             onClick={hasTrack ? openKaraoke : openGame}
             aria-label={hasTrack ? 'Open karaoke' : 'Play a round'}
@@ -1935,7 +1942,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
             {previousArtwork && (
               <img key={`previous-${trackKey}`} className="activity-art-previous" src={activityArtworkSrc(previousArtwork)} alt="" aria-hidden="true" />
             )}
-            {hasTrack && <span className={`activity-playing-indicator ${status.paused ? 'paused' : ''}`} />}
+            {hasTrack ? <span className={`activity-playing-indicator ${status.paused ? 'paused' : ''}`} /> : <ActivityCoverPeek />}
             <span className={`activity-track-art-hint${karaokePending ? ' is-pending' : ''}`} aria-hidden="true">
               {!hasTrack ? <><Gamepad2 size={15} /> Play a round</> : karaokePending ? <><ActivitySpinner /> Finding lyrics</> : <><Mic2 size={15} /> Karaoke</>}
             </span>

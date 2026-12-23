@@ -2,6 +2,7 @@
 const { tagOrigin } = require('../../music/trackOrigin');
 const { queueRequestedTracks, fitQueueLimit } = require('../../music/queueInsert');
 const { getGuildHistory } = require('../../state/analyticsStore');
+const { formatTitleLink } = require('../../music/embeds');
 
 const COMPONENT_PREFIX = 'history:';
 const PAGE_SIZE = 10;
@@ -19,17 +20,18 @@ function buildHistoryPanel(context, guildId, requestedPage = 0, { history = getG
   }
   const { items, page, totalPages, total } = result;
 
-  const lines = items.map((item, index) => {
+  const description = items.map((item, index) => {
     const tag = item.autoplay ? ' · 🤖' : '';
     const when = item.playedAt ? ` · <t:${Math.floor(item.playedAt / 1000)}:R>` : '';
-    return `\`${page * PAGE_SIZE + index + 1}.\` **${clip(item.track.title, 70)}** · ${clip(item.track.author || 'Unknown artist', 40)}${when}${tag}`;
-  });
+    const title = formatTitleLink({ info: item.track }, { max: 70 });
+    return `\`${page * PAGE_SIZE + index + 1}.\` **${title}** · ${clip(item.track.author || 'Unknown artist', 40)}${when}${tag}`;
+  }).join('\n');
 
   const embed = new EmbedBuilder()
     .setTitle('🕘 Recently played')
-    .setDescription(lines.length ? lines.join('\n') : 'Nothing has been played here yet.')
+    .setDescription(description || 'Nothing has been played here yet.')
     .setColor(BRAND_COLORS.secondary)
-    .setFooter({ text: `Page ${page + 1}/${totalPages} · ${total} plays · 🤖 = autoplay pick` });
+    .setFooter({ text: `Page ${page + 1}/${totalPages} · ${total} ${total === 1 ? 'play' : 'plays'} · 🤖 = autoplay pick` });
 
   const components = [];
   const options = items

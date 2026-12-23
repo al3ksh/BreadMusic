@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const discord = require('discord.js');
 
-const { createHistoryCommands, PAGE_SIZE } = require('../src/commands/domains/history');
+const { createHistoryCommands, buildHistoryPanel, PAGE_SIZE } = require('../src/commands/domains/history');
 
 class CommandError extends Error {}
 
@@ -56,7 +56,9 @@ test('/history shows the latest page with a queue-again menu and paging', async 
   await command.execute({ guildId: 'g1', reply: async (value) => { reply = value; } });
   const lines = reply.embeds[0].data.description.split('\n');
   assert.equal(lines.length, PAGE_SIZE);
-  assert.match(lines[0], /^`1\.` \*\*Song 1\*\* · Band · <t:\d+:R>$/);
+  assert.match(lines[0], /^`1\.` \*\*\[Song 1\]\(https:\/\/youtu\.be\/s1\)\*\* · Band · <t:\d+:R>$/);
+  assert.match(lines[2], /\*\*Song 3\*\*/, 'no link, no markdown link');
+  assert.match(reply.embeds[0].data.footer.text, /· 12 plays ·/);
   assert.match(lines[1], /🤖$/);
   const menu = reply.components[0].components[0].toJSON();
   assert.equal(menu.custom_id, 'history:g1:play:0');
@@ -70,7 +72,7 @@ test('/history paging and queue again', async () => {
   const { command, calls, player } = setup();
   let panel;
   await command.handleComponent({ guildId: 'g1', customId: 'history:g1:page:1', update: async (value) => { panel = value; } });
-  assert.match(panel.embeds[0].data.description, /^`11\.` \*\*Song 11\*\*/);
+  assert.match(panel.embeds[0].data.description, /^`11\.` \*\*\[Song 11\]\(/);
 
   let reply;
   await command.handleComponent({
@@ -91,4 +93,20 @@ test('/history paging and queue again', async () => {
     values: ['123'],
     deferReply: async () => {},
   }), /no longer in the history/);
+});
+
+test('/history says "1 play" and keeps ten long linked rows inside one description', async () => {
+  const single = setup(1);
+  let reply;
+  await single.command.execute({ guildId: 'g1', reply: async (value) => { reply = value; } });
+  assert.match(reply.embeds[0].data.footer.text, /· 1 play ·/);
+
+  const long = { playedAt: 1_700_000_000_000, autoplay: true, track: { title: '*'.repeat(90), author: '_'.repeat(60), uri: `https://youtu.be/${'a'.repeat(160)}` } };
+  const items = Array.from({ length: PAGE_SIZE }, () => long);
+  const panel = buildHistoryPanel({ ...discord, BRAND_COLORS: { secondary: '#213d7c' } }, 'g1', 0, {
+    history: () => ({ items, page: 0, total: PAGE_SIZE, totalPages: 1 }),
+  });
+  const { description } = panel.embeds[0].toJSON();
+  assert.ok(description.length <= 4096);
+  assert.equal(description.match(/youtu\.be/g).length, PAGE_SIZE);
 });

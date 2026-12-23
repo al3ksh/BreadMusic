@@ -259,6 +259,39 @@ export function drawFall(ctx: CanvasRenderingContext2D, scene: RunnerScene, look
   else drawOvenFall(ctx, scene, look, home, age, since);
 }
 
+/** Seconds the one on its back takes to come off it and drop behind the counter. */
+const TUMBLE = 1.1;
+
+/** The one that was riding on it loses its hold, goes head over heels past the toast's side and is gone. */
+export function drawTumble(ctx: CanvasRenderingContext2D, scene: RunnerScene, look: BossLook, home: number, foot: number) {
+  const { world, height, reducedMotion } = scene;
+  if (!world.scene) return;
+  const { age } = world.scene;
+  const image = look.pose({ blink: true, bite: true }, age < HIT_STOP);
+  const top = foot - image.height;
+  if (age < HIT_STOP) {
+    if (reducedMotion) drawOutlined(ctx, image, home, top);
+    else drawSilhouette(ctx, image, home, top, '#fff1d6');
+    return;
+  }
+  const t = age - HIT_STOP;
+  if (reducedMotion) {
+    drawOutlined(ctx, image, home, top + Math.round((height - top) * between(age, 0.8, SCENE_SECONDS) ** 2));
+    return;
+  }
+  if (t > TUMBLE) return;
+  // Up a little first, so it can be seen coming off.
+  const drop = -70 * t + ((groundY(height) - top + 4 + 70 * TUMBLE) / TUMBLE ** 2) * t * t;
+  const spun = turns(image)[Math.floor(t * 7) % 4];
+  puffs(ctx, SMOKE, 6, (index) => {
+    const ago = index * 0.05;
+    const at = t - ago;
+    if (at < 0) return null;
+    return { x: home + look.width / 2 - at * 34, y: top + image.height / 2 - 70 * at + ((groundY(height) - top + 4 + 70 * TUMBLE) / TUMBLE ** 2) * at * at, age: index / 6 };
+  });
+  drawOutlined(ctx, spun, home - t * 34 + (image.width - spun.width) / 2, top + drop + (image.height - spun.height) / 2);
+}
+
 /** Bars that close in on the scene, to say there is nothing to do but watch. */
 export function drawLetterbox(ctx: CanvasRenderingContext2D, { world, width, height }: RunnerScene) {
   if (!world.scene) return;

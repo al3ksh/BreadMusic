@@ -49,6 +49,9 @@ jobs:
           npm run test:landing --prefix web
           node web/preview/bot-contract.cjs --check
 
+      - name: Check that the bot counts scores with the current runner rules
+        run: npm run check:runner
+
       - name: Typecheck web
         run: npm run typecheck --prefix web
 

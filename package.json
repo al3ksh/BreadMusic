@@ -9,6 +9,8 @@
     "dev:lavalink": "node scripts/start-lavalink.js",
     "dev:web": "cd web && npm run dev",
     "register": "node src/register-commands.js",
+    "build:runner": "node scripts/build-runner-replay.js",
+    "check:runner": "node scripts/build-runner-replay.js --check",
     "test": "node --test \"test/*.test.js\"",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" \"test/*.test.js\"",
     "lint": "eslint .",

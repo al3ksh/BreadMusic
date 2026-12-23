@@ -13,7 +13,7 @@ const { closeDatabases } = require('../src/state/sqliteStore');
 const library = require('../src/music/library');
 const userTaste = require('../src/music/autoplay/userTaste');
 
-const baseContext = { ...discord, BRAND_COLORS: { secondary: '#213d7c' }, CommandError: class extends Error {} };
+const baseContext = { ...discord, BRAND_COLORS: { primary: '#5a5494', secondary: '#213d7c', muted: '#424c8a' }, CommandError: class extends Error {} };
 
 test.after(() => {
   closeDatabases();
@@ -118,8 +118,12 @@ test('/autoplay toggle stays DJ-only', async () => {
   setAutoplay(guildId, false);
   const { run, calls } = setup(guildId);
   const reply = await run('toggle');
-  assert.equal(reply.embeds[0].data.title, 'Autoplay Enabled');
+  assert.equal(reply.embeds[0].data.title, 'Autoplay on');
+  assert.equal(reply.embeds[0].data.color, 0x5a5494);
   assert.deepEqual(calls, ['assertDJ']);
+  const off = await run('toggle');
+  assert.equal(off.embeds[0].data.title, 'Autoplay off');
+  assert.equal(off.embeds[0].data.color, 0x424c8a);
 });
 
 test('/autoplay disliked lists blocks and dislikes and undoes them from the menu', async () => {

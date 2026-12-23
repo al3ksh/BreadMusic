@@ -1,9 +1,9 @@
 // @ts-check
 const express = require('express');
+const { sendRemoteImage } = require('../api/remoteImage');
 const { resolveRequestAuth } = require('../api/requestAuth');
 
 const DEBUG_FAILURE_KINDS = new Set(['discord', 'lavalink', 'voice', 'auth', 'access', 'generic']);
-const ARTWORK_CONTENT_TYPE = /^image\/(jpeg|png|webp|gif|avif)(;|$)/i;
 
 function createActivityRouter({
   discordApi,
@@ -11,11 +11,10 @@ function createActivityRouter({
   artworkRateLimit,
   tokenRateLimit,
   isAllowedArtworkHost,
-  getOwnerId,
+  giftedBreads,
   resolveAuth = resolveRequestAuth,
 }) {
   const router = express.Router();
-  let ownerId = null;
 
   router.get('/api/activity/config', (_req, res) => {
     const debugFailure = String(process.env.ACTIVITY_DEBUG_FAILURE || '').trim();
@@ -31,17 +30,15 @@ function createActivityRouter({
     const auth = await resolveAuth(req);
     if (auth.error) return res.status(401).json({ error: auth.error });
     const userId = String(auth.activityUser?.id ?? auth.sessionUser?.id ?? '');
-    const testers = String(process.env.BETA_TESTER_IDS || '').split(',').map((id) => id.trim()).filter(Boolean);
+    let breads;
     try {
-      // Asked of Discord once.
-      ownerId ??= await getOwnerId?.();
+      breads = await giftedBreads(userId);
     } catch {
       // No answer beats a short one: the client keeps the breads it already has.
       return res.status(503).json({ error: 'Could not look up breads' });
     }
-    const owner = Boolean(userId) && userId === ownerId;
     res.setHeader('Cache-Control', 'no-store');
-    return res.json({ breads: [...(owner ? ['golden'] : []), ...(owner || testers.includes(userId) ? ['beta'] : [])] });
+    return res.json({ breads });
   });
 
   router.get('/api/activity/artwork', async (req, res) => {
@@ -64,42 +61,7 @@ function createActivityRouter({
       return res.status(403).json({ error: 'Artwork host is not allowed' });
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-
-    try {
-      const response = await fetch(artworkUrl, {
-        signal: controller.signal,
-        redirect: 'error',
-        headers: { 'User-Agent': 'Bread Discord Activity' },
-      });
-      const contentType = response.headers.get('content-type') || '';
-      const contentLength = Number(response.headers.get('content-length') || 0);
-
-      // Raster formats only: an SVG served from our own origin could carry script.
-      if (!response.ok || !ARTWORK_CONTENT_TYPE.test(contentType)) {
-        return res.status(404).json({ error: 'Artwork unavailable' });
-      }
-      if (contentLength > artworkMaxBytes) {
-        return res.status(413).json({ error: 'Artwork is too large' });
-      }
-
-      const payload = Buffer.from(await response.arrayBuffer());
-      if (payload.length > artworkMaxBytes) {
-        return res.status(413).json({ error: 'Artwork is too large' });
-      }
-
-      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
-      res.setHeader('Content-Type', contentType);
-      return res.send(payload);
-    } catch (error) {
-      if (error?.name !== 'AbortError') {
-        console.warn('Activity artwork proxy failed:', error.message);
-      }
-      return res.status(502).json({ error: 'Could not load artwork' });
-    } finally {
-      clearTimeout(timeout);
-    }
+    return sendRemoteImage(res, artworkUrl, { maxBytes: artworkMaxBytes, label: 'artwork' });
   });
 
   router.post('/api/activity/token', async (req, res) => {

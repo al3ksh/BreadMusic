@@ -956,6 +956,319 @@ a { color: inherit; text-decoration: none; }
 .activity-runner-shelf b { font-size: 12px; line-height: 14px; font-weight: 700; }
 .activity-runner-shelf small { min-height: 26px; color: #8d8aa8; font-size: 11px; line-height: 13px; text-align: center; }
 
+/* ---- The runner's leaderboard: its button by the score, and the panel in whatever room is left ---- */
+.activity-runner-rank {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  color: #8d8aa8;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  font: 700 11px/1 ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 150ms ease, border-color 150ms ease, background 150ms ease;
+}
+
+.activity-runner-rank svg { width: 14px; height: 14px; }
+.activity-runner-rank b { color: #ece9ff; }
+.activity-runner-rank span { display: flex; align-items: center; gap: 4px; color: #c9c4ff; }
+.activity-runner-rank span svg { width: 12px; height: 12px; }
+.activity-runner-rank[aria-expanded='true'] { color: #c9c4ff; background: #1b1b1e; border-color: rgba(162, 156, 229, 0.5); }
+.activity-runner-rank[data-best] { color: #f5c84c; border-color: rgba(245, 200, 76, 0.45); animation: activity-runner-pop 420ms var(--activity-spring) both; }
+.activity-runner-rank[data-best] b { color: #f5c84c; }
+
+.activity-runner-rank:focus-visible,
+.runner-ranks button:focus-visible,
+.runner-ranks-list:focus-visible {
+  outline: 2px solid rgba(162, 156, 229, 0.7);
+  outline-offset: 1px;
+}
+
+/* The line along the top is the one the results in the picture have. */
+.runner-ranks {
+  position: absolute;
+  z-index: 3;
+  color: #d9dbe5;
+  background: #0e0d14;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 3px solid #a29ce5;
+  cursor: default;
+  animation: runner-ranks-in 300ms var(--activity-spring-soft) both;
+}
+
+.runner-ranks[data-best] { border-top-color: #ffd36b; }
+
+@keyframes runner-ranks-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* The last jumps of a run land where the leaderboard comes up; for as long as they cannot start a new
+   run, they do not press anything in here either. */
+.runner-ranks[data-uninvited] { animation: runner-ranks-in 300ms var(--activity-spring-soft) both, runner-ranks-hold 450ms; }
+
+@keyframes runner-ranks-hold {
+  from, to { pointer-events: none; }
+}
+
+.runner-ranks-body {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  padding: 8px;
+}
+
+.runner-ranks[data-place='beside'] {
+  display: flex;
+  top: calc(var(--ranks-top) + 8px);
+  right: calc(var(--ranks-right) + 8px);
+  width: min(320px, calc(var(--ranks-beside) - 16px));
+  max-height: calc(var(--ranks-height) - 16px);
+}
+
+.runner-ranks[data-place='beside'] .runner-ranks-body { flex: 1; height: auto; max-height: inherit; }
+.runner-ranks[data-place='under'] { top: var(--ranks-under); right: 0; bottom: 0; left: 0; border-radius: 4px 4px 14px 14px; }
+
+/* A strip under the game is short, so everything in it is a little lower. */
+.runner-ranks[data-place='under'] .runner-ranks-body { gap: 6px; padding: 6px 8px; }
+.runner-ranks[data-place='under'] .runner-ranks-tabs { padding: 2px; }
+.runner-ranks[data-place='under'] .runner-ranks-tabs button { min-height: 25px; }
+.runner-ranks[data-place='under'] .runner-ranks-row { min-height: 33px; padding-block: 1px; }
+
+.runner-ranks[data-place='cover'] { inset: 0; border-radius: 4px 4px 14px 14px; container-type: size; }
+
+.runner-ranks-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.runner-ranks-head > div { flex: 1; min-width: 0; }
+
+.runner-ranks-head h2 {
+  overflow: hidden;
+  margin: 0;
+  color: #f3f3f7;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runner-ranks[data-best] h2 { color: #ffd36b; }
+.runner-ranks-head p { overflow: hidden; margin: 0; color: #8d8aa8; font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+
+.runner-ranks-pay { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+.runner-ranks-pay svg { width: 13px; height: 13px; color: #c9c4ff; }
+.runner-ranks-pay b { color: #c9c4ff; font-weight: 700; }
+
+.activity-runner .runner-ranks canvas { width: 24px; height: 26px; border-radius: 0; }
+.runner-ranks-star { position: relative; display: grid; flex: none; place-items: end center; width: 32px; height: 34px; }
+.activity-runner .runner-ranks-star canvas { width: 30px; height: 32.5px; }
+.runner-ranks[data-best] .runner-ranks-star canvas { animation: runner-ranks-hop 520ms steps(4, jump-none) 3 both; }
+
+@keyframes runner-ranks-hop {
+  0%, 100% { transform: none; }
+  50% { transform: translateY(-8px); }
+}
+
+/* Crumbs, for a best. Square, as everything in the game is. */
+.runner-ranks-crumbs { position: absolute; top: 45%; left: 50%; pointer-events: none; }
+
+.runner-ranks-crumbs i {
+  --turn: calc(var(--crumb) * 30deg);
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  background: #ffd36b;
+  opacity: 0;
+  animation: runner-ranks-crumb 720ms cubic-bezier(0.16, 1, 0.3, 1) calc(120ms + var(--crumb) * 12ms) both;
+}
+
+.runner-ranks-crumbs i:nth-child(3n) { background: #ff9a4a; }
+.runner-ranks-crumbs i:nth-child(3n + 1) { width: 4px; height: 4px; background: #c9c4ff; }
+
+@keyframes runner-ranks-crumb {
+  0% { opacity: 1; transform: rotate(var(--turn)) translateX(6px); }
+  60% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--turn)) translateX(34px); }
+}
+
+.runner-ranks-button {
+  display: grid;
+  flex: none;
+  align-self: start;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: #8d8aa8;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color 150ms ease, background 150ms ease;
+}
+
+.runner-ranks-button svg { width: 15px; height: 15px; }
+
+.runner-ranks-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 3px; background: #131315; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 9px; }
+
+.runner-ranks-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 6px;
+  color: #8f92a1;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.runner-ranks-tabs button[aria-selected='true'] { color: #eeedff; background: #292944; box-shadow: inset 0 0 0 1px rgba(162, 156, 229, 0.4); }
+.runner-ranks-tabs button:only-child { background: transparent; box-shadow: none; cursor: default; }
+.runner-ranks-tabs b { color: #a29ce5; font: 700 11px/1 ui-monospace, 'SFMono-Regular', Menlo, monospace; }
+
+.runner-ranks-list {
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border-radius: 6px;
+  scrollbar-color: #35344a transparent;
+  scrollbar-width: thin;
+  user-select: none;
+}
+
+.runner-ranks-list ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+
+.runner-ranks-row {
+  display: grid;
+  grid-template-columns: 26px 28px minmax(0, 1fr) 24px minmax(46px, auto);
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 3px 8px 3px 4px;
+  border-radius: 6px;
+  animation: runner-ranks-row-in 260ms var(--activity-spring-soft) both;
+}
+
+.runner-ranks-row:nth-child(2) { animation-delay: 30ms; }
+.runner-ranks-row:nth-child(3) { animation-delay: 60ms; }
+.runner-ranks-row:nth-child(4) { animation-delay: 90ms; }
+.runner-ranks-row:nth-child(n + 5) { animation-delay: 120ms; }
+
+@keyframes runner-ranks-row-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Mine stays in sight however far the list is scrolled. */
+.runner-ranks-row[data-me] { position: sticky; top: 0; bottom: 0; z-index: 1; background: #262441; box-shadow: inset 2px 0 0 #a29ce5, 0 0 0 2px #0e0d14; }
+.runner-ranks[data-best] .runner-ranks-row[data-me] { background: #38301f; box-shadow: inset 2px 0 0 #ffd36b, 0 0 0 2px #0e0d14; }
+
+.runner-ranks-place { justify-self: center; color: #8d8aa8; font: 700 11px/1 ui-monospace, 'SFMono-Regular', Menlo, monospace; font-variant-numeric: tabular-nums; }
+
+/* The top three stand on a slice each: golden, lightly done, and well done. */
+.runner-ranks-row[data-rank] .runner-ranks-place {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  color: #2a1606;
+  background: linear-gradient(#ffe3a3, #ffd36b) content-box, #c98a2e;
+  padding: 2px;
+  /* Cut in steps, like the breads. */
+  clip-path: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px));
+  font-size: 12px;
+}
+
+.runner-ranks-row[data-rank='2'] .runner-ranks-place { background: linear-gradient(#e9c08c, #dba86c) content-box, #a36c36; }
+.runner-ranks-row[data-rank='3'] .runner-ranks-place { color: #ffe9cf; background: linear-gradient(#96592f, #824a26) content-box, #55301a; }
+
+.runner-ranks-face { display: grid; place-items: center; width: 28px; height: 28px; overflow: hidden; color: #c9c4ff; background: #2b2a3d; border-radius: 50%; font-size: 12px; font-weight: 700; object-fit: cover; }
+.activity-runner .runner-ranks-face canvas { width: 15px; height: 16.25px; }
+
+.runner-ranks-who { display: grid; min-width: 0; }
+.runner-ranks-who b { display: flex; align-items: center; gap: 5px; min-width: 0; color: #ece9ff; font-size: 13px; line-height: 16px; font-weight: 650; }
+.runner-ranks-who b span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runner-ranks-who i { flex: none; padding: 1px 5px; color: #c9c4ff; background: rgba(162, 156, 229, 0.2); border-radius: 4px; font-size: 10px; line-height: 13px; font-style: normal; font-weight: 700; }
+.runner-ranks[data-best] .runner-ranks-who i { color: #ffd36b; background: rgba(255, 211, 107, 0.16); }
+.runner-ranks-who small { overflow: hidden; color: #8d8aa8; font-size: 11px; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.runner-ranks-score { color: #ece9ff; font: 700 12px/1 ui-monospace, 'SFMono-Regular', Menlo, monospace; font-variant-numeric: tabular-nums; text-align: right; }
+
+.runner-ranks-note { display: grid; align-content: center; justify-items: center; gap: 4px; min-height: 100%; padding: 14px 10px; text-align: center; }
+.activity-runner .runner-ranks-note canvas { width: 36px; height: 39px; margin-bottom: 4px; }
+.runner-ranks-note strong { color: #d9dbe5; font-size: 13px; }
+.runner-ranks-note > span { color: #8d8aa8; font-size: 12px; }
+.runner-ranks-note button { min-height: 30px; margin-top: 6px; padding: 0 12px; color: #d9dbe5; background: #1b1b1e; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+
+.runner-ranks-loading { display: grid; gap: 2px; }
+.runner-ranks-loading i { height: 38px; background: #15141d; border-radius: 6px; animation: runner-ranks-wait 1.2s ease-in-out infinite alternate; }
+.runner-ranks-loading i:nth-of-type(2n) { animation-delay: 200ms; }
+
+@keyframes runner-ranks-wait {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+.runner-ranks-name { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; padding: 6px 4px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.runner-ranks-name > span { color: #d9dbe5; font-size: 12px; line-height: 16px; font-weight: 650; }
+.runner-ranks-name small { grid-row: 2; color: #8d8aa8; font-size: 11px; line-height: 14px; }
+
+.runner-ranks-name button { position: relative; grid-row: 1 / 3; grid-column: 2; width: 38px; height: 22px; padding: 0; background: #2b2a36; border: 0; border-radius: 999px; cursor: pointer; transition: background 160ms ease; }
+.runner-ranks-name button::after { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: #d9dbe5; border-radius: 50%; content: ''; transition: transform 240ms var(--activity-spring-soft); }
+.runner-ranks-name button[aria-checked='true'] { background: #6a62b8; }
+.runner-ranks-name button[aria-checked='true']::after { transform: translateX(16px); }
+
+/* Wide and low, as a phone on its side: what it says on the left, the whole height for the list. */
+@container (min-width: 520px) and (max-height: 400px) {
+  .runner-ranks-body { grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 14px; }
+  .runner-ranks-list { grid-row: 1 / -1; grid-column: 2; }
+  .runner-ranks-name { align-self: end; }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .activity-runner-rank:hover { color: #d9dbe5; background: #1b1b1e; border-color: rgba(255, 255, 255, 0.16); }
+  .runner-ranks-button:hover { color: #d9dbe5; background: #1b1b1e; }
+  .runner-ranks-tabs button:hover { color: #d9dbe5; }
+  .runner-ranks-note button:hover { border-color: rgba(162, 156, 229, 0.6); }
+}
+
+/* No room for it by a running combo, and nobody looks at it then. */
+@media (max-width: 480px) {
+  .activity-runner[data-state='running'] .activity-runner-rank,
+  .activity-runner[data-state='resuming'] .activity-runner-rank,
+  .activity-runner-rank span { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .runner-ranks,
+  .runner-ranks-row,
+  .activity-runner-rank,
+  .runner-ranks-loading i,
+  .runner-ranks[data-best] .runner-ranks-star canvas { animation: none; }
+  .runner-ranks[data-uninvited] { animation: runner-ranks-hold 450ms; }
+  .runner-ranks-crumbs { display: none; }
+  .runner-ranks-name button::after { transition: none; }
+}
+
+/* ---- End of the leaderboard ---- */
+
 /* The other way on after a run that got somewhere. Over the counter, so nothing moves to make room. */
 .activity-runner-over {
   position: absolute;
@@ -1014,6 +1327,20 @@ a { color: inherit; text-decoration: none; }
 }
 
 .activity-outage.is-stage .activity-runner-hint { font-size: 13px; }
+
+/* On the landing, once a run is over. Its room is kept all along, so nothing moves when it shows. */
+.activity-runner-trial {
+  margin: 0;
+  padding-top: 4px;
+  color: #8d8aa8;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+  text-wrap: balance;
+  visibility: hidden;
+}
+
+.activity-runner[data-state='over'] .activity-runner-trial { visibility: visible; }
 
 /* The picture shows the results; this says them to a screen reader. */
 .activity-runner-result {
@@ -3463,6 +3790,44 @@ button.activity-track-art[aria-busy='true'] { cursor: progress; }
 }
 
 button.activity-track-art:active:not(:disabled) { transform: scale(0.98); }
+
+/* With nothing playing the toast looks out from behind the card, so the card itself is drawn by
+   the fallback and the button only holds the two. */
+button.activity-track-art.is-idle {
+  overflow: visible;
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.activity-track-art.is-idle > .activity-art-fallback {
+  background: #161618;
+  border-radius: inherit;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 20px 48px rgba(0, 0, 0, 0.3);
+  transition: box-shadow 160ms ease;
+}
+
+.activity-cover-peek {
+  position: absolute;
+  z-index: -1;
+  max-width: none;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .activity-track-art.is-idle:hover > .activity-art-fallback {
+    box-shadow: 0 0 0 1px rgba(170, 164, 237, 0.45), 0 20px 48px rgba(0, 0, 0, 0.3);
+  }
+}
+
+/* No pointer to hover with, so the way into the game is written out. */
+@media (hover: none) {
+  .activity-track-art.is-idle .activity-track-art-hint {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
 
 /* With nothing playing the cover opens the runner, which takes the player's place above the dock. */
 .activity-game-stage {

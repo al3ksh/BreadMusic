@@ -1,4 +1,5 @@
 // @ts-check
+const { buildPlaylistEmbed } = require('../../music/embeds');
 const { classifyQuery, tagOrigin } = require('../../music/trackOrigin');
 const { queueRequestedTracks, fitQueueLimit, findQueuedCopy, describeQueuedCopy } = require('../../music/queueInsert');
 const { createSelection } = require('../../state/searchCache');
@@ -6,10 +7,18 @@ const { createSelection } = require('../../state/searchCache');
 const DUPLICATE_PREFIX = 'play:dup:';
 const UNDO_PREFIX = 'play:undo:';
 const UNDO_WINDOW_MS = 120_000;
+const countTracks = (count, adjective = '') => `${count} ${adjective}${count === 1 ? 'track' : 'tracks'}`;
+
+// What to type instead, when a queue position does not exist.
+function positionHint(length, extra = '') {
+  if (length === 0) return 'The queue is empty.';
+  if (length === 1) return 'The only position in the queue is 1.';
+  return `Pick a position from 1 to ${length}${extra}.`;
+}
+
 const createMusicCommands = (context) => {
   const {
     SlashCommandBuilder,
-    EmbedBuilder,
     MessageFlags,
     ActionRowBuilder,
     ButtonBuilder,
@@ -42,7 +51,6 @@ const createMusicCommands = (context) => {
     findLyrics,
     trackToLyricsQuery,
     LyricsProviderError,
-    BRAND_COLORS,
     withGuildMutex,
     queuePersist,
   } = context;
@@ -150,7 +158,7 @@ const createMusicCommands = (context) => {
       const defaultSource = interaction.client.lavalink?.options?.playerOptions?.defaultSearchPlatform;
       let isPlaylist = false;
       let tracksToAdd;
-      let playlistName;
+      let playlist;
 
       if (resolvedTrack) {
         tracksToAdd = [resolvedTrack];
@@ -178,7 +186,7 @@ const createMusicCommands = (context) => {
           return;
         }
         isPlaylist = Boolean(searchResult.playlist);
-        playlistName = searchResult.playlist?.name;
+        playlist = searchResult.playlist;
         tracksToAdd = isPlaylist ? searchResult.tracks : [searchResult.tracks[0]];
       }
 
@@ -210,18 +218,13 @@ const createMusicCommands = (context) => {
 
       await queuePersist(player);
       if (isPlaylist) {
-        const playlistEmbed = new EmbedBuilder()
-          .setTitle('Playlist queued')
-          .setDescription(`**${playlistName ?? 'Playlist'}**`)
-          .addFields(
-            { name: 'Tracks', value: `${tracksToAdd.length}`, inline: true },
-            { name: 'Voice channel', value: `<#${voiceChannelId}>`, inline: true },
-          )
-          .setColor(BRAND_COLORS.primary)
-          .setTimestamp();
-        if (fitted.skipped > 0) {
-          playlistEmbed.setFooter({ text: `${fitted.skipped} more left out: the limit is ${config.maxQueuedPerUser} waiting tracks per person.` });
-        }
+        const playlistEmbed = buildPlaylistEmbed(tracksToAdd, interaction.user, voiceChannelId, {
+          name: playlist?.name,
+          url: playlist?.uri || rawQuery.trim(),
+          artworkUrl: playlist?.thumbnail,
+          skipped: fitted.skipped,
+          limit: config.maxQueuedPerUser,
+        });
         await interaction.editReply({ embeds: [playlistEmbed] });
       } else {
         await interaction.editReply({
@@ -350,7 +353,7 @@ const createMusicCommands = (context) => {
       player.queue.tracks.splice(0, removed);
       await queuePersist(player);
       await interaction.client.musicUI.refresh(player);
-      await interaction.editReply(`Cleared ${removed} upcoming track(s). Current song keeps playing.`);
+      await interaction.editReply(`Cleared ${countTracks(removed, 'upcoming ')}. Current song keeps playing.`);
     },
   },
   {
@@ -419,13 +422,13 @@ const createMusicCommands = (context) => {
       const start = interaction.options.getInteger('start', true) - 1;
       const end = (interaction.options.getInteger('end') ?? interaction.options.getInteger('start', true)) - 1;
       if (start < 0 || end < start || end >= player.queue.tracks.length) {
-        throw new CommandError('Invalid range.');
+        throw new CommandError(positionHint(player.queue.tracks.length, ', with the end no earlier than the start'));
       }
 
       const count = end - start + 1;
       player.queue.tracks.splice(start, count);
       await queuePersist(player);
-      await interaction.editReply(`Removed ${count} item(s) from the queue.`);
+      await interaction.editReply(`Removed ${countTracks(count)} from the queue.`);
     },
   },
   {
@@ -452,7 +455,7 @@ const createMusicCommands = (context) => {
         from >= player.queue.tracks.length ||
         to >= player.queue.tracks.length
       ) {
-        throw new CommandError('Invalid positions.');
+        throw new CommandError(positionHint(player.queue.tracks.length));
       }
 
       const [track] = player.queue.tracks.splice(from, 1);
@@ -504,7 +507,7 @@ const createMusicCommands = (context) => {
       const index = interaction.options.getInteger('index', true);
 
       if (index < 1 || index > player.queue.tracks.length) {
-        throw new CommandError('Invalid index.');
+        throw new CommandError(positionHint(player.queue.tracks.length));
       }
 
       await player.queue.splice(0, index - 1);
