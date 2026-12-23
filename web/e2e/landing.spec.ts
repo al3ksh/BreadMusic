@@ -118,9 +118,11 @@ test('the Activity demo is the real Activity: library, karaoke and /lyrics share
 
   await activity.getByRole('button', { name: 'Library', exact: true }).click();
   const library = activity.getByRole('complementary', { name: 'library panel' });
+  await center();
+  await library.getByRole('button', { name: 'Save the queue as a playlist' }).click();
   await library.getByRole('textbox', { name: 'New playlist name' }).fill('Tonight');
   await center();
-  await library.getByRole('button', { name: 'Save queue' }).click();
+  await library.getByRole('button', { name: 'Save', exact: true }).click();
   await center();
   await library.getByRole('button', { name: 'Open Tonight' }).click();
   await expect(library.getByText('BUBBLETEA').first()).toBeVisible();

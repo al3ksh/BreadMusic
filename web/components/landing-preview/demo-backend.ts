@@ -511,7 +511,7 @@ export function createDemoBackend(host: DemoHost, originalFetch: typeof fetch = 
       if (!name) throw new DemoError(400, `Name the playlist (up to ${LIMITS.name} characters).`);
       if (playlists.length >= LIMITS.playlists) throw new DemoError(400, `You can keep up to ${LIMITS.playlists} playlists.`);
       const picked = body.from === 'queue' ? [state.current, ...state.queue] : body.from === 'uri' ? [registry.get(String(body.uri))] : [];
-      const tracks = picked.filter((track): track is DemoTrack => Boolean(track && !track.live));
+      const tracks = picked.filter((track, at): track is DemoTrack => Boolean(track && !track.live) && picked.findIndex((other) => other && trackKey(other) === trackKey(track as DemoTrack)) === at);
       const playlist: Playlist = { id: `demo-${++sequence}`, name, tracks: tracks.slice(0, LIMITS.tracks).map((track) => ({ ...track, autoplay: undefined, addedAt: Date.now() })), updatedAt: Date.now() };
       playlists = [...playlists, playlist];
       return { playlist: summary(playlist), added: playlist.tracks.length };

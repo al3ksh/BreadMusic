@@ -5070,6 +5070,7 @@ html.activity-vt .activity-compact-art {
   .activity-menu,
   .activity-undo,
   .activity-library-share,
+  .activity-playlist-view,
   .activity-control-button.is-feedback,
   .activity-icon-swap,
   .activity-playback-state span,
@@ -5531,12 +5532,6 @@ p.activity-menu-title { display: block; }
 
 .activity-library-back:active { transform: scale(0.92); }
 
-.activity-history-actions button.is-active {
-  color: #c9c4ff;
-  background: rgba(108, 101, 189, 0.22);
-  border-color: rgba(162, 156, 229, 0.45);
-}
-
 /* Four covers in one. */
 .activity-playlist-cover {
   display: grid;
@@ -5558,64 +5553,89 @@ p.activity-menu-title { display: block; }
   object-fit: cover;
 }
 
+/* One playlist, open. Quiet on purpose: the cover and the songs carry it, the rest shows up on hover. */
+.activity-playlist-view {
+  display: grid;
+  gap: 14px;
+  animation: activity-card-in 320ms var(--activity-spring-soft) both;
+}
+
+.activity-playlist-back {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 3px;
+  margin: -4px 0 -4px -5px;
+  padding: 5px 8px 5px 2px;
+  color: #9da0b0;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
 .activity-playlist-head {
   display: grid;
-  grid-template-columns: 32px 64px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  animation: activity-card-in 460ms var(--activity-spring-soft) both;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: end;
+  gap: 14px;
 }
 
 .activity-playlist-head > img,
 .activity-playlist-head > .activity-queue-art,
 .activity-playlist-head > .activity-playlist-cover,
 .activity-playlist-head > .activity-library-heart {
-  width: 64px;
-  height: 64px;
+  width: 96px;
+  height: 96px;
   border-radius: 10px;
   object-fit: cover;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
 }
 
-.activity-playlist-name { min-width: 0; }
+.activity-playlist-name {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  padding-bottom: 2px;
+}
 
-.activity-playlist-name > strong {
+.activity-playlist-name h2 {
   display: -webkit-box;
+  margin: 0;
   overflow: hidden;
-  color: #f1f0ff;
-  font-size: 17px;
-  line-height: 1.2;
+  color: #f4f3ff;
+  font-size: 21px;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
-.activity-playlist-name > span {
-  color: #8f92a1;
-  font-size: 12px;
-}
-
-.activity-playlist-name > span + span::before { content: '\00b7'; margin: 0 6px; }
+.activity-playlist-name p { margin: 0; color: #9da0b0; font-size: 12.5px; }
+.activity-playlist-name p span + span::before { content: '\00b7'; margin: 0 6px; }
 
 .activity-playlist-name form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 32px;
+  grid-template-columns: minmax(0, 1fr) 34px;
   gap: 5px;
 }
 
 .activity-playlist-name input,
 .activity-playlist-filter {
-  height: 32px;
+  height: 34px;
   color: #edf0f8;
-  background: #0e0e0f;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid transparent;
   border-radius: 8px;
   outline: 0;
   font: inherit;
   font-size: 13px;
 }
 
-.activity-playlist-name input { min-width: 0; padding: 0 9px; }
+.activity-playlist-name input { min-width: 0; padding: 0 10px; font-size: 15px; font-weight: 650; }
 .activity-playlist-name input:focus,
 .activity-playlist-filter:focus-within { border-color: #6c65bd; }
 
@@ -5632,20 +5652,41 @@ p.activity-menu-title { display: block; }
 
 .activity-playlist-actions {
   display: flex;
-  flex-wrap: wrap;
-  grid-column: 1 / -1;
+  align-items: center;
+  gap: 4px;
 }
 
-.activity-playlist-actions button { height: 32px; min-width: 32px; }
-.activity-playlist-actions button.is-text { height: 32px; padding: 0 13px; font-weight: 600; }
+.activity-playlist-actions button {
+  display: inline-flex;
+  height: 36px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px;
+  color: #c3c5d1;
+  border-radius: 18px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 140ms ease, background 140ms ease, transform 220ms var(--activity-spring);
+}
+
+.activity-playlist-actions button.is-icon { width: 36px; justify-content: center; padding: 0; }
+.activity-playlist-actions button.is-last { margin-left: auto; margin-right: -8px; }
+.activity-playlist-actions button[aria-expanded='true'] { color: #c9c4ff; }
+.activity-playlist-actions button:active:not(:disabled) { transform: scale(0.95); }
+.activity-playlist-actions button:disabled { cursor: default; opacity: 0.4; }
 
 .activity-playlist-actions button.is-main {
+  margin-right: 6px;
+  padding: 0 18px 0 15px;
   color: #17162a;
   background: #b9b4f2;
-  border-color: transparent;
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .activity-playlist-back:hover { color: #f1f0ff; }
+  .activity-playlist-actions button:hover:not(:disabled) { color: #fff; background: rgba(255, 255, 255, 0.07); }
   .activity-playlist-actions button.is-main:hover:not(:disabled) { color: #17162a; background: #cfcbfa; }
 }
 
@@ -5669,27 +5710,159 @@ p.activity-menu-title { display: block; }
 
 .activity-playlist-filter button { display: grid; place-items: center; cursor: pointer; }
 
-.activity-queue-row.activity-history-row.activity-card.is-sortable {
-  grid-template-columns: 13px 44px minmax(0, 1fr) auto auto;
+.activity-playlist-rows { display: grid; }
+
+/* Rows reach a little past the cover above, so only the hover shade sticks out. */
+.activity-playlist-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto 30px;
+  align-items: center;
+  gap: 11px;
+  min-height: 54px;
+  margin-inline: -10px;
+  padding: 7px 4px 7px 10px;
+  border-radius: 8px;
+}
+
+.activity-playlist-row img,
+.activity-playlist-row .activity-queue-art {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.activity-playlist-row .activity-queue-copy strong { font-size: 13px; }
+.activity-playlist-row .activity-queue-copy span { font-size: 12px; }
+.activity-playlist-row time { color: #858899; font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.activity-playlist-art {
+  position: relative;
+  display: block;
+  width: 40px;
+  height: 40px;
+  cursor: pointer;
+}
+
+.activity-playlist-art > span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgba(8, 8, 14, 0.58);
+  border-radius: 6px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.activity-playlist-art:disabled { cursor: default; }
+
+.activity-playlist-icon {
+  display: grid;
+  width: 30px;
+  height: 34px;
+  place-items: center;
+  color: #9da0b0;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: color 120ms ease, opacity 120ms ease;
+}
+
+.activity-playlist-icon.is-done { color: #a9e2b8; }
+.activity-playlist-icon:disabled { cursor: default; }
+.activity-playlist-icon:disabled:not(.is-done) { opacity: 0.4; }
+
+.activity-playlist-grip {
+  position: absolute;
+  left: -2px;
+  color: #6f7284;
+  opacity: 0;
   cursor: grab;
 }
 
-@container activity-drawer (max-width: 340px) {
-  .activity-queue-row.activity-history-row.activity-card.is-sortable { grid-template-columns: 13px 44px minmax(0, 1fr) auto; }
-  .activity-history-row.is-sortable > .activity-drag-icon { align-self: center; }
-  .activity-history-row.is-sortable > :nth-child(2) { grid-row: 1 / span 2; align-self: start; }
-  .activity-history-row.is-sortable .activity-history-actions { grid-column: 3 / -1; }
+@media (hover: hover) and (pointer: fine) {
+  .activity-playlist-row .activity-playlist-icon:not(.is-visible, .is-done, :focus-visible) { opacity: 0; }
+  .activity-playlist-row:hover { background: rgba(255, 255, 255, 0.055); }
+  .activity-playlist-row:hover .activity-playlist-icon,
+  .activity-playlist-row:hover .activity-playlist-grip { opacity: 1; }
+  .activity-playlist-row:hover .activity-playlist-art:not(:disabled) > span { opacity: 1; }
+  .activity-playlist-icon:hover:not(:disabled) { color: #fff; }
 }
+
+.activity-playlist-art:focus-visible > span { opacity: 1; }
 
 /* Dragging needs a mouse. Phones move tracks from the menu. */
 @media (pointer: coarse) {
-  .activity-history-row .activity-drag-icon { display: none; }
-  .activity-queue-row.activity-history-row.activity-card.is-sortable { grid-template-columns: 44px minmax(0, 1fr) auto auto; }
+  .activity-playlist-grip { display: none; }
+}
 
-  @container activity-drawer (max-width: 340px) {
-    .activity-queue-row.activity-history-row.activity-card.is-sortable { grid-template-columns: 44px minmax(0, 1fr) auto; }
-    .activity-history-row.is-sortable .activity-history-actions { grid-column: 2 / -1; }
-  }
+.activity-playlist-row.is-dragged { opacity: 0.4; }
+
+.activity-playlist-row.drop-above::before,
+.activity-playlist-row.drop-below::before {
+  content: '';
+  position: absolute;
+  inset-inline: 10px;
+  height: 2px;
+  background: #a29ce5;
+  border-radius: 1px;
+}
+
+.activity-playlist-row.drop-above::before { top: -1px; }
+.activity-playlist-row.drop-below::before { bottom: -1px; }
+
+.activity-playlist-add {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.activity-playlist-add .activity-library-hint svg { display: inline; vertical-align: -2px; }
+
+.activity-playlist-current {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 2px;
+  color: #bdb8f3;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.activity-playlist-current:disabled { cursor: default; opacity: 0.5; }
+
+/* What can be started from the library list. */
+.activity-library-new {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.activity-library-new button {
+  display: inline-flex;
+  height: 34px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 0 10px;
+  color: #d9dbe5;
+  background: rgba(255, 255, 255, 0.055);
+  border-radius: 17px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.activity-library-new button[aria-expanded='true'] { color: #17162a; background: #b9b4f2; }
+
+@media (hover: hover) and (pointer: fine) {
+  .activity-library-new button:hover:not([aria-expanded='true']) { color: #fff; background: rgba(255, 255, 255, 0.1); }
 }
 
 .activity-undo {
@@ -5732,7 +5905,7 @@ p.activity-menu-title { display: block; }
 
 .activity-library-share {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
@@ -5785,18 +5958,6 @@ p.activity-menu-title { display: block; }
 }
 
 .activity-library-share button:disabled { opacity: 0.5; cursor: default; }
-
-@container activity-drawer (max-width: 340px) {
-  .activity-library-share { grid-template-columns: minmax(0, 1fr) auto; }
-  .activity-library-share > div { grid-column: 1 / -1; }
-  .activity-library-share > button:first-of-type { justify-self: start; }
-}
-
-.activity-history-actions button.is-danger {
-  color: #fff;
-  background: #7a2338;
-  border-color: rgba(255, 120, 150, 0.6);
-}
 
 /* Karaoke on/off: artwork, title and controls morph between the two layouts. */
 html.activity-vt-karaoke .activity-track-art,

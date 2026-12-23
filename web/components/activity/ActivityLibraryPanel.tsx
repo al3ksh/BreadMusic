@@ -57,6 +57,10 @@ export type LibraryPlaylist = { id: string; name: string; tracks: LibraryEntry[]
 
 export type LibraryRequest = <T>(path: string, body?: Record<string, unknown>) => Promise<T>;
 
+export type LibrarySearchTrack = { title: string; author: string; uri?: string | null; duration: number; artwork?: string | null; isStream?: boolean };
+
+export type LibrarySearch = (query: string, signal: AbortSignal) => Promise<{ tracks?: LibrarySearchTrack[]; playlist?: unknown }>;
+
 export type LibraryTrackMode = 'queue' | 'next' | 'now';
 
 type ActivityLibraryPanelProps = {
@@ -65,6 +69,7 @@ type ActivityLibraryPanelProps = {
   hasTrack: boolean;
   refreshKey: number;
   request: LibraryRequest;
+  search: LibrarySearch;
   onPlay: (playlistId: string, shuffle: boolean, fromKey?: string) => Promise<boolean>;
   onPlayTrack: (playlistId: string, entry: LibraryEntry, mode: LibraryTrackMode) => Promise<boolean>;
   notify: (message: string, tone: 'success' | 'error' | 'info') => void;
@@ -73,6 +78,12 @@ type ActivityLibraryPanelProps = {
 const LIKED_ID = 'liked';
 const DISLIKED_ID = 'disliked';
 const UNDO_MS = 8000;
+
+const FORMS = {
+  empty: { placeholder: 'Name your playlist', label: 'New playlist name', submit: 'Create' },
+  queue: { placeholder: 'Name for this queue', label: 'New playlist name', submit: 'Save' },
+  import: { placeholder: 'Playlist link or share code', label: 'Playlist link or share code to import', submit: 'Import' },
+};
 
 function formatDuration(duration: number) {
   const totalSeconds = Math.max(0, Math.floor(duration / 1000));
@@ -97,15 +108,15 @@ function errorMessage(error: unknown, fallback: string) {
 
 // Per-user Liked list and playlists. Everything is the signed-in listener's own,
 // so it works on any server where they can queue music.
-export function ActivityLibraryPanel({ canQueue, canDj, hasTrack, refreshKey, request, onPlay, onPlayTrack, notify }: ActivityLibraryPanelProps) {
+export function ActivityLibraryPanel({ canQueue, canDj, hasTrack, refreshKey, request, search, onPlay, onPlayTrack, notify }: ActivityLibraryPanelProps) {
   const [snapshot, setSnapshot] = useState<LibrarySnapshot | null>(null);
   const [dislikes, setDislikes] = useState<DislikeSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [detail, setDetail] = useState<LibraryPlaylist | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [importUrl, setImportUrl] = useState('');
-  const [newName, setNewName] = useState('');
+  const [form, setForm] = useState<keyof typeof FORMS | null>(null);
+  const [draft, setDraft] = useState('');
   const [removed, setRemoved] = useState<{ listId: string; title: string } | null>(null);
   const undoTimer = useRef(0);
   const menu = useActivityMenu();
@@ -171,29 +182,41 @@ export function ActivityLibraryPanel({ canQueue, canDj, hasTrack, refreshKey, re
     await load();
   });
 
-  const createFromQueue = (event: FormEvent) => {
+  const openForm = (next: keyof typeof FORMS | null) => {
+    setForm(next === form ? null : next);
+    setDraft('');
+  };
+
+  const submitForm = (event: FormEvent) => {
     event.preventDefault();
-    const name = newName.trim();
-    if (!name) return;
-    void run('create', async () => {
-      const result = await request<{ playlist: LibraryPlaylistSummary; added: number }>('/playlists', { name, from: hasTrack ? 'queue' : 'empty' });
-      notify(`Saved ${plural(result.added, 'track')} to ${result.playlist.name}`, 'success');
-      setNewName('');
+    const value = draft.trim();
+    if (!value || !form) return;
+    void run('form', async () => {
+      if (form === 'import') {
+        const result = await request<{ playlist: LibraryPlaylistSummary; added: number }>('/import', { url: value });
+        notify(`${isShareCode(value) ? 'Copied' : 'Imported'} ${plural(result.added, 'track')} as ${result.playlist.name}`, 'success');
+      } else {
+        const result = await request<{ playlist: LibraryPlaylistSummary; added: number }>('/playlists', { name: value, from: form });
+        if (form === 'queue') {
+          notify(`Saved ${plural(result.added, 'track')} to ${result.playlist.name}`, 'success');
+        } else {
+          // A new playlist opens at once, ready for its first song.
+          setDetail({ id: result.playlist.id, name: result.playlist.name, tracks: [] });
+          setOpenId(result.playlist.id);
+        }
+      }
+      openForm(null);
       await load();
     });
   };
 
-  const importLink = (event: FormEvent) => {
-    event.preventDefault();
-    const url = importUrl.trim();
-    if (!url) return;
-    void run('import', async () => {
-      const result = await request<{ playlist: LibraryPlaylistSummary; added: number }>('/import', { url });
-      notify(`${isShareCode(url) ? 'Copied' : 'Imported'} ${plural(result.added, 'track')} as ${result.playlist.name}`, 'success');
-      setImportUrl('');
-      await load();
-    });
-  };
+  const addTo = (playlistId: string, source: { from: 'current' } | { from: 'uri'; uri: string }) => run('add', async () => {
+    const path = `/playlists/${encodeURIComponent(playlistId)}`;
+    const result = await request<{ added: number }>(`${path}/add`, source);
+    if (!result.added) notify('Already in this playlist', 'info');
+    setDetail(await request<LibraryPlaylist>(path));
+    await load();
+  });
 
   const offerUndo = (listId: string, title: string) => {
     window.clearTimeout(undoTimer.current);
@@ -328,6 +351,9 @@ export function ActivityLibraryPanel({ canQueue, canDj, hasTrack, refreshKey, re
         hasTrack={hasTrack}
         busy={Boolean(busy)}
         removed={removed?.listId === openId ? removed.title : null}
+        search={search}
+        onAdd={(uri) => addTo(openId, { from: 'uri', uri })}
+        onAddCurrent={() => void addTo(openId, { from: 'current' })}
         onBack={() => setOpenId(null)}
         onPlay={(shuffle, fromKey) => void play(openId, shuffle, fromKey)}
         onPlayTrack={(entry, mode) => void playTrack(openId, entry, mode)}
@@ -361,33 +387,33 @@ export function ActivityLibraryPanel({ canQueue, canDj, hasTrack, refreshKey, re
   const likedArtwork = snapshot.liked[0]?.artwork ?? null;
   return (
     <div className="activity-library-panel">
-      <form className="activity-search-box activity-library-form" onSubmit={importLink}>
-        <Download size={17} />
-        <input
-          value={importUrl}
-          onChange={(event) => setImportUrl(event.target.value)}
-          placeholder="Import a playlist link or share code"
-          aria-label="Playlist link or share code to import"
-          maxLength={500}
-        />
-        <button type="submit" disabled={!importUrl.trim() || Boolean(busy)}>
-          {busy === 'import' ? <ActivitySpinner /> : 'Import'}
-        </button>
-      </form>
+      <div className="activity-library-new">
+        <button type="button" aria-expanded={form === 'empty'} onClick={() => openForm('empty')}><Plus size={15} /> New playlist</button>
+        {hasTrack && <button type="button" aria-expanded={form === 'queue'} onClick={() => openForm('queue')} aria-label="Save the queue as a playlist"><ListPlus size={15} /> Save queue</button>}
+        <button type="button" aria-expanded={form === 'import'} onClick={() => openForm('import')} aria-label="Import a playlist"><Download size={15} /> Import</button>
+      </div>
 
-      <form className="activity-search-box activity-library-form" onSubmit={createFromQueue}>
-        <Plus size={17} />
-        <input
-          value={newName}
-          onChange={(event) => setNewName(event.target.value)}
-          placeholder={hasTrack ? 'Save the queue as a playlist' : 'New playlist name'}
-          aria-label="New playlist name"
-          maxLength={snapshot.limits?.name ?? 60}
-        />
-        <button type="submit" disabled={!newName.trim() || Boolean(busy)}>
-          {busy === 'create' ? <ActivitySpinner /> : hasTrack ? 'Save queue' : 'Create'}
-        </button>
-      </form>
+      {form && (
+        <form className="activity-search-box activity-library-form" onSubmit={submitForm}>
+          <input
+            key={form}
+            autoFocus
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape') return;
+              event.stopPropagation();
+              openForm(null);
+            }}
+            placeholder={FORMS[form].placeholder}
+            aria-label={FORMS[form].label}
+            maxLength={form === 'import' ? 500 : snapshot.limits?.name ?? 60}
+          />
+          <button type="submit" disabled={!draft.trim() || Boolean(busy)}>
+            {busy === 'form' ? <ActivitySpinner /> : FORMS[form].submit}
+          </button>
+        </form>
+      )}
 
       <div className="activity-history-list">
         <div className="activity-library-row activity-library-liked activity-card" style={{ '--stagger-index': 0 } as CSSProperties} {...menu.menuProps(() => listMenu(LIKED_ID, 'Liked', snapshot.liked.length))}>
@@ -452,7 +478,7 @@ export function ActivityLibraryPanel({ canQueue, canDj, hasTrack, refreshKey, re
         ))}
 
         {snapshot.playlists.length === 0 && (
-          <p className="activity-library-hint">No playlists yet. Save the queue or import a link above.</p>
+          <p className="activity-library-hint">No playlists yet. Start one above and add songs to it.</p>
         )}
       </div>
     </div>

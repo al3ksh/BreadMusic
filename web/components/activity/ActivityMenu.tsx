@@ -221,7 +221,9 @@ function MenuLayer({ menu, close, request, onLibraryChange, notify }: Omit<MenuO
     const before = document.activeElement;
     ref.current?.focus({ preventScroll: true });
     return () => {
-      if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
+      // Unless what was picked opened a field that has the focus now, like renaming.
+      const free = !document.activeElement || document.activeElement === document.body;
+      if (free && before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
     };
   }, [placed]);
 

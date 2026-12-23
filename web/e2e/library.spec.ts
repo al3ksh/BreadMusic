@@ -11,10 +11,13 @@ const current = {
   isStream: false,
 };
 
-type Entry = { key: string; title: string; author: string; duration: number; artwork: null };
+type Entry = { key: string; title: string; author: string; uri: string; duration: number; artwork: null };
 type Playlist = { id: string; name: string; tracks: Entry[]; shareCode?: string | null };
 
-const entry = (key: string, title: string): Entry => ({ key, title, author: 'Bread Band', duration: 200_000, artwork: null });
+const entry = (key: string, title: string): Entry => ({ key, title, author: 'Bread Band', uri: `https://www.youtube.com/watch?v=${key}`, duration: 200_000, artwork: null });
+
+// What the search in the open playlist finds.
+const found = [entry('id:s1', 'Slow morning'), entry('id:s2', 'Fresh crust')];
 
 function json(route: Route, body: unknown, statusCode = 200) {
   return route.fulfill({ status: statusCode, contentType: 'application/json', body: JSON.stringify(body) });
@@ -83,13 +86,18 @@ async function mockLibraryApi(page: Page) {
         return json(route, { success: true, playlist: summary(playlist), added: 1, skipped: 0 });
       }
       if (rest === '/playlists') {
-        const playlist = { id: 'pl-3', name: body.name, tracks: [entry('id:now', current.title)] };
+        const playlist = { id: 'pl-3', name: body.name, tracks: body.from === 'empty' ? [] : [entry('id:now', current.title)] };
         state.playlists.unshift(playlist);
-        return json(route, { success: true, playlist: summary(playlist), added: 1, skipped: 0 });
+        return json(route, { success: true, playlist: summary(playlist), added: playlist.tracks.length, skipped: 0 });
       }
-      const match = rest.match(/^\/playlists\/([^/]+)(?:\/(remove|restore|move|rename|delete|share))?$/);
+      const match = rest.match(/^\/playlists\/([^/]+)(?:\/(add|remove|restore|move|rename|delete|share))?$/);
       const playlist = match && state.playlists.find((item) => item.id === match[1]);
       if (match && playlist) {
+        if (match[2] === 'add') {
+          const added = body.from === 'uri' ? found.find((track) => track.uri === body.uri)! : entry('id:now', current.title);
+          playlist.tracks.push(added);
+          return json(route, { success: true, playlist: summary(playlist), added: 1, skipped: 0 });
+        }
         if (match[2] === 'remove') {
           const [gone] = playlist.tracks.splice(body.index, 1);
           state.removed = { entry: gone, index: body.index };
@@ -121,6 +129,7 @@ async function mockLibraryApi(page: Page) {
       }
       return json(route, { error: 'Playlist not found.' }, 404);
     }
+    if (path.endsWith('/player/search')) return json(route, { tracks: found, playlist: null });
     if (request.method() === 'POST' && path.endsWith('/player/library')) {
       state.played.push(body);
       return json(route, { success: true, title: 'Road trip', count: 2, mode: 'queue' });
@@ -170,33 +179,67 @@ test('listeners play, import and curate their own library', async ({ page }) => 
   await panel.getByRole('button', { name: 'Shuffle Road trip' }).click();
   await expect.poll(() => state.played.at(-1)).toEqual({ playlistId: 'pl-1', shuffle: true });
 
+  await panel.getByRole('button', { name: 'Import a playlist' }).click();
   await panel.getByRole('textbox', { name: 'Playlist link or share code to import' }).fill('https://open.spotify.com/playlist/abc');
-  await panel.getByRole('button', { name: 'Import' }).click();
+  await panel.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(panel.getByRole('button', { name: 'Open Imported mix' })).toBeVisible();
   expect(state.imported).toEqual(['https://open.spotify.com/playlist/abc']);
 
+  await panel.getByRole('button', { name: 'Save the queue as a playlist' }).click();
   await panel.getByRole('textbox', { name: 'New playlist name' }).fill('Tonight');
-  await panel.getByRole('button', { name: 'Save queue' }).click();
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel.getByRole('button', { name: 'Open Tonight' })).toBeVisible();
 
   await panel.getByRole('button', { name: 'Open Road trip' }).click();
   await expect(panel.getByText('Night drive')).toBeVisible();
-  await panel.getByRole('button', { name: 'Remove Highway' }).click();
-  await expect(panel.getByRole('button', { name: 'Remove Highway' })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'More options for Highway' }).click();
+  await activity.getByRole('menuitem', { name: 'Remove from playlist' }).click();
+  await expect(panel.getByRole('button', { name: 'More options for Highway' })).toHaveCount(0);
   await expect(panel.getByText('1 track', { exact: true })).toBeVisible();
 
-  await panel.getByRole('button', { name: 'Share Road trip' }).click();
+  const more = panel.getByRole('button', { name: 'More options for Road trip' });
+  await more.click();
+  await activity.getByRole('menuitem', { name: 'Share', exact: true }).click();
   const share = panel.getByRole('group', { name: 'Share code' });
   await expect(share.locator('code')).toHaveText('BRD2345K');
-  await expect(panel.getByRole('button', { name: 'Copy share code for Road trip' })).toBeVisible();
-  await share.getByRole('button', { name: 'Stop sharing' }).click();
+  await expect(share.getByRole('button', { name: 'Copy share code' })).toBeVisible();
+  await more.click();
+  await activity.getByRole('menuitem', { name: 'Stop sharing' }).click();
   await expect(share).toHaveCount(0);
-  await expect(panel.getByRole('button', { name: 'Share Road trip' })).toBeVisible();
 
-  await panel.getByRole('button', { name: 'Delete Road trip' }).click();
-  await panel.getByRole('button', { name: 'Confirm deleting Road trip' }).click();
+  await more.click();
+  await activity.getByRole('menuitem', { name: 'Delete playlist' }).click();
+  await activity.getByRole('menuitem', { name: 'Click again to delete' }).click();
   await expect(panel.getByRole('button', { name: 'Open Liked' })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Open Road trip' })).toHaveCount(0);
+});
+
+test('a playlist starts empty and fills up from the search inside it', async ({ page }) => {
+  const state = await mockLibraryApi(page);
+  const activity = await openActivity(page);
+
+  await activity.getByRole('button', { name: 'Library', exact: true }).click();
+  const panel = activity.getByRole('complementary', { name: 'library panel' });
+  await panel.getByRole('button', { name: 'New playlist' }).click();
+  await panel.getByRole('textbox', { name: 'New playlist name' }).fill('Sunday');
+  await panel.getByRole('button', { name: 'Create' }).click();
+
+  await expect(panel.getByRole('heading', { name: 'Sunday' })).toBeVisible();
+  await expect(panel.getByText('No songs yet')).toBeVisible();
+  const search = panel.getByRole('textbox', { name: 'Search for songs to add' });
+  await expect(search).toBeFocused();
+  await search.fill('morning');
+  await panel.getByRole('button', { name: 'Add Slow morning' }).click();
+  await expect(panel.getByRole('button', { name: 'Slow morning is in this playlist' })).toBeDisabled();
+
+  // The search stays open, so the next song is one click away.
+  await panel.getByRole('button', { name: 'Add Fresh crust' }).click();
+  await expect(panel.getByText('2 tracks', { exact: true })).toBeVisible();
+  expect(state.playlists[0].tracks.map((track) => track.title)).toEqual(['Slow morning', 'Fresh crust']);
+  expect(state.played).toEqual([]);
+
+  await panel.getByRole('button', { name: 'Close search' }).click();
+  await expect(panel.getByRole('listitem')).toHaveCount(2);
 });
 
 test('a playlist can be renamed, reordered, and a removed track comes back', async ({ page }) => {
@@ -209,7 +252,8 @@ test('a playlist can be renamed, reordered, and a removed track comes back', asy
   await panel.getByRole('button', { name: 'Open Road trip' }).click();
   await expect(panel.getByText('7 min')).toBeVisible();
 
-  await panel.getByRole('button', { name: 'Rename Road trip' }).click();
+  await panel.getByRole('button', { name: 'More options for Road trip' }).click();
+  await activity.getByRole('menuitem', { name: 'Rename' }).click();
   await panel.getByRole('textbox', { name: 'Playlist name' }).fill('Late road');
   await panel.getByRole('textbox', { name: 'Playlist name' }).press('Enter');
   await expect(panel.getByText('Late road', { exact: true })).toBeVisible();
@@ -218,12 +262,13 @@ test('a playlist can be renamed, reordered, and a removed track comes back', asy
   await activity.getByRole('menuitem', { name: 'Move up' }).click();
   await expect(activity.getByRole('menu')).toHaveCount(0);
   await expect.poll(titles).toEqual(['Night drive', 'Highway']);
-  await expect(panel.locator('.activity-history-row').first()).toContainText('Night drive');
+  await expect(panel.locator('.activity-playlist-row').first()).toContainText('Night drive');
 
-  await panel.getByRole('button', { name: 'Remove Night drive' }).click();
-  await expect(panel.locator('.activity-history-row')).toHaveCount(1);
+  await panel.getByRole('button', { name: 'More options for Night drive' }).click();
+  await activity.getByRole('menuitem', { name: 'Remove from playlist' }).click();
+  await expect(panel.locator('.activity-playlist-row')).toHaveCount(1);
   await panel.getByRole('button', { name: 'Undo' }).click();
-  await expect(panel.locator('.activity-history-row').first()).toContainText('Night drive');
+  await expect(panel.locator('.activity-playlist-row').first()).toContainText('Night drive');
   await expect(panel.getByRole('button', { name: 'Undo' })).toHaveCount(0);
 
   await panel.getByRole('button', { name: 'More options for Night drive' }).click();

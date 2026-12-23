@@ -45,7 +45,7 @@ import { ActivityHistoryPanel } from '@/components/activity/ActivityHistoryPanel
 import { ActivityQueuePanel } from '@/components/activity/ActivityQueuePanel';
 import { ActivitySearchPanel } from '@/components/activity/ActivitySearchPanel';
 import { ActivityRadioPanel } from '@/components/activity/ActivityRadioPanel';
-import type { LibraryEntry, LibraryTrackMode, RadioStation } from '@/components/activity/ActivityLibraryPanel';
+import type { LibraryEntry, LibrarySearch, LibraryTrackMode, RadioStation } from '@/components/activity/ActivityLibraryPanel';
 import { ActivityLyricsPanel } from '@/components/activity/ActivityLyricsPanel';
 import { ActivitySoundPanel } from '@/components/activity/ActivitySoundPanel';
 import { ActivityLibraryPanel } from '@/components/activity/ActivityLibraryPanel';
@@ -1022,6 +1022,10 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
       ? { method: 'POST', body: JSON.stringify(body) }
       : {});
   }, [activityFetch, guildId]);
+
+  const searchForLibrary = useCallback<LibrarySearch>((query, signal) => (
+    activityFetch(`/api/guilds/${guildId}/player/search`, { method: 'POST', body: JSON.stringify({ query }), signal })
+  ), [activityFetch, guildId]);
 
   const playLibrary = useCallback(async (playlistId: string, shuffle: boolean, fromKey?: string) => {
     if (!guildId) return false;
@@ -2266,6 +2270,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                     hasTrack={hasTrack}
                     refreshKey={libraryRefreshKey}
                     request={libraryRequest}
+                    search={searchForLibrary}
                     canDj={canDj}
                     onPlay={playLibrary}
                     onPlayTrack={playLibraryTrack}

@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { apiFetch, type DashboardCapabilities } from '@/lib/api';
-import { ActivityLibraryPanel, type LibraryEntry, type LibraryTrackMode } from '@/components/activity/ActivityLibraryPanel';
+import { ActivityLibraryPanel, type LibraryEntry, type LibrarySearch, type LibraryTrackMode } from '@/components/activity/ActivityLibraryPanel';
 import { ActivityMenuProvider, useActivityMenuHost } from '@/components/activity/ActivityMenu';
 import { usePanelRequests } from '@/components/dashboard/usePanelRequests';
 import { usePlayerStatus } from '@/components/dashboard/usePlayerStatus';
@@ -47,6 +47,10 @@ export function DashboardLibrary({ guildId, capabilities }: { guildId: string; c
     }
   }, [guildId, hasTrack, notify, reportError]);
 
+  const search = useCallback<LibrarySearch>((query, signal) => (
+    apiFetch(`/guilds/${guildId}/player/search`, { method: 'POST', body: JSON.stringify({ query }), signal })
+  ), [guildId]);
+
   return (
     <div className="mx-auto w-full max-w-5xl rounded-lg border border-border bg-bg-card p-4 sm:p-5">
       <ActivityMenuProvider value={menu}>
@@ -56,6 +60,7 @@ export function DashboardLibrary({ guildId, capabilities }: { guildId: string; c
           hasTrack={hasTrack}
           refreshKey={refreshKey}
           request={libraryRequest}
+          search={search}
           onPlay={play}
           onPlayTrack={playTrack}
           notify={notify}
