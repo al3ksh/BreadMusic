@@ -43,6 +43,23 @@ const LOAVES = [
   { rows: ['..OOOO..', '.O7997O.', 'O79OO97O', 'O879978O', '.OOOOOO.'] },
   { rows: ['........', '.OOOOOO.', 'O9b9b9CO', 'OB9B9BCO', '.OOOOOO.'] },
 ];
+// What the better shelves sell: a layer cake, a cupcake, a cherry tart and a croissant with icing.
+const PASTRIES = [
+  ['...R....', '.WWWWWW.', '.PWPPWP.', '.CCCCCC.', '.PPPPPP.'],
+  ['...R....', '..PPPP..', '.PPWPPP.', '..DCDC..', '..CDCD..'],
+  ['........', '.R.RR.R.', 'RRWRRWRR', 'CDCDCDCD', '.DDDDDD.'],
+  ['........', '..CWWC..', '.CWCCWC.', 'CCD..DCC', '.D....D.'],
+];
+const PASTRY_COLORS = { R: '#e0483f', W: '#fff6ea', P: '#f59ac0', C: '#e2a35a', D: '#a8652f' };
+// One thing on each board that is never for sale, so an empty shelf still looks lived in.
+const KEEPSAKES = [
+  ['..GG..', '.GGgG.', '..GG..', '.TTTT.', '..TT..'], // a plant
+  ['.LLLL.', '.JJJJ.', '.JWJJ.', '.JJJJ.', '.JJJJ.'], // jam
+  ['K..K..', 'KKKK..', 'KEKE.K', 'KKKKKK', 'KKKKK.'], // a china cat
+  ['.YYYY.', 'Y.YY.Y', '..YY..', '..YY..', '.TTTT.'], // a trophy
+  ['...U..', '.UUUU.', 'UUuUUU', '.UUUUU', '..UUU.'], // a teapot
+];
+const KEEPSAKE_COLORS = { G: '#5fae6a', g: '#a5dc8f', T: '#c2603f', L: '#f4f2f8', J: '#c23a5b', W: '#ffd0dc', U: '#6fb7d6', u: '#e8f8ff', Y: '#ffd84d', K: '#f4f0e6', E: '#2a2440' };
 const HAT = ['...WWWWWW...', '.WWWWWWWWWW.', 'WWWWWWWWWWWW', 'WWWWWWWWWWSW', '.WWWWWWWWSS.', '..WSWWSWWS..', '..SSSSSSSS..'];
 const CAT = ['............K..K..', '............KKKK..', '..KKKKKKKKKKKYKYK.', '.KKkKKkKKkKKKKKKK.', 'KKKKKKKKKKKKKKPK..', 'K.KKKKKKKKKKKKK...', '.KKK..............'];
 const NOTE = ['..N..', '..NN.', '..N.N', '..N..', 'NNN..', 'NNN..'];
@@ -86,16 +103,19 @@ function drawWalls(c, now) {
   for (const [x, y] of [[88, 24], [90, 22], [92, 23], [93, 25], [89, 26], [91, 25]]) c.rect(x, y, 2, 2, '#5fae6a');
 }
 
-// Clay, brick, iron and gold: a new look every few levels, and a bigger one.
+// Clay, brick, iron, gold, then stone nobody should bake in: a new look every few levels, and a bigger one.
 const OVENS = [
   { from: 1, body: '#b98263', dark: '#8f5f47', light: '#d6a283', trim: '#6f4636', width: 38, height: 36 },
   { from: 4, body: '#a94f3d', dark: '#7a3328', light: '#c96a52', trim: '#5a2a24', width: 44, height: 42, bricks: true },
   { from: 7, body: '#4d5468', dark: '#343949', light: '#6c7590', trim: '#c98a57', width: 48, height: 46, bolts: true },
   { from: 10, body: '#e0aa3e', dark: '#a87420', light: '#ffdc7a', trim: '#7a4d12', width: 50, height: 48, bolts: true, shine: true },
+  { from: 13, body: '#8a5fd0', dark: '#573a94', light: '#c3a0ff', trim: '#e0aa3e', width: 50, height: 48, bolts: true, shine: true },
+  { from: 16, body: '#54bcd0', dark: '#2f7f99', light: '#c4f6ff', trim: '#f4f2f8', width: 50, height: 48, bolts: true, shine: true },
+  { from: 20, body: '#2a2358', dark: '#17132f', light: '#7a6ad8', trim: '#ffd84d', width: 50, height: 48, bolts: true, stars: true },
 ];
 
 function drawOven(c, level, hot) {
-  const { body, dark, light, trim, width, height, bricks, bolts, shine } = OVENS.findLast(({ from }) => level >= from) || OVENS[0];
+  const { body, dark, light, trim, width, height, bricks, bolts, shine, stars } = OVENS.findLast(({ from }) => level >= from) || OVENS[0];
   const x = 8 + Math.floor((50 - width) / 2);
   const y = ROOM.floor + 4 - height;
   // The chimney, up through the ceiling.
@@ -112,6 +132,12 @@ function drawOven(c, level, hot) {
   }
   if (bolts) for (const [bx, by] of [[3, 5], [width - 6, 5], [3, height - 5], [width - 6, height - 5]]) c.rect(x + bx, y + by, 2, 2, trim);
   if (shine) for (let i = 0; i < 9; i += 1) c.rect(x + 5 + i, y + 14 - i, 2, 1, '#fff6cf');
+  /** @type {[number, number, string][]} */
+  const sparks = [[8, 8, '#ffffff'], [15, 14, '#ffd84d'], [22, 6, '#8fd0ff'], [29, 12, '#ffffff'], [36, 7, '#f59ac0'], [41, 16, '#ffd84d'], [12, 18, '#8fd0ff'], [33, 18, '#ffffff'], [24, 16, '#f59ac0']];
+  if (stars) for (const [sx, sy, color] of sparks) {
+    c.dot(x + sx, y + sy, color);
+    if (color === '#ffd84d') for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) c.dot(x + sx + dx, y + sy + dy, color);
+  }
   // The mouth, with an arch.
   const mouth = { x: x + 7, y: y + height - 25, w: width - 14, h: 17 };
   c.box(mouth.x - 2, mouth.y - 2, mouth.w + 4, mouth.h + 4, trim, INK);
@@ -132,31 +158,68 @@ function drawOven(c, level, hot) {
   if (hot) c.glow(mouth.x + mouth.w / 2, mouth.y + mouth.h - 4, 46, '#ff9a4a', 0.42);
 }
 
-const SHELF = { x: 101, y: 6, width: 58, slots: 6 };
+const SHELF = { x: 101, y: 6, width: 58, slots: 5, boards: 5 };
 
 function drawShelf(c, level, fill) {
   const gap = 9;
-  const total = level * SHELF.slots;
+  // The wall has room for five boards. After that each level turns one of them into a pastry case.
+  const boards = Math.min(level, SHELF.boards);
+  const cases = level - boards;
+  const total = boards * SHELF.slots;
   // A shelf with anything on it never looks empty, and only a full one looks full.
   const count = fill >= 1 ? total : Math.min(total - 1, Math.ceil(fill * total));
-  const height = level * gap + 3;
+  const height = boards * gap + 3;
   c.box(SHELF.x, SHELF.y, SHELF.width, height, '#3b2333', INK);
-  c.rect(SHELF.x + 1, SHELF.y + 1, 2, height - 2, WOOD.mid);
-  c.rect(SHELF.x + SHELF.width - 3, SHELF.y + 1, 2, height - 2, WOOD.mid);
-  c.box(SHELF.x - 1, SHELF.y - 1, SHELF.width + 2, 3, WOOD.edge, INK);
-  for (let row = 0; row < level; row += 1) {
+  for (let row = 0; row < boards; row += 1) {
     const board = SHELF.y + (row + 1) * gap;
-    c.rect(SHELF.x + 1, board, SHELF.width - 2, 1, WOOD.edge);
-    c.rect(SHELF.x + 1, board + 1, SHELF.width - 2, 1, WOOD.dark);
+    const fancy = row < cases;
+    if (fancy) c.rect(SHELF.x + 1, board - 8, SHELF.width - 2, 8, '#6a3f63');
+    c.rect(SHELF.x + 1, board, SHELF.width - 2, 1, fancy ? '#ffd84d' : WOOD.edge);
+    c.rect(SHELF.x + 1, board + 1, SHELF.width - 2, 1, fancy ? '#a87420' : WOOD.dark);
+    // The baker stands in front of the lower boards, so only the second one has its keepsake on the right.
+    const left = row !== 1;
+    c.sprite(SHELF.x + (left ? 4 : SHELF.width - 10), board - 5, KEEPSAKES[row], { palette: KEEPSAKE_COLORS });
     for (let slot = 0; slot < SHELF.slots; slot += 1) {
-      // The lowest board fills first.
-      const place = (level - 1 - row) * SHELF.slots + slot;
-      if (place < count) c.sprite(SHELF.x + 4 + slot * 8 + (slot > 2 ? 2 : 0), board - 5, LOAVES[(row + slot * 3) % LOAVES.length].rows);
+      // The top board fills first: the till hides the lowest one, and a first loaf nobody sees looks like none.
+      if (row * SHELF.slots + slot >= count) continue;
+      const x = SHELF.x + (left ? 12 : 4) + slot * 8 + Math.floor(slot / 2);
+      if (fancy) c.sprite(x, board - 5, PASTRIES[(row + slot) % PASTRIES.length], { palette: PASTRY_COLORS });
+      else c.sprite(x, board - 5, LOAVES[(row + slot * 3) % LOAVES.length].rows);
     }
   }
+  c.rect(SHELF.x + 1, SHELF.y + 1, 2, height - 2, WOOD.mid);
+  c.rect(SHELF.x + SHELF.width - 3, SHELF.y + 1, 2, height - 2, WOOD.mid);
+  c.box(SHELF.x - 1, SHELF.y - 1, SHELF.width + 2, 3, cases ? '#ffd84d' : WOOD.edge, INK);
+}
+
+/** Past the fifth radio it is a jukebox, with one more light for each level. */
+function drawJukebox(c, level, x, bottom) {
+  const lights = level - 5;
+  const width = 22;
+  const height = 21 + lights;
+  const y = bottom - height;
+  c.box(x + 2, y, width - 4, 4, '#ffd84d', INK);
+  c.box(x, y + 2, width, height - 2, '#a83a5c', INK);
+  c.rect(x + 1, y + 3, 1, height - 4, '#e0708c');
+  c.box(x + 4, y + 4, width - 8, 7, '#ffe9a8', INK);
+  c.rect(x + 7, y + 6, 8, 3, '#2a2440');
+  c.rect(x + 10, y + 7, 2, 1, '#e0483f');
+  for (let light = 0; light < lights; light += 1) {
+    const color = ['#7be0a5', '#8fd0ff', '#ffd84d', '#f59ac0', '#c3a0ff'][light];
+    c.rect(x + 4 + light * 3, y + 12, 2, 2, color);
+  }
+  for (let row = y + 16; row < bottom - 2; row += 2) c.rect(x + 4, row, width - 8, 1, '#5a1f38');
+  for (let note = 0; note < 3; note += 1) {
+    c.sprite(x - 1 + note * 9, y - 9 - ((note * 5) % 7), NOTE, { palette: { N: ['#ffd84d', '#a29ce5', '#8fd0ff'][note] } });
+  }
+  c.glow(x + width / 2, y + 8, 18, '#ff9ac0', 0.25);
 }
 
 function drawRadio(c, level, x, bottom) {
+  if (level > 5) {
+    drawJukebox(c, level, x + 1, bottom);
+    return;
+  }
   const width = 12 + level * 2;
   const height = 8 + level;
   const y = bottom - height;

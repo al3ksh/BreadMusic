@@ -128,7 +128,7 @@ describe('bakery rules', () => {
     assert.equal(poor.bakery.upgrade(ME, /** @type {any} */ ('toString')).reason, 'unknown');
     assert.equal(poor.bakery.upgrade(OTHER, 'oven').reason, 'none');
 
-    const rich = setup();
+    const rich = setup({ balance: 1_000_000 });
     rich.bakery.open(ME);
     for (const [kind, levels] of Object.entries(UPGRADES)) {
       for (let level = 2; level <= levels.length; level += 1) {
@@ -137,8 +137,20 @@ describe('bakery rules', () => {
       assert.equal(rich.bakery.upgrade(ME, /** @type {any} */ (kind)).reason, 'maxed');
     }
     const view = rich.bakery.view(ME);
-    assert.deepEqual([view.rate, view.hours, view.bonus, view.capacity], [25, 12, 1, 300]);
+    assert.deepEqual([view.rate, view.hours, view.bonus, view.capacity], [120, 24, 2, 2880]);
     assert.deepEqual(view.next, { oven: null, shelf: null, radio: null });
+  });
+
+  test('one lucky win does not buy the whole bakery, and nobody loses a level they had', () => {
+    const total = (kind) => UPGRADES[kind].reduce((sum, level) => sum + level.price, 0);
+    assert.ok(total('oven') + total('shelf') + total('radio') > 350_000);
+    for (const levels of Object.values(UPGRADES)) {
+      for (let level = 2; level < levels.length; level += 1) {
+        assert.ok(levels[level].price > levels[level - 1].price);
+        assert.ok(levels[level].value > levels[level - 1].value);
+      }
+    }
+    assert.deepEqual([UPGRADES.oven[9].value, UPGRADES.shelf[4].value, UPGRADES.radio[4].value], [25, 12, 1]);
   });
 
   test('listening adds the radio bonus and never pays a stretch twice', () => {
@@ -182,6 +194,18 @@ describe('bakery card', () => {
     assert.ok(buildBakerySvg({ view, username: '<b>&"', now: 0 }).includes('&lt;b&gt;&amp;'));
     const image = await renderBakeryImage({ view, username: 'Someone' });
     assert.equal(image.subarray(1, 4).toString(), 'PNG');
+  });
+
+  test('every level has its own look', () => {
+    const { bakery } = setup();
+    bakery.open(ME);
+    const view = { ...bakery.view(ME), full: false, fill: 0.5 };
+    const scene = (levels) => buildBakerySvg({ view: { ...view, levels: { oven: 1, shelf: 1, radio: 1, ...levels } }, username: 'x', now: 0 }).split('</g>')[0];
+    for (const kind of ['shelf', 'radio']) {
+      assert.equal(new Set(UPGRADES[kind].map((_, index) => scene({ [kind]: index + 1 }))).size, UPGRADES[kind].length, kind);
+    }
+    assert.notEqual(scene({ oven: 10 }), scene({ oven: 13 }));
+    assert.notEqual(scene({ oven: 19 }), scene({ oven: 20 }));
   });
 
   test('says how long', () => {

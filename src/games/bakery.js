@@ -8,7 +8,8 @@ const OPEN_PRICE = 500;
 
 // Index 0 is level 1. `price` is what it costs to reach that level.
 const UPGRADES = {
-  // `value` is BREAD an hour. Priced to pay back in about 4 days at first and 3 weeks at the top, collecting twice a day.
+  // `value` is BREAD an hour. The first ten levels pay back in 4 days to 3 weeks, collecting twice a day.
+  // The ten above them are the long game: each costs far more than the last, so no single lucky night buys them all.
   oven: [
     { value: 5, price: 0 },
     { value: 7, price: 100 },
@@ -20,6 +21,16 @@ const UPGRADES = {
     { value: 20, price: 750 },
     { value: 22, price: 850 },
     { value: 25, price: 1500 },
+    { value: 30, price: 2500 },
+    { value: 36, price: 3800 },
+    { value: 43, price: 5500 },
+    { value: 51, price: 8000 },
+    { value: 60, price: 11_500 },
+    { value: 70, price: 16_500 },
+    { value: 81, price: 23_000 },
+    { value: 93, price: 32_000 },
+    { value: 106, price: 44_000 },
+    { value: 120, price: 60_000 },
   ],
   // Hours of baking the shelf holds.
   shelf: [
@@ -28,6 +39,11 @@ const UPGRADES = {
     { value: 9, price: 350 },
     { value: 10, price: 600 },
     { value: 12, price: 1350 },
+    { value: 14, price: 3500 },
+    { value: 16, price: 7000 },
+    { value: 18, price: 13_000 },
+    { value: 21, price: 24_000 },
+    { value: 24, price: 45_000 },
   ],
   // Extra speed while the owner listens with Bread.
   radio: [
@@ -36,6 +52,11 @@ const UPGRADES = {
     { value: 0.55, price: 270 },
     { value: 0.75, price: 470 },
     { value: 1, price: 800 },
+    { value: 1.2, price: 2500 },
+    { value: 1.4, price: 5000 },
+    { value: 1.6, price: 10_000 },
+    { value: 1.8, price: 20_000 },
+    { value: 2, price: 40_000 },
   ],
 };
 
