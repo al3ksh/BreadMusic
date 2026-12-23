@@ -48,7 +48,6 @@ const {
   getRunEarned,
   LISTENING_DAILY_CAP,
   RUN_DAILY_CAP,
-  RUN_POINTS_PER_BREAD,
   hasBalance,
   HOURLY_COOLDOWN,
 } = require('../games/economy');
@@ -138,158 +137,6 @@ async function queuePersist(player) {
   await savePlayerState(player).catch(() => {});
 }
 
-const HELP_CATEGORIES = [
-  {
-    name: 'Music',
-    description: 'Control playback, queue, and sound.',
-    commands: [
-      { name: '/play', value: 'Play or queue a track/playlist.' },
-      { name: '/radio', value: 'Play a live radio station (name, genre, country or link).' },
-      { name: '/pause', value: 'Pause playback.' },
-      { name: '/resume', value: 'Resume playback.' },
-      { name: '/skip', value: 'Skip the track or start/join a listener vote.' },
-      { name: '/stop', value: 'Stop playback and clear queue.' },
-      { name: '/queue', value: 'Show the queue.' },
-      { name: '/nowplaying', value: 'Show current track info.' },
-      { name: '/loop', value: 'Set repeat mode (off/track/queue).' },
-      { name: '/shuffle', value: 'Shuffle the queue.' },
-      { name: '/volume', value: 'Set volume.' },
-      { name: '/seek', value: 'Seek to a specific time.' },
-      { name: '/sound', value: 'Equalizer, presets, speed and pitch in one panel.' },
-      { name: '/leave', value: 'Disconnect the bot.' },
-      { name: '/clearqueue', value: 'Clear upcoming tracks.' },
-      { name: '/remove', value: 'Remove specific tracks.' },
-      { name: '/move', value: 'Move a track in the queue.' },
-      { name: '/skipto', value: 'Skip to a specific track.' },
-      { name: '/back', value: 'Play previous track.' },
-      { name: '/replay', value: 'Replay current track.' },
-      { name: '/autoplay', value: 'Toggle autoplay, like, dislike or reroll its picks, or review your dislikes.' },
-      { name: '/lyrics', value: 'Show lyrics for the current track or a search.' },
-    ],
-  },
-  {
-    name: 'Library',
-    description: 'What you liked, saved and played. The same library is in the dashboard and the Activity.',
-    commands: [
-      { name: '/playlist', value: 'Play, save, share and copy your own playlists.' },
-      { name: '/liked', value: 'Queue the tracks you liked.' },
-      { name: '/history', value: 'Recently played tracks; queue any of them again.' },
-    ],
-  },
-  {
-    name: 'Misc',
-    description: 'Configuration and system commands.',
-    commands: [
-      { name: '/help', value: 'Show this help menu.' },
-      { name: '/ping', value: 'Check latency.' },
-      { name: '/dashboard', value: 'Open the web dashboard for this server.' },
-      { name: '/stats', value: 'Listening, sources, rhythm and Arcade stats as an image.' },
-      { name: '/config', value: 'Manage guild settings (or use the dashboard).' },
-    ],
-  },
-  {
-    name: 'Arcade',
-    description: 'Arcade games and casual commands.',
-    commands: [
-      { name: '/blackjack', value: 'Play blackjack (bet optional).' },
-      { name: '/slots', value: 'Spin the slot machine.' },
-      { name: '/roulette', value: 'Spin the roulette wheel.' },
-      { name: '/coinflip', value: 'Flip a coin.' },
-      { name: '/rps', value: 'Rock, paper, scissors.' },
-      { name: '/8ball', value: 'Ask the magic 8-ball.' },
-      { name: '/roll', value: 'Roll dice.' },
-    ],
-  },
-  {
-    name: 'Economy',
-    description: `Listening with Bread earns BREAD every minute, and the running game in the Activity pays 1 for every ${RUN_POINTS_PER_BREAD} points. Each has its own daily limit.`,
-    commands: [
-      { name: '/hourly', value: 'Claim hourly reward.' },
-      { name: '/work', value: 'A short shift at the bakery, once an hour. Good ones get you promoted.' },
-      { name: '/balance', value: 'See your balance and what listening and playing earned today.' },
-      { name: '/leaderboard', value: 'See who has the most BREAD here.' },
-      { name: '/shop', value: 'New breads for the running game, for you or as a gift.' },
-      { name: '/bakery', value: 'A bakery that makes BREAD while you are away.' },
-      { name: '/bank', value: 'Put BREAD away where no robbery or crime can touch it.' },
-      { name: '/crime', value: 'A tiny story with a choice. It may not go well.' },
-      { name: '/rob', value: 'Join, leave, rob someone who joined, or buy a padlock.' },
-      { name: '/heist', value: 'Gather a crew against the bank.' },
-      { name: '/market', value: 'Trade shares in five bakery companies.' },
-      { name: '/lottery', value: 'Buy tickets for the Sunday draw.' },
-    ],
-  },
-];
-
-const HELP_PAGE_COUNT = HELP_CATEGORIES.length + 1;
-
-function buildHelpEmbed(pageIndex, options = {}) {
-  if (pageIndex === 0) {
-    const embed = new EmbedBuilder()
-      .setTitle('Bread')
-      .setDescription('Music for your voice channel. Run it from chat, the dashboard or the Activity; all three show the same player.')
-      .setColor(BRAND_COLORS.primary)
-      .addFields(
-        {
-          name: '\u{1F310} Web Dashboard',
-          value: 'Queue, sound, library, lyrics, uploads and server settings. Open it with `/dashboard`.',
-          inline: true,
-        },
-        {
-          name: '\u{1F3AE} Discord Activity',
-          value: 'Launch Bread from a voice channel to search, queue and sing along together.',
-          inline: true,
-        },
-        {
-          name: '\u{1F680} Quick start',
-          value: 'Join a voice channel and use `/play` with a song name or a link. The arrows below list every command.',
-        },
-      )
-      .setFooter({ text: `Page 1/${HELP_PAGE_COUNT}` });
-
-    if (options.botAvatar) embed.setImage(options.botAvatar);
-    return embed;
-  }
-
-  const category = HELP_CATEGORIES[pageIndex - 1] || HELP_CATEGORIES[0];
-  const embed = new EmbedBuilder()
-    .setTitle(`Help · ${category.name}`)
-    .setDescription(category.description)
-    .setColor(BRAND_COLORS.primary)
-    .setFooter({ text: `Page ${pageIndex + 1}/${HELP_PAGE_COUNT}` });
-
-  for (const cmd of category.commands) {
-    embed.addFields({ name: cmd.name, value: cmd.value, inline: true });
-  }
-
-  return embed;
-}
-
-function buildHelpComponents(pageIndex, userId, dashboardUrl) {
-  const row = new ActionRowBuilder();
-
-  const prevButton = new ButtonBuilder()
-    .setCustomId(`help:prev:${userId}:${pageIndex}`)
-    .setLabel('◀')
-    .setStyle(ButtonStyle.Primary)
-    .setDisabled(pageIndex === 0);
-
-  const nextButton = new ButtonBuilder()
-    .setCustomId(`help:next:${userId}:${pageIndex}`)
-    .setLabel('▶')
-    .setStyle(ButtonStyle.Primary)
-    .setDisabled(pageIndex === HELP_PAGE_COUNT - 1);
-
-  row.addComponents(prevButton, nextButton);
-  if (pageIndex === 0 && dashboardUrl) {
-    row.addComponents(
-      new ButtonBuilder()
-        .setStyle(ButtonStyle.Link)
-        .setLabel('Open Dashboard')
-        .setURL(dashboardUrl),
-    );
-  }
-  return [row];
-}
 const { createUtilityCommands } = require('./domains/utility');
 const { createMusicCommands } = require('./domains/music');
 const { createRadioCommands } = require('./domains/radio');
@@ -414,10 +261,6 @@ const commandContext = {
   formatRankedRequesters,
   formatRankedTracks,
   queuePersist,
-  HELP_CATEGORIES,
-  HELP_PAGE_COUNT,
-  buildHelpEmbed,
-  buildHelpComponents,
 };
 
 const commands = [
@@ -447,8 +290,4 @@ const commands = [
 
 module.exports = {
   commands,
-  buildHelpEmbed,
-  buildHelpComponents,
-  HELP_CATEGORIES,
-  HELP_PAGE_COUNT,
 };

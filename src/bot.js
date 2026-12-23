@@ -13,11 +13,7 @@ const { LavalinkManager } = require('lavalink-client');
 const path = require('node:path');
 const { loadConfig } = require('./config');
 const { CommandError } = require('./music/utils');
-const {
-  commands,
-  buildHelpEmbed,
-  buildHelpComponents,
-} = require('./commands');
+const { commands } = require('./commands');
 const { MusicUI, BUTTON_PREFIX } = require('./music/ui');
 const { clearVoteSkip, VOTE_SKIP_BUTTON_PREFIX } = require('./music/skipManager');
 const { isPlayerStopping } = require('./music/playerLifecycle');
@@ -30,7 +26,6 @@ const { scheduleIdleLeave, handleVoiceStateUpdate, clearEmptyChannelTimer, clear
 const { getConfig, listConfigs } = require('./state/guildConfig');
 const { createSelection } = require('./state/searchCache');
 const { deleteInteractionReply } = require('./utils/interactions');
-const { buildDashboardUrl } = require('./dashboard/url');
 const { createDmResponder } = require('./utils/dmResponder');
 const { collectTasteHints, createDmPersona, getVoiceContext } = require('./utils/dmPersona');
 const { DM_RECOMMEND_PREFIX, handleDmRecommendButton } = require('./utils/dmRecommendQueue');
@@ -84,8 +79,6 @@ const { seen } = require('./games/robbery');
 const { RPS_BUTTON_PREFIX, setExpireCallback, buildRPSExpiredMessage } = require('./games/fun');
 const { handleBlackjackButton, handleArcadeReplayButton, handleRPSButton } = require('./games/buttons');
 const { createMusicButtons } = require('./music/buttons');
-
-const HELP_BUTTON_PREFIX = 'help:';
 
 const ACTIVITY_ROTATION_INTERVAL = 30_000;
 const AUTOCOMPLETE_TIMEOUT = 2_500;
@@ -504,11 +497,6 @@ client.on(Events.InteractionCreate, safeEventHandler('InteractionCreate', async 
         return;
       }
 
-      if (interaction.customId.startsWith(HELP_BUTTON_PREFIX)) {
-        await handleHelpButton(interaction);
-        return;
-      }
-
       if (interaction.customId.startsWith(RPS_BUTTON_PREFIX)) {
         await handleRPSButton(interaction);
         return;
@@ -764,34 +752,6 @@ const webPort = parseInt(process.env.WEB_PORT, 10) || 3001;
 apiApp.listen(webPort, process.env.WEB_HOST || '0.0.0.0', () => {
   console.log(`API server listening on port ${webPort}`);
 });
-
-async function handleHelpButton(interaction) {
-  const [, action, userId, pageString] = interaction.customId.split(':');
-
-  if (interaction.user.id !== userId) {
-    await interaction.reply({ content: 'This help menu is not for you.', flags: MessageFlags.Ephemeral }).catch(() => {});
-    return;
-  }
-
-  let pageIndex = parseInt(pageString, 10);
-  if (action === 'prev') {
-    pageIndex--;
-  } else if (action === 'next') {
-    pageIndex++;
-  }
-
-  const { HELP_PAGE_COUNT } = require('./commands');
-  pageIndex = Math.max(0, Math.min(HELP_PAGE_COUNT - 1, pageIndex));
-
-  const botAvatar = interaction.client.user?.displayAvatarURL({ size: 1024 }) ?? null;
-  const dashboardUrl = interaction.guildId
-    ? buildDashboardUrl(interaction.guildId, 'player')
-    : `${String(process.env.WEB_URL || 'https://breadmusic.aleksh.xyz').replace(/\/$/, '')}/dashboard`;
-  const embed = buildHelpEmbed(pageIndex, { botAvatar });
-  const components = buildHelpComponents(pageIndex, userId, dashboardUrl);
-
-  await interaction.update({ embeds: [embed], components }).catch(() => {});
-}
 
 async function handleAutocomplete(interaction) {
   const command = client.commands.get(interaction.commandName);
