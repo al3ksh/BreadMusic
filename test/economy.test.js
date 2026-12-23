@@ -78,6 +78,7 @@ test('the economy cards use BREAD, the brand colour and grouped numbers', async 
     getBalance: () => 12_500,
     claimHourly: () => ({ success: true, reward: 50, newBalance: 12_550 }),
     getListeningEarned: () => 0,
+    getSaved: () => 0,
     getRunEarned: () => 0,
     LISTENING_DAILY_CAP,
     RUN_DAILY_CAP,

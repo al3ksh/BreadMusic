@@ -52,6 +52,9 @@ jobs:
       - name: Check that the bot counts scores with the current runner rules
         run: npm run check:runner
 
+      - name: Check that the bot's shop breads match the web's
+        run: npm run check:breads
+
       - name: Typecheck web
         run: npm run typecheck --prefix web
 

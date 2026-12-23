@@ -23,6 +23,7 @@ export default function PrivacyPage() {
               <li>Discord server, channel, role, and member identifiers needed for features and access control.</li>
               <li>Track, requester, queue, history, autoplay, and server music configuration data.</li>
               <li>Economy balances, cooldown timestamps, and daily earnings associated with Discord user IDs.</li>
+              <li>What you do with BREAD in the bot&apos;s games, described below.</li>
               <li>Leaderboard entries from the game in the Activity, described below.</li>
               <li>Uploaded audio files, original filenames, and technical metadata.</li>
               <li>Messages and attachments briefly fetched for live chat, plus Remote Control content sent to Discord.</li>
@@ -61,6 +62,23 @@ export default function PrivacyPage() {
           </section>
 
           <section>
+            <h2 className="text-base font-semibold text-text-primary">BREAD and its games</h2>
+            <p className="mt-2">
+              BREAD is play currency. It cannot be bought with money or cashed out. If you use its games, Bread
+              keeps what they need under your Discord user ID: savings, breads you bought or were given and by
+              whom, your bakery, shares and what you paid for them, lottery tickets, and when you last tried a
+              crime, a robbery or a heist.
+            </p>
+            <p className="mt-2">
+              Nobody can rob you unless you join in with <span className="font-mono text-text-primary">/rob join</span>.
+              From then on Bread also keeps when you last used it, so people who are away are left alone, and who
+              robbed whom lately, so nobody is picked on. Balances with savings appear on the server&apos;s BREAD
+              leaderboard. Results of robberies, heists and gifts are posted in the channel where they happen.
+              A lottery winner is named only on servers they are a member of.
+            </p>
+          </section>
+
+          <section>
             <h2 className="text-base font-semibold text-text-primary">Why we process it</h2>
             <p className="mt-2">
               We process data to authenticate users, enforce permissions, provide the requested bot and dashboard
@@ -82,7 +100,7 @@ export default function PrivacyPage() {
               <li>Lyrics results are cached in memory for up to 6 hours.</li>
               <li>Live chat data is cached briefly in memory and is not stored as a permanent chat archive.</li>
               <li>
-                Server settings, persistent queues, economy balances, and limited playback statistics remain
+                Server settings, persistent queues, economy balances, records of BREAD games, and limited playback statistics remain
                 until reset, deleted on request, or removed with the service data.
               </li>
               <li>Operational logs are kept only as long as reasonably needed for security and troubleshooting.</li>

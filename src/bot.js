@@ -77,6 +77,10 @@ const {
 } = require('./music/lyricsUi');
 const { createRecapScheduler } = require('./stats/recap');
 const { refundOpenStakes, rewardListening } = require('./games/economy');
+const { addListening } = require('./games/bakery');
+const { refundOpenHeists } = require('./games/heist');
+const { getLottery } = require('./games/lottery');
+const { seen } = require('./games/robbery');
 const { RPS_BUTTON_PREFIX, setExpireCallback, buildRPSExpiredMessage } = require('./games/fun');
 const { handleBlackjackButton, handleArcadeReplayButton, handleRPSButton } = require('./games/buttons');
 const { createMusicButtons } = require('./music/buttons');
@@ -373,6 +377,9 @@ client.once(Events.ClientReady, safeEventHandler('ClientReady', async (readyClie
 
   const refundedStakes = refundOpenStakes();
   if (refundedStakes) console.log(`Returned ${refundedStakes} open blackjack bets from the last run.`);
+  const refundedHeists = refundOpenHeists();
+  if (refundedHeists) console.log(`Returned the stakes of ${refundedHeists} open heists from the last run.`);
+  getLottery().start();
 
   setExpireCallback(async (challenge) => {
     if (challenge.channelId && challenge.messageId) {
@@ -438,6 +445,7 @@ client.on(Events.InteractionCreate, safeEventHandler('InteractionCreate', async 
     if (interaction.isChatInputCommand()) {
       const command = client.commands.get(interaction.commandName);
       if (!command) return;
+      seen(interaction.user.id);
       await command.execute(interaction);
       if (interaction.guildId) broadcastPlayerUpdate(interaction.guildId);
       return;
@@ -578,7 +586,11 @@ const listening = createListening({
   resumePlay: findOpenPlay,
   addListened: addListenedTime,
   saveListened: saveListenedTime,
-  reward: rewardListening,
+  reward: (userId, ms) => {
+    seen(userId);
+    rewardListening(userId, ms);
+    addListening(userId, ms);
+  },
 });
 listening.run();
 

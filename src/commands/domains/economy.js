@@ -10,6 +10,7 @@ const createEconomyCommands = (context) => {
     getRunEarned,
     LISTENING_DAILY_CAP,
     RUN_DAILY_CAP,
+    getSaved,
     getLeaderboard,
     BRAND_COLORS,
   } = context;
@@ -56,6 +57,7 @@ const createEconomyCommands = (context) => {
         .setColor(BRAND_COLORS.primary)
         .setDescription(`**${balance.toLocaleString()}** 🍞`)
         .addFields(
+          { name: 'In the bank', value: `${getSaved(targetUser.id).toLocaleString()} 🍞` },
           { name: 'Earned by listening today', value: `${getListeningEarned(targetUser.id)} / ${LISTENING_DAILY_CAP} 🍞` },
           { name: 'Earned by playing today', value: `${getRunEarned(targetUser.id)} / ${RUN_DAILY_CAP} 🍞` },
         )
@@ -110,7 +112,7 @@ const createEconomyCommands = (context) => {
 
         const allGuildUsers = allUsers.filter((entry) => memberIds.has(entry.userId));
         const requesterIndex = allGuildUsers.findIndex((e) => e.userId === interaction.user.id);
-        const requesterBalance = getBalance(interaction.user.id);
+        const requesterBalance = getBalance(interaction.user.id) + getSaved(interaction.user.id);
 
         let yourPositionText;
         if (requesterIndex === -1 || requesterBalance === 0) {

@@ -2,9 +2,10 @@
 // toast's own footprint with room for the same face, so they all collide alike; poses, blinks,
 // moods, singeing and burning are worked out from that one body.
 
+import { SHOP_BREADS, type ShopBreadId } from './shopBreads';
 import { sprite, type Sprite } from './sprites';
 
-export type BreadId = 'toast' | 'butter' | 'rye' | 'bagel' | 'croissant' | 'golden' | 'beta';
+export type BreadId = 'toast' | 'butter' | 'rye' | 'bagel' | 'croissant' | 'golden' | 'beta' | ShopBreadId;
 export type BreadPose = 'stand' | 'runA' | 'runB' | 'jump' | 'squash';
 export type Mood = 'calm' | 'happy' | 'worried';
 
@@ -172,6 +173,7 @@ export const BREADS: Bread[] = [
       '..KKKKKKKK..',
     ],
   },
+  ...SHOP_BREADS,
 ];
 
 export const DEFAULT_BREAD = BREADS[0];
@@ -211,6 +213,7 @@ const SINGE: Record<string, string> = {
   C: 'V', c: 'C', B: 'j', b: 'd', d: 'J', P: 'J',
   F: 'c', f: 'j', 2: '1', 3: '2', 4: '3', 5: '1', 6: 'j', 7: 'C', 8: 'V', 9: 'c',
   t: 'O', p: 'V', Z: 'C', m: 'c', n: 'N', N: 'M', M: 'a', Y: 'C',
+  G: 'v', s: 'S', D: 'I', k: 'i',
 };
 const SINGE_SPOTS: Dot[] = [[8, 2, 'x'], [9, 2, 'x'], [9, 3, 'x'], [7, 2, 'y'], [8, 3, 'y'], [2, 8, 'x'], [3, 8, 'y']];
 

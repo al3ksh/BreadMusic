@@ -30,6 +30,7 @@ import { ActivityPlayerControls } from '@/components/activity/ActivityPlayerCont
 import { ActivityOutageScreen } from '@/components/activity/ActivityOutageScreen';
 import { ActivityRunnerGame } from '@/components/activity/ActivityRunnerGame';
 import { keepGifts } from '@/components/activity/runner/gifts';
+import { createBreadShop } from '@/components/activity/runner/shop';
 import type { RunnerMode } from '@/components/activity/runner/render';
 import { ActivityAutoplayBadge } from '@/components/activity/ActivityAutoplayBadge';
 import { ActivityHeartButton } from '@/components/activity/ActivityHeartButton';
@@ -303,6 +304,8 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     return activityRequest<T>(path, activityTokenRef.current, options, request);
   }, [request]);
 
+  const breadShop = useMemo(() => createBreadShop(activityFetch, keepGifts), [activityFetch]);
+
   const refreshCapabilities = useCallback(async () => {
     if (!guildId) return null;
     try {
@@ -531,7 +534,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
         setMessage('Loading your server...');
         activityTokenRef.current = auth.access_token || tokenResponse.access_token;
         // Breads for the runner that go with the account. Nothing waits for them, and the demo has none to give.
-        if (!backendRef.current) void activityFetch<{ breads: string[] }>('/api/activity/breads').then(({ breads }) => keepGifts(breads)).catch(() => undefined);
+        if (!backendRef.current) void breadShop.load().catch(() => undefined);
         if (!sdk.guildId) {
           failureKind = 'private';
           throw new Error('Private calls and DMs are not supported. Open the Activity from a voice channel on a server with Bread.');
@@ -1921,6 +1924,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
             ducked={hasTrack}
             suspended={Boolean(activePanel)}
             leaderboard={leaderboard}
+            shop={demo ? undefined : breadShop}
             trial={demo}
             onModeChange={setGameMode}
             onReport={setGameReport}

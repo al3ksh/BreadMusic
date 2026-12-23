@@ -6,6 +6,7 @@ const { sendRemoteImage } = require('../api/remoteImage');
 const { getRequestUser } = require('../api/requestAuth');
 const { GIFTED_BREADS } = require('../games/giftedBreads');
 const { ReplayBusyError } = require('../games/runnerReplay');
+const { itemOf } = require('../games/shop');
 const { createFixedWindowRateLimiter } = require('../utils/rateLimit');
 
 const GAME_PATH = '/api/activity/game';
@@ -55,6 +56,7 @@ function createActivityGameRouter({
   isGuildMember,
   getGuildMembers,
   giftedBreads,
+  ownsBread,
   rewardRun,
   getBalance,
   now = Date.now,
@@ -84,8 +86,9 @@ function createActivityGameRouter({
     };
   }
 
-  /** The bread a run is shown with: a handed-out one only for those who really have it. */
+  /** The bread a run is shown with: a handed-out or bought one only for those who really have it. */
   async function breadFor(userId, claimed) {
+    if (itemOf(claimed)) return ownsBread(userId, claimed) ? claimed : DEFAULT_BREAD;
     if (!GIFTED_BREADS.includes(claimed)) return claimed;
     const gifts = await giftedBreads(userId).catch(() => []);
     return gifts.includes(claimed) ? claimed : DEFAULT_BREAD;

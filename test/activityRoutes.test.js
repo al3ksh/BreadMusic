@@ -4,6 +4,7 @@ const express = require('express');
 
 const { createActivityRouter } = require('../src/routes/activity');
 const { createGiftedBreads } = require('../src/games/giftedBreads');
+const { createShop } = require('../src/games/shop');
 const { isAllowedActivityArtworkHost } = require('../src/api/playerSnapshot');
 const { createFixedWindowRateLimiter } = require('../src/utils/rateLimit');
 
@@ -41,7 +42,17 @@ async function fakeDiscord() {
   return { ...(await listen(app)), exchanges };
 }
 
-async function withActivityApp({ discordApi = 'http://127.0.0.1:9', artworkMax = 10, tokenMax = 10, artworkMaxBytes = 1024, getOwnerId, resolveAuth } = {}, callback) {
+/** Just enough of an economy for the shop. */
+function purse(balances) {
+  const getBalance = (id) => balances[id] ?? 0;
+  return {
+    getBalance,
+    hasBalance: (id, amount) => getBalance(id) >= amount,
+    removeBalance: (id, amount) => { balances[id] = getBalance(id) - amount; },
+  };
+}
+
+async function withActivityApp({ discordApi = 'http://127.0.0.1:9', artworkMax = 10, tokenMax = 10, artworkMaxBytes = 1024, getOwnerId, resolveAuth, shop = createShop({ store: new Map(), economy: purse({}) }) } = {}, callback) {
   const app = express();
   app.use(express.json());
   app.use(createActivityRouter({
@@ -51,6 +62,14 @@ async function withActivityApp({ discordApi = 'http://127.0.0.1:9', artworkMax =
     tokenRateLimit: createFixedWindowRateLimiter({ windowMs: 60_000, max: tokenMax }),
     isAllowedArtworkHost: isAllowedActivityArtworkHost,
     giftedBreads: createGiftedBreads(getOwnerId),
+    shop,
+    requireAuth: async (req, res, next) => {
+      const auth = await resolveAuth(req);
+      if (auth.error) return res.status(401).json(auth);
+      Object.assign(req, auth);
+      next();
+    },
+    requireTrustedOrigin: (req, res, next) => (req.get('x-foreign') ? res.status(403).end() : next()),
     resolveAuth,
   }));
   const { server, url } = await listen(app);
@@ -119,6 +138,36 @@ test('breads are handed to the application owner and to listed beta testers only
     assert.equal((await request('/api/activity/breads', as('owner'))).status, 503);
     down = false;
     assert.equal((await request('/api/activity/breads', as('owner'))).status, 200);
+  });
+});
+
+test('a bread is bought once, at the price that was shown, and stays', async () => {
+  const resolveAuth = async (req) => (req.get('x-user') ? { activityUser: { id: req.get('x-user') } } : { error: 'Not authenticated' });
+  const shop = createShop({ store: new Map(), economy: purse({ ada: 6000 }), now: () => Date.UTC(2026, 11, 22, 12) });
+  await withActivityApp({ resolveAuth, shop }, async ({ request }) => {
+    const buy = async (body, headers = { 'x-user': 'ada' }) => {
+      const response = await request('/api/activity/breads/buy', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+      return { status: response.status, body: await response.json().catch(() => null) };
+    };
+    const price = shop.priceToday('donut');
+    const shelf = await (await request('/api/activity/breads', { headers: { 'x-user': 'ada' } })).json();
+    assert.deepEqual(shelf.breads, []);
+    assert.equal(shelf.shop.balance, 6000);
+    assert.equal(shelf.shop.prices.donut, price);
+
+    assert.equal((await buy({ bread: 'donut', price }, {})).status, 401);
+    assert.equal((await buy({ bread: 'donut', price }, { 'x-user': 'ada', 'x-foreign': '1' })).status, 403);
+    assert.equal((await buy({ bread: 'donut' })).status, 400);
+    assert.equal((await buy({ bread: 'golden', price: 1 })).status, 404);
+    assert.deepEqual((await buy({ bread: 'donut', price: price - 1 })).body.error, 'price');
+    assert.equal((await buy({ bread: 'king', price: 40_000 })).status, 402);
+
+    const bought = await buy({ bread: 'donut', price });
+    assert.equal(bought.status, 200);
+    assert.equal(bought.body.shop.balance, 6000 - price);
+    // A second press pays nothing.
+    assert.equal((await buy({ bread: 'donut', price })).body.shop.balance, 6000 - price);
+    assert.deepEqual((await (await request('/api/activity/breads', { headers: { 'x-user': 'ada' } })).json()).breads, ['donut']);
   });
 });
 

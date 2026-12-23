@@ -49,10 +49,10 @@ const {
   LISTENING_DAILY_CAP,
   RUN_DAILY_CAP,
   RUN_POINTS_PER_BREAD,
-  getLeaderboard,
   hasBalance,
   HOURLY_COOLDOWN,
 } = require('../games/economy');
+const { getSaved, getLeaderboard } = require('../games/bank');
 const {
   playSlots,
   playRoulette,
@@ -206,7 +206,15 @@ const HELP_CATEGORIES = [
     commands: [
       { name: '/hourly', value: 'Claim hourly reward.' },
       { name: '/balance', value: 'See your balance and what listening and playing earned today.' },
-      { name: '/leaderboard', value: 'See top earners.' },
+      { name: '/leaderboard', value: 'See who has the most BREAD here.' },
+      { name: '/shop', value: 'New breads for the running game, for you or as a gift.' },
+      { name: '/bakery', value: 'A bakery that makes BREAD while you are away.' },
+      { name: '/bank', value: 'Put BREAD away where it cannot be robbed.' },
+      { name: '/crime', value: 'A tiny story with a choice. It may not go well.' },
+      { name: '/rob', value: 'Join, leave, rob someone who joined, or buy a padlock.' },
+      { name: '/heist', value: 'Gather a crew against the bank.' },
+      { name: '/market', value: 'Trade shares in five bakery companies.' },
+      { name: '/lottery', value: 'Buy tickets for the Sunday draw.' },
     ],
   },
 ];
@@ -292,6 +300,14 @@ const { createSystemCommands } = require('./domains/system');
 const { createBlackjackCommands } = require('./domains/games');
 const { createEconomyCommands } = require('./domains/economy');
 const { createArcadeCommands } = require('./domains/arcade');
+const { createShopCommands } = require('./domains/shop');
+const { createBakeryCommands } = require('./domains/bakery');
+const { createBankCommands } = require('./domains/bank');
+const { createCrimeCommands } = require('./domains/crime');
+const { createRobberyCommands } = require('./domains/robbery');
+const { createHeistCommands } = require('./domains/heist');
+const { createMarketCommands } = require('./domains/market');
+const { createLotteryCommands } = require('./domains/lottery');
 
 const { createSoundCommands } = require('./domains/sound');
 const { createHistoryCommands } = require('./domains/history');
@@ -342,6 +358,7 @@ const commandContext = {
   getRunEarned,
   LISTENING_DAILY_CAP,
   RUN_DAILY_CAP,
+  getSaved,
   getLeaderboard,
   hasBalance,
   HOURLY_COOLDOWN,
@@ -414,6 +431,14 @@ const commands = [
   ...createSystemCommands(commandContext),
   ...createBlackjackCommands(commandContext),
   ...createEconomyCommands(commandContext),
+  ...createShopCommands(commandContext),
+  ...createBakeryCommands(commandContext),
+  ...createBankCommands(commandContext),
+  ...createCrimeCommands(commandContext),
+  ...createRobberyCommands(commandContext),
+  ...createHeistCommands(commandContext),
+  ...createMarketCommands(commandContext),
+  ...createLotteryCommands(commandContext),
   ...createArcadeCommands(commandContext),
 ];
 

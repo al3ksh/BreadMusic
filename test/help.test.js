@@ -26,3 +26,10 @@ test('every help page fits a Discord embed', () => {
     assert.ok((buildHelpEmbed(page).toJSON().fields ?? []).length <= 25);
   }
 });
+
+test('no two commands claim the same buttons', () => {
+  const prefixes = commands.map((command) => command.componentPrefix).filter(Boolean);
+  for (const prefix of [...prefixes, 'blackjack', 'arcade:replay:', 'rps']) {
+    assert.equal(prefixes.filter((other) => prefix.startsWith(other)).length, prefixes.includes(prefix) ? 1 : 0, prefix);
+  }
+});

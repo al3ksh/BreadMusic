@@ -51,6 +51,7 @@ async function withGame(callback, { limits = Object.fromEntries(Object.keys(LIMI
       if (!game.gifts) throw new Error('Discord is down');
       return game.gifts[userId] ?? [];
     },
+    ownsBread: (userId, bread) => Boolean(game.bought?.[userId]?.includes(bread)),
     // One BREAD a point, 300 at most.
     rewardRun: (userId, score) => {
       const before = game.paid[userId] ?? 0;
@@ -218,6 +219,15 @@ test('a handed-out bread is only shown for a player who has it', async () => {
     game.gifts = null;
     assert.equal((await game.play('cyd', 400, { bread: 'golden' })).status, 200);
     assert.deepEqual(await breads(), ['toast', 'golden', 'beta']);
+  });
+});
+
+test('a bread from the shop is only shown for a player who bought it', async () => {
+  await withGame(async (game) => {
+    game.bought = { [USERS.ada.id]: ['donut'] };
+    await game.play('ada', 300, { bread: 'donut' });
+    await game.play('bob', 200, { bread: 'donut' });
+    assert.deepEqual((await game.board('ada')).rows.map((row) => row.bread), ['donut', 'toast']);
   });
 });
 

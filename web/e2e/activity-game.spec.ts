@@ -425,6 +425,71 @@ async function burn(page: Page, runner: Locator) {
   await expect(runner).toHaveAttribute('data-state', 'over', { timeout: 30_000 });
 }
 
+test('A bread is bought in the shop, worn at once and kept', async ({ page }) => {
+  const activity = await openIdleActivity(page);
+  const prices: Record<string, number> = { mouldy: 1275, pretzel: 2200, french: 3000, cinnamon: 4000, donut: 4250, pizza: 6000, ghost: 9000, space: 12000, disco: 12750, king: 40000 };
+  const bought: unknown[] = [];
+  let owned: string[] = [];
+  let balance = 3000;
+  let refuse = true;
+  await page.route('**/api/activity/breads', (route) => route.fulfill({ json: { breads: owned, shop: { balance, prices } } }));
+  await page.route('**/api/activity/breads/buy', async (route) => {
+    const body = route.request().postDataJSON() as { bread: string; price: number };
+    bought.push(body);
+    if (refuse) {
+      // Midnight came between looking and buying.
+      refuse = false;
+      prices.pretzel = 1870;
+      await route.fulfill({ status: 409, json: { error: 'price' } });
+      return;
+    }
+    owned = [...owned, body.bread];
+    balance -= body.price;
+    await route.fulfill({ json: { bread: body.bread, shop: { balance, prices } } });
+  });
+
+  await activity.getByRole('button', { name: 'Play a round' }).click();
+  const stage = activity.locator('.activity-game-stage');
+  const open = stage.getByRole('button', { name: 'Choose your bread' });
+  await open.click();
+  const mine = stage.getByRole('group', { name: 'Your bread' });
+  const shop = stage.getByRole('group', { name: 'In the shop' });
+  await expect(shop.getByRole('button')).toHaveCount(10);
+  await expect(mine.getByRole('button')).toHaveCount(6);
+  await expect(stage.getByText('You have 3,000 BREAD')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('shop.png') });
+  const shelf = stage.locator('.activity-runner-shelf');
+  expect(await shelf.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+  await shop.getByRole('button', { name: /King/ }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('shop-end.png') });
+
+  // Too dear: says how much is missing and has nothing to press but the way back.
+  await shop.getByRole('button', { name: /Space/ }).click();
+  await expect(stage.getByText('You are 9,000 BREAD short.', { exact: false })).toBeVisible();
+  await expect(stage.getByRole('button', { name: /^Buy for/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(shop.getByRole('button', { name: /Space/ })).toBeFocused();
+
+  // Nothing is spent without a second press, nor at a price that was not shown.
+  await shop.getByRole('button', { name: 'Pretzel, 2,200 BREAD' }).click();
+  await expect(stage.getByRole('button', { name: 'Back', exact: true })).toBeFocused();
+  await page.screenshot({ path: test.info().outputPath('buy.png') });
+  expect(bought).toEqual([]);
+  await stage.getByRole('button', { name: 'Buy for 2,200' }).click();
+  await expect(stage.getByRole('alert')).toHaveText('The price just changed. Have another look.');
+  await stage.getByRole('button', { name: 'Buy for 1,870' }).click();
+  await expect(shelf).toHaveCount(0);
+  expect(bought).toEqual([{ bread: 'pretzel', price: 2200 }, { bread: 'pretzel', price: 1870 }]);
+
+  await open.click();
+  await expect(mine.getByRole('button', { name: 'Pretzel' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(shop.getByRole('button')).toHaveCount(9);
+  await expect(stage.getByText('You have 1,130 BREAD')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(shelf).toHaveCount(0);
+  await expect(stage).toBeVisible();
+});
+
 test('A run is counted by the bot and lands on the leaderboard', async ({ page }) => {
   test.slow();
   const { bot, runner, ranks, button } = await openRankedGame(page);

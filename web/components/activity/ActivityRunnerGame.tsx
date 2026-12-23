@@ -4,6 +4,7 @@ import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, us
 import { Coins, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { isRefused, type RunnerBoardClient, type RunNews, type RunTicket } from '@/lib/activity/runnerBoard';
 import { ActivityBreadIcon } from './ActivityBreadIcon';
+import { ActivityBreadShelf } from './ActivityBreadShelf';
 import { ActivityRunnerBoard, readNews, type BoardPlace } from './ActivityRunnerBoard';
 import { DEFAULT_VOLUME, RunnerAudio, type RunnerSound } from './runner/audio';
 import { breadOf, BREADS, DEFAULT_BREAD, owns, type Bread, type RunnerRecord } from './runner/breads';
@@ -11,6 +12,7 @@ import { accuracy, BEATS_PER_SECTION, bpmAt, createWorld, gliding, HIT_STOP, inF
 import { newGifts, readGifts, seeGifts } from './runner/gifts';
 import { applyCues, clearFx, createFx, drawScene, passedFurthest, shotCalls, smoulder, updateFx, type RunnerMode } from './runner/render';
 import { recordOf } from './runner/replay';
+import type { BreadShop } from './runner/shop';
 
 // A rhythm runner for the Activity outage screens and the idle player: a slice of toast jumps
 // kitchen hazards and equalizer bars to a chiptune loop. Jumps on the beat build a combo; the tempo
@@ -179,11 +181,13 @@ type RunnerGameProps = {
   autoFocus?: boolean;
   /** Signed in to a bot that keeps a leaderboard. Without it, or its tickets, there is no sign of one. */
   leaderboard?: RunnerBoardClient;
+  /** Signed in to a bot that sells breads for BREAD. */
+  shop?: BreadShop;
   /** Outside the Activity: all of the game, but nothing to win, and what was won there is left alone. */
   trial?: boolean;
 };
 
-export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onExit, ducked = false, suspended = false, autoFocus = false, leaderboard: rankedBy, trial = false }: RunnerGameProps) {
+export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onExit, ducked = false, suspended = false, autoFocus = false, leaderboard: rankedBy, shop, trial = false }: RunnerGameProps) {
   const leaderboard = trial ? undefined : rankedBy;
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const boardRef = useRef<HTMLDivElement | null>(null);
@@ -220,7 +224,6 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(DEFAULT_VOLUME);
   const breadRef = useRef(DEFAULT_BREAD);
-  const shelfRef = useRef<HTMLDivElement | null>(null);
   const [bread, setBread] = useState(DEFAULT_BREAD);
   const [record, setRecord] = useState<RunnerRecord>({ best: 0, combo: 0, bosses: 0, flawless: 0, far: 0 });
   const [gifts, setGifts] = useState<string[]>([]);
@@ -674,19 +677,11 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
     setChoosing(true);
   };
 
-  useEffect(() => {
-    if (!choosing) return;
-    shelfRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
-    // Escape puts the shelf away and nothing else: not the game, nor a dialog it sits in.
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      closeShelf();
-    };
-    window.addEventListener('keydown', handleEscape, true);
-    return () => window.removeEventListener('keydown', handleEscape, true);
-  }, [choosing, closeShelf]);
+  /** The shelf is open, so whatever is new has been seen. */
+  const ownedChanged = useCallback(() => {
+    setGifts(readGifts());
+    seeGifts();
+  }, []);
 
   const ranksPlace = ranks === 'full' && place === 'under' ? 'cover' : place;
   const ranksOpen = ranks === 'full' || (ranks === 'peek' && place !== 'cover');
@@ -872,26 +867,15 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
           </button>
         )}
         {choosing && (
-          <div ref={shelfRef} className="activity-runner-shelf" onPointerDown={(event) => event.stopPropagation()}>
-            <div role="group" aria-label="Your bread">
-              {BREADS.filter((entry) => !entry.gift || owns(entry, record, gifts)).map((entry) => {
-                const locked = !owns(entry, record, gifts);
-                return (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    aria-pressed={entry.id === bread.id}
-                    aria-disabled={locked || undefined}
-                    onClick={() => { if (!locked) chooseBread(entry); }}
-                  >
-                    <ActivityBreadIcon bread={entry} look={locked ? 'shadow' : 'calm'} />
-                    <b>{locked && entry.secret ? '???' : entry.name}</b>
-                    <small>{locked ? entry.goal : ''}</small>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <ActivityBreadShelf
+            bread={bread}
+            record={record}
+            gifts={gifts}
+            shop={shop}
+            onChoose={chooseBread}
+            onOwned={ownedChanged}
+            onClose={closeShelf}
+          />
         )}
       </div>
       <p className="activity-runner-hint" aria-live="polite">{hintFor(mode, newBest, stop)}{mode === 'over' && <span className="activity-runner-result"> {result} {trial ? TRIAL_LINE : readNews(news)}</span>}</p>

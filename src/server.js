@@ -4,7 +4,8 @@ const session = require('express-session');
 const cookieParser = require('cookie-parser');
 const { getConfig, setConfig, deleteConfig, isDJListening } = require('./state/guildConfig');
 const { getGuildInsights, getGuildHistory } = require('./state/analyticsStore');
-const { getBalance, addBalance, removeBalance, getLeaderboard, rewardRun } = require('./games/economy');
+const { getBalance, addBalance, removeBalance, rewardRun } = require('./games/economy');
+const { getLeaderboard } = require('./games/bank');
 const {
   setAutoplay,
   addManualSeed,
@@ -42,6 +43,8 @@ const { createPublicRouter } = require('./routes/public');
 const { createGiftedBreads } = require('./games/giftedBreads');
 const { createRunnerBoard } = require('./games/runnerBoard');
 const { createReplayer } = require('./games/runnerReplay');
+const { seen } = require('./games/robbery');
+const { defaultShop } = require('./games/shop');
 const library = require('./music/library');
 const { resolveActivityCapabilities, resolveDashboardCapabilities } = require('./dashboard/access');
 const { createServerExtensionHost } = require('./extensions/serverExtensions');
@@ -239,6 +242,9 @@ function createApiServer(client) {
     tokenRateLimit: ACTIVITY_TOKEN_RATE_LIMIT,
     isAllowedArtworkHost: isAllowedActivityArtworkHost,
     giftedBreads,
+    shop: defaultShop,
+    requireAuth,
+    requireTrustedOrigin,
   }));
   app.use(createActivityGameRouter({
     board: createRunnerBoard(),
@@ -248,7 +254,11 @@ function createApiServer(client) {
     isGuildMember,
     getGuildMembers: (guildId) => getCompleteMembers(client.guilds.cache.get(guildId)),
     giftedBreads,
-    rewardRun,
+    ownsBread: defaultShop.owns,
+    rewardRun: (userId, score) => {
+      seen(userId);
+      return rewardRun(userId, score);
+    },
     getBalance,
   }));
   app.use(createUploadRouter({
