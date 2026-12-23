@@ -1,4 +1,6 @@
 // @ts-check
+const { betOption, readBet, suggestBet } = require('../../games/bets');
+
 function arcadeOutcome(result) {
   return result === 'win' ? 'win' : result === 'draw' ? 'draw' : 'loss';
 }
@@ -27,16 +29,20 @@ const createArcadeCommands = (context) => {
     buildReplayComponents,
     recordArcadeGame,
   } = context;
+  const suggest = (interaction) => suggestBet(interaction, { getBalance });
   return [
   {
     data: new SlashCommandBuilder()
       .setName('slots')
       .setDescription('Spin the slot machine.')
-      .addIntegerOption((option) =>
-        option.setName('bet').setDescription('Amount to bet (optional)').setMinValue(1),
-      ),
+      .addStringOption(betOption),
+    autocomplete: suggest,
     async execute(interaction) {
-      const bet = interaction.options.getInteger('bet') || 0;
+      const { bet, error: betError } = readBet(interaction, { getBalance });
+      if (betError) {
+        await interaction.reply({ content: betError, flags: MessageFlags.Ephemeral });
+        return;
+      }
       const result = playSlots(interaction.user.id, bet);
 
       if (!result.success) {
@@ -91,11 +97,14 @@ const createArcadeCommands = (context) => {
             { name: 'Even (2x)', value: 'even' },
           ),
       )
-      .addIntegerOption((option) =>
-        option.setName('bet').setDescription('Amount to bet (optional)').setMinValue(1),
-      ),
+      .addStringOption(betOption),
+    autocomplete: suggest,
     async execute(interaction) {
-      const bet = interaction.options.getInteger('bet') || 0;
+      const { bet, error: betError } = readBet(interaction, { getBalance });
+      if (betError) {
+        await interaction.reply({ content: betError, flags: MessageFlags.Ephemeral });
+        return;
+      }
       const betType = interaction.options.getString('type', true);
 
       const result = playRoulette(interaction.user.id, bet, betType);
@@ -156,11 +165,14 @@ const createArcadeCommands = (context) => {
             { name: 'Tails', value: 'tails' },
           ),
       )
-      .addIntegerOption((option) =>
-        option.setName('bet').setDescription('Amount to bet (optional)').setMinValue(1),
-      ),
+      .addStringOption(betOption),
+    autocomplete: suggest,
     async execute(interaction) {
-      const bet = interaction.options.getInteger('bet') || 0;
+      const { bet, error: betError } = readBet(interaction, { getBalance });
+      if (betError) {
+        await interaction.reply({ content: betError, flags: MessageFlags.Ephemeral });
+        return;
+      }
       const choice = interaction.options.getString('choice', true);
 
       const result = playCoinflip(interaction.user.id, bet, choice);
@@ -236,13 +248,9 @@ const createArcadeCommands = (context) => {
               .setDescription('User to challenge')
               .setRequired(true),
           )
-          .addIntegerOption((option) =>
-            option
-              .setName('bet')
-              .setDescription('Amount to bet (optional)')
-              .setMinValue(1),
-          ),
+          .addStringOption(betOption),
       ),
+    autocomplete: suggest,
     async execute(interaction) {
       let mode = 'solo';
       try {
@@ -288,7 +296,11 @@ const createArcadeCommands = (context) => {
         });
         return;
       }
-      const bet = interaction.options.getInteger('bet') || 0;
+      const { bet, error: betError } = readBet(interaction, { getBalance });
+      if (betError) {
+        await interaction.reply({ content: betError, flags: MessageFlags.Ephemeral });
+        return;
+      }
 
       if (opponent.id === interaction.user.id) {
         await interaction.reply({ content: "You can't challenge yourself!", flags: MessageFlags.Ephemeral });

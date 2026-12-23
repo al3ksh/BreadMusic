@@ -108,6 +108,9 @@ function createHeist({
     return null;
   }
 
+  const clearPlayerCooldown = (userId) => { store.delete(`player:${userId}`); };
+  const clearGuildCooldown = (guildId) => { store.delete(`guild:${guildId}`); };
+
   function refund(guildId) {
     const crew = getCrew(guildId);
     if (!crew) return 0;
@@ -207,7 +210,7 @@ function createHeist({
     return refunded;
   }
 
-  return { open, join, cancel, resolve, getCrew, refundOpenHeists };
+  return { open, join, cancel, resolve, getCrew, refundOpenHeists, clearPlayerCooldown, clearGuildCooldown };
 }
 
 module.exports = { createHeist, oddsFor, RULES, TARGETS, ...createHeist() };

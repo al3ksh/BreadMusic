@@ -44,6 +44,10 @@ function createCrime({
     return next.length && random() < THREAD_CHANCE ? pick(next) : pick(fresh);
   }
 
+  function clearCooldown(userId) {
+    if (read(userId).nextAt) store.set(userId, { ...read(userId), nextAt: 0 });
+  }
+
   function deal(userId) {
     const record = read(userId);
     const time = now();
@@ -126,7 +130,7 @@ function createCrime({
     };
   }
 
-  return { deal, choose, expire };
+  return { deal, choose, expire, clearCooldown };
 }
 
 /** @type {ReturnType<typeof createCrime> | undefined} */

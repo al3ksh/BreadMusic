@@ -1,13 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Coins, Search } from 'lucide-react';
+import { Coins, Search, TimerReset } from 'lucide-react';
 import { apiFetch, type EconomyPlayer } from '@/lib/api';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ListSkeleton, Section } from '@/components/dashboard/DashboardPrimitives';
 import { Select } from '@/components/dashboard/DashboardSelect';
 
 const inputClass = 'w-full rounded-md border border-border bg-bg-input text-text-primary px-3 py-2 text-sm outline-none focus:border-accent transition-colors placeholder:text-text-muted font-[inherit]';
+
+const quietButton = 'inline-flex shrink-0 items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors disabled:opacity-50 cursor-pointer';
 
 function today(change: number) {
   if (change === 0) return 'No change today';
@@ -70,9 +72,30 @@ export function EconomyPlayers({ guildId, onChanged }: { guildId: string; onChan
     }
   }, [amount, guildId, mode, onChanged, toast]);
 
+  const resetWaits = useCallback(async (player: EconomyPlayer | null) => {
+    setSaving(true);
+    try {
+      await apiFetch(`/guilds/${guildId}/economy/cooldowns`, {
+        method: 'POST',
+        body: JSON.stringify(player ? { userId: player.userId } : { everyone: true }),
+      });
+      toast.success('Waits reset', `${player ? player.displayName : 'Everybody'} can use /hourly, /work, /crime, /rob and /heist again now.`);
+    } catch (err) {
+      toast.error('Waits were not reset', err instanceof Error ? err.message : 'Try again in a moment.');
+    } finally {
+      setSaving(false);
+    }
+  }, [guildId, toast]);
+
   return (
     <Section title="Players on every server">
-      <p className="mb-4 text-sm text-text-secondary">Only you can see this. Pick somebody to change what they have.</p>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-text-secondary">Only you can see this. Pick somebody to change what they have.</p>
+        <button type="button" onClick={() => resetWaits(null)} disabled={saving} className={quietButton}>
+          <TimerReset size={15} />
+          Reset everyone&apos;s waits
+        </button>
+      </div>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
           <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
@@ -146,9 +169,15 @@ export function EconomyPlayers({ guildId, onChanged }: { guildId: string; onChan
                       {saving ? 'Saving...' : 'Apply'}
                     </button>
                   </div>
-                  <p className="mt-3 text-xs text-text-muted">
-                    {(player.balance - player.saved).toLocaleString()} in hand, {player.saved.toLocaleString()} in the bank. Discord ID <span className="select-all tabular-nums">{player.userId}</span>
-                  </p>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs text-text-muted">
+                      {(player.balance - player.saved).toLocaleString()} in hand, {player.saved.toLocaleString()} in the bank. Discord ID <span className="select-all tabular-nums">{player.userId}</span>
+                    </p>
+                    <button type="button" onClick={() => resetWaits(player)} disabled={saving} className={quietButton}>
+                      <TimerReset size={15} />
+                      Reset waits
+                    </button>
+                  </div>
                 </div>
               )}
             </li>

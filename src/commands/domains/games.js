@@ -1,4 +1,6 @@
 // @ts-check
+const { betOption, readBet, suggestBet } = require('../../games/bets');
+
 const createBlackjackCommands = (context) => {
   const {
     SlashCommandBuilder,
@@ -15,11 +17,14 @@ const createBlackjackCommands = (context) => {
     data: new SlashCommandBuilder()
       .setName('blackjack')
       .setDescription('Play blackjack versus the dealer.')
-      .addIntegerOption((option) =>
-        option.setName('bet').setDescription('Amount to bet (optional)').setMinValue(1),
-      ),
+      .addStringOption(betOption),
+    autocomplete: (interaction) => suggestBet(interaction, { getBalance }),
     async execute(interaction) {
-      const bet = interaction.options.getInteger('bet') || 0;
+      const { bet, error: betError } = readBet(interaction, { getBalance });
+      if (betError) {
+        await interaction.reply({ content: betError, flags: MessageFlags.Ephemeral });
+        return;
+      }
 
       if (bet > 0 && !hasBalance(interaction.user.id, bet)) {
         await interaction.reply({ content: `You don't have enough 🍞! Your balance: ${getBalance(interaction.user.id)} 🍞`, flags: MessageFlags.Ephemeral });

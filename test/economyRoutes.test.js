@@ -19,6 +19,7 @@ async function withRoutes(callback, { getOwnerId = async () => OWNER } = {}) {
   const there = new Map([[ELSEWHERE, { id: ELSEWHERE, user: users.get(ELSEWHERE) }]]);
   const admins = new Set([OWNER, ADMIN]);
   const richest = () => [...balances].sort((a, b) => b[1] - a[1]);
+  const cleared = [];
   const app = express();
   app.use(express.json());
   app.use(createEconomyRouter({
@@ -46,6 +47,8 @@ async function withRoutes(callback, { getOwnerId = async () => OWNER } = {}) {
     },
     getRequestUser: (req) => ({ id: req.get('x-user') }),
     getOwnerId,
+    clearPlayerCooldowns: (userId) => cleared.push(userId),
+    clearGuildCooldown: (guildId) => cleared.push(`server ${guildId}`),
   }));
   const server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
@@ -58,7 +61,7 @@ async function withRoutes(callback, { getOwnerId = async () => OWNER } = {}) {
     return { status: response.status, body: await response.json() };
   };
   try {
-    await callback({ call, balances, admins });
+    await callback({ call, balances, admins, cleared });
   } finally {
     server.close();
   }
@@ -132,5 +135,17 @@ test('an adjustment has to make sense', async () => {
     balances.set('100000000000000099', 70);
     assert.equal((await call(OWNER, 'adjust', { userId: '100000000000000099', mode: 'set', amount: 0 })).body.balance, 0, 'an account left behind can be emptied');
     assert.equal((await call(OWNER, 'players')).body.players.length, 2);
+  });
+});
+
+test('only the owner resets waits, for one player here or for everybody everywhere', async () => {
+  await withRoutes(async ({ call, cleared }) => {
+    assert.equal((await call(ADMIN, 'cooldowns', { everyone: true })).status, 403);
+    assert.equal((await call(OWNER, 'cooldowns', { userId: 'ada' })).status, 400);
+    assert.deepEqual(cleared, []);
+    assert.equal((await call(OWNER, 'cooldowns', { userId: MEMBER })).status, 200);
+    assert.deepEqual(cleared.splice(0), [MEMBER, `server ${GUILD}`]);
+    assert.equal((await call(OWNER, 'cooldowns', { everyone: true })).body.players, 2);
+    assert.deepEqual(cleared, [ELSEWHERE, MEMBER, `server ${GUILD}`, 'server 2']);
   });
 });

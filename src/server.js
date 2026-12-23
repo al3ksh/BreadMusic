@@ -6,6 +6,7 @@ const { getConfig, setConfig, deleteConfig, isDJListening } = require('./state/g
 const { getGuildInsights, getGuildHistory } = require('./state/analyticsStore');
 const { getBalance, rewardRun } = require('./games/economy');
 const { getLeaderboard, getAccounts, setTotal } = require('./games/bank');
+const { clearPlayerCooldowns, clearGuildCooldown } = require('./games/cooldowns');
 const {
   setAutoplay,
   addManualSeed,
@@ -619,6 +620,8 @@ function createApiServer(client) {
     setTotal,
     getRequestUser,
     getOwnerId: () => fetchApplicationOwnerId(client),
+    clearPlayerCooldowns,
+    clearGuildCooldown,
   }));
 
   app.use(createControlRouter({

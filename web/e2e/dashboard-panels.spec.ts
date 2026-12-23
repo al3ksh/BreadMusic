@@ -104,6 +104,11 @@ test('the bot owner finds a player from any server and changes their balance', a
     const players = 'grace'.includes(search) ? [player] : [];
     return json(route, { players, total: players.length });
   });
+  const waits: unknown[] = [];
+  await page.route('**/economy/cooldowns', (route) => {
+    waits.push(route.request().postDataJSON());
+    return json(route, { success: true, players: 1 });
+  });
   await page.route('**/economy/adjust', (route) => {
     adjusted.push(route.request().postDataJSON());
     player.balance = 400;
@@ -122,6 +127,11 @@ test('the bot owner finds a player from any server and changes their balance', a
   await expect(page.getByText('Grace now has 400 BREAD.')).toBeVisible();
   await expect(page.getByRole('button', { name: /Grace.*400/ })).toBeVisible();
   expect(adjusted).toEqual([{ userId: player.userId, mode: 'remove', amount: 500 }]);
+  await page.getByRole('button', { name: 'Reset waits' }).click();
+  await expect(page.getByText(/^Grace can use .*\/heist again now\.$/)).toBeVisible();
+  await page.getByRole('button', { name: "Reset everyone's waits" }).click();
+  await expect(page.getByText(/^Everybody can use /)).toBeVisible();
+  expect(waits).toEqual([{ userId: player.userId }, { everyone: true }]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
 });

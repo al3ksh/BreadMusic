@@ -1,15 +1,9 @@
 // @ts-check
 const defaultBank = require('../../games/bank');
+const { parseAmount } = require('../../games/bets');
 
 const PREFIX = 'bank:';
 const INPUT_ID = 'amount';
-
-/** 'all', a whole number, or NaN for anything else. */
-function parseAmount(text) {
-  const clean = String(text).trim().toLowerCase().replace(/[,_ ]/g, '');
-  if (clean === 'all') return 'all';
-  return /^\d+$/.test(clean) ? Number(clean) : NaN;
-}
 
 const createBankCommands = (context) => {
   const {

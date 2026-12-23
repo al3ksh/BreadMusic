@@ -57,7 +57,7 @@ const HELP_CATEGORIES = [
     hint: 'Blackjack, slots, roulette and quick games',
     description: 'Arcade games and casual commands.',
     commands: [
-      { name: '/blackjack', value: 'Play blackjack (bet optional).' },
+      { name: '/blackjack', value: 'Play blackjack (bet optional, `all` works too).' },
       { name: '/slots', value: 'Spin the slot machine.' },
       { name: '/roulette', value: 'Spin the roulette wheel.' },
       { name: '/coinflip', value: 'Flip a coin.' },

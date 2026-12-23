@@ -201,6 +201,11 @@ function createRobbery({
     return { ok: true, odds: allowed.odds, ...result, line };
   }
 
+  /** The robber's own waits, the limit per victim included. A victim's shield is not theirs to lose. */
+  function clearCooldown(userId) {
+    if (read(userId).triedAt) change(userId, { triedAt: undefined, hits: {} });
+  }
+
   function buyLock(guildId, userId) {
     if (!isJoined(userId, guildId)) return { ok: false, reason: 'not-joined' };
     seen(userId);
@@ -211,7 +216,7 @@ function createRobbery({
     return { ok: true };
   }
 
-  return { seen, wasSeen, join, leave, isJoined, oddsFor, check, rob, buyLock };
+  return { seen, wasSeen, join, leave, isJoined, oddsFor, check, rob, buyLock, clearCooldown };
 }
 
 module.exports = { createRobbery, RULES, LINES, ...createRobbery() };

@@ -17,6 +17,8 @@ function createEconomyRouter({
   setTotal,
   getRequestUser,
   getOwnerId,
+  clearPlayerCooldowns,
+  clearGuildCooldown,
 }) {
   const router = express.Router();
 
@@ -151,6 +153,23 @@ function createEconomyRouter({
     } catch (err) {
       console.error('Economy adjust error:', err);
       res.status(500).json({ error: 'Failed to adjust balance' });
+    }
+  });
+
+  // Lets one player, or everybody, take their next turn at everything right away.
+  router.post('/api/guilds/:guildId/economy/cooldowns', requireAuth, requireGuildAdmin, requireBotOwner, requireTrustedOrigin, requireDashboardActionRateLimit, (req, res) => {
+    try {
+      const everyone = req.body?.everyone === true;
+      const userId = typeof req.body?.userId === 'string' ? req.body.userId.trim() : '';
+      if (!everyone && !/^\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'userId is required' });
+      const players = everyone ? getAccounts().map((entry) => entry.userId) : [userId];
+      players.forEach(clearPlayerCooldowns);
+      // A heist also makes its whole server wait, and that would keep the player from the next one.
+      for (const guildId of everyone ? client.guilds.cache.keys() : [req.params.guildId]) clearGuildCooldown(guildId);
+      return res.json({ success: true, players: players.length });
+    } catch (err) {
+      console.error('Economy cooldowns error:', err);
+      return res.status(500).json({ error: 'Failed to reset waits' });
     }
   });
 

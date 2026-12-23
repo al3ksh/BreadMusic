@@ -120,6 +120,14 @@ function claimHourly(userId) {
   return { success: true, reward, newBalance: data.balance };
 }
 
+/** @param {string} userId */
+function clearHourlyCooldown(userId) {
+  const data = getUserData(userId);
+  if (!data.lastHourly) return;
+  data.lastHourly = 0;
+  saveUserData(userId, data);
+}
+
 // Today's pay from one source, listening or runner; the stored day rolls over at midnight UTC.
 function paidToday(data, source) {
   const day = today();
@@ -183,6 +191,7 @@ module.exports = {
   settleStake,
   refundOpenStakes,
   claimHourly,
+  clearHourlyCooldown,
   rewardListening,
   getListeningEarned,
   rewardRun,

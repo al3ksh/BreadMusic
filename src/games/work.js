@@ -162,6 +162,10 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
 
   const view = (record) => ({ id: record.open.id, expiresAt: record.open.expiresAt, game: record.open.game, rank: RANKS[rankIndex(record.good)] });
 
+  function clearCooldown(userId) {
+    if (read(userId).nextAt) store.set(userId, { ...read(userId), nextAt: 0 });
+  }
+
   function start(userId) {
     const record = read(userId);
     const time = now();
@@ -261,7 +265,7 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     return { ok: true, done: false, view: view(record) };
   }
 
-  return { start, act, expire };
+  return { start, act, expire, clearCooldown };
 }
 
 /** @type {ReturnType<typeof createWork> | undefined} */
