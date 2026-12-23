@@ -33,13 +33,13 @@ const TRY_FAILED = 0.2;
 
 // `at` is in good shifts, `pay` is what a perfect shift earns.
 const RANKS = [
-  { title: 'Crumb sweeper', at: 0, pay: 60, order: 4 },
-  { title: 'Dough mixer', at: 5, pay: 75, order: 4 },
-  { title: 'Oven watcher', at: 15, pay: 90, order: 5 },
-  { title: 'Baker', at: 30, pay: 105, order: 5 },
-  { title: 'Pastry chef', at: 60, pay: 120, order: 5 },
-  { title: 'Head baker', at: 100, pay: 140, order: 6 },
-  { title: 'Master baker', at: 150, pay: 160, order: 6 },
+  { title: 'Crumb sweeper', at: 0, pay: 90, order: 4 },
+  { title: 'Dough mixer', at: 5, pay: 110, order: 4 },
+  { title: 'Oven watcher', at: 15, pay: 130, order: 5 },
+  { title: 'Baker', at: 30, pay: 155, order: 5 },
+  { title: 'Pastry chef', at: 60, pay: 180, order: 5 },
+  { title: 'Head baker', at: 100, pay: 210, order: 6 },
+  { title: 'Master baker', at: 150, pay: 240, order: 6 },
 ];
 
 const INGREDIENTS = [
