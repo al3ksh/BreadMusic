@@ -5,6 +5,8 @@ const { Worker } = require('node:worker_threads');
 const WIDTH = 800;
 const HEIGHT = 467;
 const RENDER_TIMEOUT = 30_000;
+// Starting a worker costs about as much as a whole animation, and people rarely play just once.
+const IDLE_TIMEOUT = 60_000;
 
 function resolveWorkerCount(value) {
   const parsed = Number.parseInt(value, 10);
@@ -14,19 +16,30 @@ function resolveWorkerCount(value) {
 
 const WORKER_COUNT = resolveWorkerCount(process.env.ARCADE_ANIMATION_WORKERS);
 
-const slots = Array.from({ length: WORKER_COUNT }, () => ({ worker: null, pending: null }));
+const slots = Array.from({ length: WORKER_COUNT }, () => ({ worker: null, pending: null, idle: null }));
 let requestId = 0;
+
+function stopWorker(slot, activeWorker) {
+  if (slot.worker === activeWorker) slot.worker = null;
+  activeWorker?.terminate().catch(() => {});
+}
 
 function finishPending(slot, error, output) {
   if (!slot.pending) return;
   const current = slot.pending;
   const activeWorker = slot.worker;
   slot.pending = null;
-  slot.worker = null;
   clearTimeout(current.timer);
-  activeWorker?.terminate().catch(() => {});
-  if (error) current.reject(error);
-  else current.resolve(Buffer.from(output));
+  if (error) {
+    stopWorker(slot, activeWorker);
+    current.reject(error);
+    return;
+  }
+  // An unreferenced worker does not keep the process alive.
+  activeWorker?.unref();
+  slot.idle = setTimeout(() => stopWorker(slot, activeWorker), IDLE_TIMEOUT);
+  slot.idle.unref();
+  current.resolve(Buffer.from(output));
 }
 
 function ensureWorker(slot) {
@@ -52,9 +65,11 @@ function ensureWorker(slot) {
 }
 
 function render(type, input) {
-  const slot = slots.find((candidate) => !candidate.pending);
+  const free = slots.filter((candidate) => !candidate.pending);
+  const slot = free.find((candidate) => candidate.worker) || free[0];
   if (!slot) return Promise.reject(new Error('Animation renderer is busy'));
 
+  clearTimeout(slot.idle);
   const activeWorker = ensureWorker(slot);
   activeWorker.ref();
   const id = ++requestId;

@@ -104,6 +104,40 @@ test('two animations render concurrently and a third falls back to a static PNG'
   assert.equal(names.filter((name) => name.endsWith('.png')).length, 1);
 });
 
+test('an animation ends on the same picture as the still card', async () => {
+  const { renderAnimation } = require('../src/games/arcadeAnimationCore');
+  const { buildArcadeSvg } = require('../src/games/arcadeRenderer');
+  const base = {
+    title: 'Arcade',
+    username: 'Player',
+    status: 'YOU WIN',
+    detail: '+200 BREAD',
+    accent: '#61d59b',
+    metrics: [{ label: 'BET', value: '100 BREAD' }],
+  };
+  const inputs = [
+    { ...base, type: 'slots', data: { symbols: ['🍞', '🍒', '💎'] } },
+    { ...base, type: 'roulette', data: { number: 7, color: 'red' } },
+    { ...base, type: 'coinflip', data: { result: 'heads' } },
+    { ...base, type: 'dice', data: { rolls: [3, 5, 1, 20, 11, 8, 2, 9], notation: '8d20' } },
+  ];
+  for (const input of inputs) {
+    const gif = await renderAnimation(input.type, input);
+    const { pages, loop } = await sharp(gif, { animated: true }).metadata();
+    assert.equal(loop, 1);
+    const last = await sharp(gif, { page: pages - 1 }).removeAlpha().raw().toBuffer();
+    const view = { x: 0, y: 0, width: 1200, height: 700.5, scale: 2 / 3 };
+    const still = await sharp(Buffer.from(buildArcadeSvg(input, view))).flatten({ background: '#000' }).raw().toBuffer();
+    assert.equal(last.length, still.length);
+    let different = 0;
+    for (let index = 0; index < last.length; index += 1) {
+      if (Math.abs(last[index] - still[index]) > 24) different += 1;
+    }
+    // Nothing from an earlier frame may be left behind, only soft edges differ a little.
+    assert.ok(different / last.length < 0.002, `${input.type}: ${different} values differ`);
+  }
+});
+
 test('animation worker limit defaults safely and stays within supported bounds', () => {
   assert.equal(resolveWorkerCount(undefined), 2);
   assert.equal(resolveWorkerCount('1'), 1);
