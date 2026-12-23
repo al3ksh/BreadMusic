@@ -2,11 +2,11 @@
 const sharp = require('sharp');
 const { GIFEncoder, nearestColorIndex, quantize } = require('gifenc');
 const { buildArcadeSvg } = require('./arcadeRenderer');
+const { REEL_SYMBOLS } = require('./arcadeVisuals');
 
 const WIDTH = 800;
 const HEIGHT = 467;
 const MAX_BYTES = 7_500_000;
-const SLOT_SYMBOLS = ['🍞', '🍒', '🔔', '💎', '7️⃣'];
 
 // The card is 1200x700 and the animation 800x467, so the scale is exactly 2/3. Every area below
 // uses multiples of 3 to land on whole pixels.
@@ -14,25 +14,15 @@ const SCALE = 2 / 3;
 const CARD = { x: 0, y: 0, width: WIDTH / SCALE, height: HEIGHT / SCALE };
 // The only part of the card that changes between frames, for each game.
 const MOVING = {
-  slots: { x: 255, y: 237, width: 690, height: 201 },
-  roulette: { x: 420, y: 153, width: 360, height: 360 },
-  coinflip: { x: 396, y: 135, width: 408, height: 408 },
-  dice: { x: 42, y: 207, width: 1116, height: 159 },
+  slots: { x: 231, y: 105, width: 795, height: 372 },
+  roulette: { x: 195, y: 102, width: 810, height: 375 },
+  coinflip: { x: 453, y: 102, width: 294, height: 375 },
+  dice: { x: 42, y: 102, width: 1116, height: 375 },
 };
-const STATUS = { x: 327, y: 486, width: 546, height: 90 };
+// The last frame may light up anything above the metrics, and it is where the result appears.
+const RESULT = { x: 42, y: 102, width: 1116, height: 477 };
 const PALETTE_SIZE = 255;
 const FLAT_COLORS = 64;
-
-function union(a, b) {
-  const x = Math.min(a.x, b.x);
-  const y = Math.min(a.y, b.y);
-  return {
-    x,
-    y,
-    width: Math.max(a.x + a.width, b.x + b.width) - x,
-    height: Math.max(a.y + a.height, b.y + b.height) - y,
-  };
-}
 
 async function drawArea(input, area) {
   const svg = buildArcadeSvg(input, { ...area, scale: SCALE, partial: area !== CARD });
@@ -84,8 +74,12 @@ function createColorIndex(pictures) {
 
 // Puts a picture on the canvas and returns the smallest rectangle that really changed. Pixels in it
 // that stayed the same are transparent, which keeps the file small.
-function paint(canvas, picture, colors, transparentIndex) {
+function paint(canvas, picture, previous, colors, transparentIndex) {
   const { rgba, left, top, width, height } = picture;
+  // Most of a frame is the same as the one before it, which is quicker to see in the raw pixels.
+  const now = new Uint32Array(rgba.buffer, rgba.byteOffset, width * height);
+  const sameArea = previous && previous.left === left && previous.top === top && previous.width === width && previous.height === height;
+  const before = sameArea ? new Uint32Array(previous.rgba.buffer, previous.rgba.byteOffset, width * height) : null;
   const changed = new Uint8Array(width * height).fill(transparentIndex);
   let x0 = width;
   let y0 = height;
@@ -94,6 +88,7 @@ function paint(canvas, picture, colors, transparentIndex) {
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const at = y * width + x;
+      if (before && before[at] === now[at]) continue;
       const index = colors.indexOf(rgba, at * 4);
       const target = (top + y) * WIDTH + left + x;
       if (canvas[target] === index) continue;
@@ -131,12 +126,9 @@ function writePatch(gif, patch, options) {
 
 async function encodeFrames(frames) {
   const moving = MOVING[frames[0].input.type];
-  const pictures = [];
-  for (let index = 0; index < frames.length; index += 1) {
-    // The status line changes once, on the last frame.
-    const area = index === 0 ? CARD : index === frames.length - 1 ? union(moving, STATUS) : moving;
-    pictures.push(await drawArea(frames[index].input, area));
-  }
+  const pictures = await Promise.all(frames.map(({ input }, index) => (
+    drawArea(input, index === 0 ? CARD : index === frames.length - 1 ? RESULT : moving)
+  )));
 
   const colors = createColorIndex([pictures[0], pictures[Math.floor(frames.length / 2)], pictures[pictures.length - 1]]);
   const transparentIndex = colors.palette.length;
@@ -144,7 +136,7 @@ async function encodeFrames(frames) {
   const canvas = new Uint8Array(WIDTH * HEIGHT).fill(transparentIndex);
   const gif = GIFEncoder();
   pictures.forEach((picture, index) => {
-    const patch = paint(canvas, picture, colors, transparentIndex);
+    const patch = paint(canvas, picture, pictures[index - 1], colors, transparentIndex);
     const { delay } = frames[index];
     if (index === 0) gif.writeFrame(patch.pixels, WIDTH, HEIGHT, { palette, delay, repeat: -1, dispose: 1 });
     else writePatch(gif, patch, { delay, transparentIndex });
@@ -155,95 +147,84 @@ async function encodeFrames(frames) {
   return output;
 }
 
-function renderSlotsAnimation(input) {
-  const frameCount = 15;
-  const settleAt = [frameCount - 6, frameCount - 3, frameCount - 1];
+/**
+ * Every game is the still card with something moving on it. `move` gets the time from 0 to 1 and the
+ * frame, and returns what is different; the last frame is always the still card itself.
+ */
+function animate(input, { frameCount, delay, status, detail, move }) {
   return encodeFrames(Array.from({ length: frameCount }, (_, index) => {
-    const finished = index === frameCount - 1;
-    const symbols = input.data.symbols.map((target, reel) => (
-      index >= settleAt[reel] ? target : SLOT_SYMBOLS[(index * 2 + reel * 3) % SLOT_SYMBOLS.length]
-    ));
+    if (index === frameCount - 1) return { input, delay: 1400 };
     return {
-      input: {
-        ...input,
-        status: finished ? input.status : 'SPINNING',
-        detail: finished ? input.detail : 'The reels are slowing down',
-        accent: finished ? input.accent : '#8f82eb',
-        data: { ...input.data, symbols },
-      },
-      delay: finished ? 1400 : 90,
+      input: { ...input, status, detail, accent: '#8f82eb', data: { ...input.data, ...move(index / (frameCount - 1), index) } },
+      delay,
     };
   }));
 }
 
-function easeOutCubic(value) {
-  return 1 - ((1 - value) ** 3);
+function renderSlotsAnimation(input) {
+  // The frame in which each reel stops.
+  const stops = [7, 10, 13];
+  const lever = [0.35, 1, 0.7, 0.25];
+  const targets = input.data.symbols.map((symbol) => REEL_SYMBOLS.indexOf(symbol));
+  return animate(input, {
+    frameCount: 15,
+    delay: 90,
+    status: 'SPINNING',
+    detail: 'The reels are slowing down',
+    move: (_, index) => ({
+      reels: targets.map((target, reel) => target - stops[reel] * 0.68 * ((1 - Math.min(1, index / stops[reel])) ** 2)),
+      lever: lever[index] || 0,
+    }),
+  });
 }
 
 function renderRouletteAnimation(input) {
-  const frameCount = 20;
-  return encodeFrames(Array.from({ length: frameCount }, (_, index) => {
-    const eased = easeOutCubic(index / (frameCount - 1));
-    const finished = index === frameCount - 1;
-    return {
-      input: {
-        ...input,
-        status: finished ? input.status : 'SPINNING',
-        detail: finished ? input.detail : 'The wheel is in motion',
-        accent: finished ? input.accent : '#8f82eb',
-        data: {
-          ...input.data,
-          number: finished ? input.data.number : '?',
-          color: finished ? input.data.color : 'black',
-          ballAngle: -Math.PI / 2 + (1 - eased) * Math.PI * 8,
-          rotation: -(1 - eased) * 720,
-        },
-      },
-      delay: finished ? 1400 : 85,
-    };
-  }));
+  const dropAt = 0.72;
+  return animate(input, {
+    frameCount: 20,
+    delay: 85,
+    status: 'SPINNING',
+    detail: 'The wheel is in motion',
+    move: (time) => {
+      const offset = -430 * ((1 - time) ** 2.2);
+      // The ball runs against the wheel, falls into the winning pocket and rides along in it.
+      const left = Math.max(0, 1 - time / dropAt);
+      const fall = Math.min(1, Math.max(0, (time - dropAt + 0.16) / 0.16));
+      return { offset, ball: { angle: offset + 1000 * (left ** 1.6), radius: 378 - 94 * fall * fall } };
+    },
+  });
 }
 
 function renderCoinflipAnimation(input) {
-  const frameCount = 16;
-  return encodeFrames(Array.from({ length: frameCount }, (_, index) => {
-    const finished = index === frameCount - 1;
-    const angle = index * Math.PI * 0.72;
-    return {
-      input: {
-        ...input,
-        status: finished ? input.status : 'FLIPPING',
-        detail: finished ? input.detail : 'The coin is in the air',
-        accent: finished ? input.accent : '#8f82eb',
-        data: {
-          ...input.data,
-          result: finished ? input.data.result : (Math.cos(angle) >= 0 ? 'heads' : 'tails'),
-          scaleX: finished ? 1 : Math.cos(angle),
-        },
-      },
-      delay: finished ? 1400 : 85,
-    };
-  }));
+  const other = input.data.result === 'heads' ? 'tails' : 'heads';
+  return animate(input, {
+    frameCount: 16,
+    delay: 80,
+    status: 'FLIPPING',
+    detail: 'The coin is in the air',
+    move: (time) => {
+      const tilt = (1 - time) * Math.PI * 6;
+      return { tilt, height: Math.sin(time * Math.PI), result: Math.cos(tilt) >= 0 ? input.data.result : other };
+    },
+  });
 }
 
 function renderDiceAnimation(input) {
   const frameCount = 13;
   const sides = Math.max(2, Number.parseInt(String(input.data.notation || 'd6').split('d')[1], 10) || 6);
-  const target = input.data.rolls;
-  return encodeFrames(Array.from({ length: frameCount }, (_, index) => {
-    const finished = index === frameCount - 1;
-    const rolls = finished ? target : target.map((_, dieIndex) => ((index * 7 + dieIndex * 11) % sides) + 1);
-    return {
-      input: {
-        ...input,
-        status: finished ? input.status : 'ROLLING',
-        detail: finished ? input.detail : `${input.data.notation} is rolling`,
-        accent: finished ? input.accent : '#8f82eb',
-        data: { ...input.data, rolls },
-      },
-      delay: finished ? 1400 : 90,
-    };
-  }));
+  return animate(input, {
+    frameCount,
+    delay: 90,
+    status: 'ROLLING',
+    detail: `${input.data.notation} is rolling`,
+    move: (time, index) => ({
+      tumble: (1 - time) ** 2,
+      rolls: input.data.rolls.map((target, die) => (
+        // The dice stop changing just before they lie still, and "+12" is not a die.
+        typeof target !== 'number' || index > frameCount - 4 ? target : ((index * 7 + die * 11) % sides) + 1
+      )),
+    }),
+  });
 }
 
 const renderers = {

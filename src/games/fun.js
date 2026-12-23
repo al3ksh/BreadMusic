@@ -141,6 +141,13 @@ const MAGIC_8BALL_RESPONSES = [
   'Very doubtful.',
 ];
 
+// The list goes from yes through maybe to no.
+function answerColor(answer) {
+  const index = MAGIC_8BALL_RESPONSES.indexOf(answer);
+  if (index < 0) return '#8f82eb';
+  return index < 9 ? '#61d59b' : index < 14 ? '#e9bb63' : '#ef6877';
+}
+
 function playRPS(playerChoice) {
   const botChoice = RPS_CHOICES[Math.floor(Math.random() * RPS_CHOICES.length)];
 
@@ -368,13 +375,14 @@ async function build8BallMessage(username, question, answer) {
     type: '8ball',
     title: 'Magic 8 Ball',
     username,
-    status: answer.toUpperCase(),
-    detail: 'The ball has spoken',
-    accent: '#8f82eb',
-    data: {},
+    status: 'THE BALL HAS SPOKEN',
+    // Discord does not show what was typed into a command, so the card has to.
+    detail: String(question).slice(0, 300),
+    accent: answerColor(answer),
+    data: { answer },
     metrics: [
-      { label: 'QUESTION', value: String(question).slice(0, 24) },
       { label: 'CERTAINTY', value: 'MYSTERIOUS' },
+      { label: 'ANSWER', value: answer },
     ],
   }, build8BallEmbed(question, answer));
 }

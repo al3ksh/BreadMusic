@@ -271,10 +271,10 @@ async function buildCoinflipMessage(username, result, choice, bet, isWin, winnin
     title: 'Coinflip',
     username,
     ...state,
-    data: { result },
+    data: { result, choice },
     metrics: [
       { label: 'BET', value: bet > 0 ? `${compactNumber(bet)} BREAD` : 'JUST FOR FUN' },
-      { label: 'RESULT / YOUR PICK', value: `${String(result).toUpperCase()} / ${String(choice).toUpperCase()}` },
+      { label: 'YOUR PICK', value: String(choice).toUpperCase() },
       { label: 'BALANCE', value: `${compactNumber(newBalance)} BREAD` },
     ],
   }, buildCoinflipEmbed(result, choice, bet, isWin, winnings, newBalance), renderCoinflipAnimation);
