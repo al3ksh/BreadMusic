@@ -79,7 +79,7 @@ const HELP_CATEGORIES = [
       { name: '/shop', value: 'New breads for the running game, for you or as a gift.' },
       { name: '/bakery', value: 'A bakery that makes BREAD while you are away.' },
       { name: '/bank', value: 'Put BREAD away where no robbery or crime can touch it.' },
-      { name: '/crime', value: 'A tiny story with a choice. It may not go well.' },
+      { name: '/crime', value: 'A strange situation with bad options. Some of them lead further in.' },
       { name: '/rob', value: 'Join, leave, rob someone who joined, or buy a padlock.' },
       { name: '/heist', value: 'Two minutes, a crew, a job for everybody and one red button nobody may press.' },
       { name: '/market', value: 'Trade shares in five bakery companies.' },

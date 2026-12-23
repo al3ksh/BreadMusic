@@ -89,8 +89,8 @@ const WIRES = [
 ];
 
 const PETS = {
-  raccoon: { emoji: '🦝', name: 'a raccoon' },
-  goose: { emoji: '🪿', name: 'a goose' },
+  raccoon: { emoji: '🦝', name: 'a raccoon', does: 'steals one extra bag' },
+  goose: { emoji: '🪿', name: 'a goose', does: 'attacks the guard who catches its friend, once' },
 };
 
 const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);

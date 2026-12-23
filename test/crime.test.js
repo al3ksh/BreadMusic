@@ -117,6 +117,56 @@ test('marks unlock stories, are carried, and fade after their count', () => {
   assert.deepEqual(step()[1].carried, []);
 });
 
+/** A story whose first choice opens a second scene, and whose second choice ends it. */
+const branching = () => story('fork', [
+  { label: 'on', outcomes: [{ weight: 1, amount: 0, text: 'Further in.', next: { late: 'Too late in there.', choices: [choice(70, {}, { give: 'pet' }), choice(-20), choice(999, { needs: 'pet' })] } }] },
+  choice(5),
+]);
+const PET = { pet: { label: 'a pet' } };
+
+test('a choice can lead to a second scene, which pays once and leaves the first buttons dead', () => {
+  const { crime, money } = fakes({ stories: [branching()], marks: PET });
+  const first = crime.deal(USER);
+  const second = crime.choose(USER, first.dealId, 0);
+  assert.equal(second.next, true);
+  assert.deepEqual(second.said, [{ label: 'on', text: 'Further in.' }]);
+  assert.deepEqual(second.choices.map(({ index }) => index), [0, 1], 'what is not offered stays hidden here too');
+  assert.deepEqual(money.paid, []);
+  assert.notEqual(second.dealId, first.dealId);
+  assert.equal(crime.choose(USER, first.dealId, 1).ok, false);
+  assert.equal(crime.expire(USER, first.dealId).ok, false, 'the first timer does not close the second scene');
+  assert.equal(crime.choose(USER, second.dealId, 2).ok, false);
+  const end = crime.choose(USER, second.dealId, 0);
+  assert.equal(end.amount, 70);
+  assert.deepEqual(end.said, second.said);
+  assert.deepEqual(end.carried, ['a pet']);
+  assert.equal(crime.choose(USER, second.dealId, 0).ok, false);
+  assert.deepEqual(money.paid, [70]);
+});
+
+test('the second scene has its own ten minutes and its own words for being late', () => {
+  const { crime, clock, money } = fakes({ stories: [branching()], marks: PET });
+  const first = crime.deal(USER);
+  clock.time += OPEN_MS - 1;
+  const second = crime.choose(USER, first.dealId, 0);
+  clock.time += OPEN_MS - 1;
+  assert.equal(second.expiresAt > clock.time, true);
+  clock.time += 1;
+  const late = crime.choose(USER, second.dealId, 0);
+  assert.equal(late.expired, true);
+  assert.equal(late.text, 'Too late in there.');
+  assert.deepEqual(money.paid, []);
+});
+
+test('a story that has changed since it was opened closes quietly', () => {
+  const { crime, data } = fakes({ stories: [branching()], marks: PET });
+  const second = crime.choose(USER, crime.deal(USER).dealId, 0);
+  const record = data.get(USER);
+  data.set(USER, { ...record, open: { ...record.open, steps: [[1, 0]] } });
+  assert.equal(crime.choose(USER, second.dealId, 0).ok, false);
+  assert.equal(crime.expire(USER, second.dealId).ok, false);
+});
+
 test('no story comes back until most of the others have been seen', () => {
   let seed = 7;
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -129,9 +179,14 @@ test('no story comes back until most of the others have been seen', () => {
     assert.ok(!seen.slice(-gap).includes(dealt.story.id), `${dealt.story.id} came back too soon`);
     assert.ok(dealt.choices.length >= 2 && dealt.choices.length <= 3);
     seen.push(dealt.story.id);
-    crime.choose(USER, dealt.dealId, dealt.choices[Math.floor(random() * dealt.choices.length)].index);
+    let result = dealt;
+    do {
+      assert.ok(result.choices.length >= 2, dealt.story.id);
+      result = crime.choose(USER, result.dealId, result.choices[Math.floor(random() * result.choices.length)].index);
+      assert.equal(result.ok, true);
+    } while (result.next);
   }
-  assert.equal(new Set(seen).size, STORIES.length, 'every story turns up in play');
+  assert.deepEqual(STORIES.filter(({ id }) => !seen.includes(id)).map(({ id }) => id), [], 'every story turns up in play');
 });
 
 test('about one story in fifty goes wonderfully', () => {
@@ -142,24 +197,29 @@ test('about one story in fifty goes wonderfully', () => {
   assert.equal(WONDER_CHANCE, 0.02);
 });
 
-const sentences = (text) => text.split(/(?<=[.?!]["']?)\s+(?=["']?[A-Z])/).length;
+/** Every scene of a story, the opening one first. @returns {any[]} */
+const scenes = (scene) => [scene, ...scene.choices.flatMap(({ outcomes }) => outcomes.filter(({ next }) => next).flatMap(({ next }) => scenes(next)))];
+const everyChoice = (entry) => scenes(entry).flatMap(({ choices }) => choices);
 
 test('content: ids, sizes and shapes', () => {
   assert.ok(STORIES.length >= 45);
   assert.equal(new Set(STORIES.map(({ id }) => id)).size, STORIES.length);
   assert.equal(new Set(STORIES.map(({ title }) => title)).size, STORIES.length);
-  for (const { id, title, text, late, choices } of STORIES) {
+  assert.ok(STORIES.filter((entry) => scenes(entry).length > 1).length >= STORIES.length / 2, 'many stories take a turn');
+  for (const entry of STORIES) {
+    const { id, title, text, late } = entry;
     assert.ok(title.length <= 100, id);
-    assert.ok(sentences(text) >= 2 && sentences(text) <= 4, `${id}: story of ${sentences(text)}`);
-    assert.ok(text.length <= 600 && late.length <= 300, id);
-    for (const option of choices) {
-      assert.ok(option.label.length <= 80, `${id}: ${option.label}`);
-      assert.ok(option.outcomes.length >= 2 && option.outcomes.length <= 4 || option.needs, `${id}: ${option.label}`);
-      assert.ok(option.outcomes.some(({ amount }) => amount >= 0));
+    assert.ok(text.length <= 300 && late.length <= 200, id);
+    for (const { choices } of scenes(entry)) assert.ok(choices.length >= 2 && choices.length <= 3, id);
+    for (const option of everyChoice(entry)) {
+      assert.ok(option.label.length <= 45, `${id}: ${option.label}`);
+      assert.ok(option.outcomes.length <= 4, `${id}: ${option.label}`);
+      assert.ok(option.outcomes.some(({ amount, next }) => next || amount >= 0), `${id}: ${option.label}`);
       for (const outcome of option.outcomes) {
         assert.ok(outcome.weight > 0 && Number.isInteger(outcome.amount));
         assert.ok(outcome.amount >= -150 && outcome.amount <= 400, `${id}: ${outcome.amount}`);
-        assert.ok(sentences(outcome.text) <= 3 && outcome.text.length <= 400, `${id}: ${outcome.text}`);
+        assert.ok(outcome.text.length <= 260, `${id}: ${outcome.text}`);
+        if (outcome.next) assert.ok(!outcome.amount && !outcome.give && !outcome.take, `${id}: a scene in the middle pays nothing`);
       }
     }
   }
@@ -177,14 +237,14 @@ test('content: every mark that is needed is given, and every story can be reache
       if (reached.has(entry.id) || (entry.needs && !held.has(entry.needs))) continue;
       reached.add(entry.id);
       grew = true;
-      for (const option of entry.choices) {
+      for (const option of everyChoice(entry)) {
         for (const { give } of option.outcomes) if (give) held.add(give);
       }
     }
   }
   assert.deepEqual(STORIES.filter(({ id }) => !reached.has(id)).map(({ id }) => id), []);
   for (const entry of STORIES) {
-    const named = [entry.needs, ...(entry.unless || []), ...entry.choices.flatMap((option) => [option.needs, ...option.outcomes.flatMap(({ give, take }) => [give, take])])];
+    const named = [entry.needs, ...(entry.unless || []), ...everyChoice(entry).flatMap((option) => [option.needs, ...option.outcomes.flatMap(({ give, take }) => [give, take])])];
     for (const mark of named.filter(Boolean)) assert.ok(MARKS[mark] && held.has(mark), `${entry.id}: ${mark}`);
     const open = entry.choices.filter((option) => !option.needs && !option.unless);
     assert.ok(open.length >= 2 && entry.choices.length <= 3, entry.id);
@@ -194,8 +254,8 @@ test('content: every mark that is needed is given, and every story can be reache
 
 // Exact expected pay, not a simulation.
 const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
-const expected = ({ outcomes }) => outcomes.reduce((sum, o) => sum + o.weight * o.amount, 0) / outcomes.reduce((sum, o) => sum + o.weight, 0);
-const floor = ({ outcomes }) => Math.min(...outcomes.map(({ amount }) => amount));
+const expected = ({ outcomes }) => outcomes.reduce((sum, o) => sum + o.weight * (o.next ? mean(o.next.choices.map(expected)) : o.amount), 0) / outcomes.reduce((sum, o) => sum + o.weight, 0);
+const floor = ({ outcomes }) => Math.min(...outcomes.map(({ amount, next }) => (next ? Math.min(...next.choices.map(floor)) : amount)));
 const average = (pickValue) => (1 - WONDER_CHANCE) * mean(STORIES.map((entry) => pickValue(entry.choices.filter((option) => !option.needs))))
   + WONDER_CHANCE * mean(WONDERS.map(({ amount }) => amount));
 
@@ -209,7 +269,7 @@ test('content: a story pays 50 to 70 on average, and playing it safe pays less t
 });
 
 test('content: no choice is at least as good as the rest both on average and at its worst', () => {
-  for (const { id, choices } of STORIES) {
+  for (const { id, choices } of STORIES.flatMap((entry) => scenes(entry).map((scene) => ({ id: entry.id, choices: scene.choices })))) {
     for (const option of choices) {
       const rest = choices.filter((other) => other !== option);
       assert.ok(!rest.every((other) => expected(option) >= expected(other) && floor(option) >= floor(other)), `${id}: ${option.label}`);
@@ -231,7 +291,7 @@ function press(customId, userId) {
 test('command: only the player may press, the message becomes the ending, and an ignored one closes itself', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const discord = require('discord.js');
-  const { crime, clock } = fakes({ balance: 10 });
+  const { crime, clock } = fakes({ balance: 10, stories: ['a', 'b'].map((id) => story(id, [choice(-5), choice(5)])) });
   const [command] = createCrimeCommands({ ...discord, BRAND_COLORS: { primary: '#5a5494' }, crime });
 
   const run = press('', USER);
@@ -257,5 +317,26 @@ test('command: only the player may press, the message becomes the ending, and an
   const ignored = press('', USER);
   await command.execute(ignored);
   t.mock.timers.tick(OPEN_MS);
-  assert.match(ignored.updates[0].embeds[0].toJSON().description, /No bread changed hands/);
+  assert.match(ignored.updates[0].embeds[0].toJSON().description, /No money changed hands/);
+});
+
+test('command: a second scene stays on the same message, keeps what was said, and closes itself', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const discord = require('discord.js');
+  const { crime } = fakes({ stories: [{ ...branching(), kind: 'green', by: 'Anonymous' }], marks: PET });
+  const [command] = createCrimeCommands({ ...discord, BRAND_COLORS: { primary: '#5a5494' }, crime });
+  const run = press('', USER);
+  await command.execute(run);
+  t.mock.timers.tick(OPEN_MS / 2);
+  const turn = press(run.replies[0].components[0].toJSON().components[0].custom_id, USER);
+  await command.handleComponent(turn);
+  const card = turn.updates[0];
+  assert.equal(card.components[0].toJSON().components.length, 2);
+  assert.match(card.embeds[0].toJSON().description, /One\. Two\.[^]*on[^]*Further in\.[^]*Decide/);
+  assert.equal(card.embeds[0].toJSON().author.name, 'Anonymous');
+  t.mock.timers.tick(OPEN_MS / 2);
+  assert.equal(run.updates.length, 0, 'the first timer has nothing left to close');
+  t.mock.timers.tick(OPEN_MS / 2);
+  assert.match(turn.updates[1].embeds[0].toJSON().description, /Further in\.[^]*Too late in there\./);
+  assert.deepEqual(turn.updates[1].components, []);
 });

@@ -48,27 +48,50 @@ function createCrime({
     if (read(userId).nextAt) store.set(userId, { ...read(userId), nextAt: 0 });
   }
 
+  /**
+   * Follows the steps already taken: the scene that is open now, and what was said on the way there.
+   * A step is the choice made and the outcome it got.
+   */
+  function walk(story, steps = []) {
+    let scene = story;
+    const said = [];
+    for (const [choice, outcome] of steps) {
+      const taken = scene?.choices[choice]?.outcomes[outcome];
+      if (!taken?.next) return null;
+      said.push({ label: scene.choices[choice].label, text: taken.text });
+      scene = taken.next;
+    }
+    return { scene, said };
+  }
+
+  /** Puts the choices of a scene on the table. Every scene gets its own time and its own id, so old buttons are dead. */
+  function lay(record, story, id, steps) {
+    const { scene, said } = walk(story, steps);
+    const choices = scene.choices.map((choice, index) => ({ choice, index })).filter(({ choice }) => allowed(record, choice));
+    record.open = { id, story: story.id, steps, choices: choices.map(({ index }) => index), expiresAt: now() + OPEN_MS };
+    return {
+      ok: true,
+      dealId: id,
+      story,
+      said,
+      choices: choices.map(({ choice, index }) => ({ index, label: choice.label })),
+      carried: carried(record),
+      expiresAt: record.open.expiresAt,
+    };
+  }
+
   function deal(userId) {
     const record = read(userId);
     const time = now();
     if (time < record.nextAt) return { ok: false, reason: 'cooldown', retryAt: record.nextAt };
 
     const story = chooseStory(record);
-    const choices = story.choices.map((choice, index) => ({ choice, index })).filter(({ choice }) => allowed(record, choice));
     record.deals += 1;
     record.nextAt = time + COOLDOWN_MS;
-    record.open = { id: `${time.toString(36)}-${record.deals}`, story: story.id, choices: choices.map(({ index }) => index), expiresAt: time + OPEN_MS };
     record.recent = [...record.recent.filter((id) => id !== story.id), story.id].slice(-gap);
+    const dealt = lay(record, story, `${time.toString(36)}-${record.deals}`, []);
     store.set(userId, record);
-
-    return {
-      ok: true,
-      dealId: record.open.id,
-      story,
-      choices: choices.map(({ choice, index }) => ({ index, label: choice.label })),
-      carried: carried(record),
-      expiresAt: record.open.expiresAt,
-    };
+    return dealt;
   }
 
   /** Closes an open story with nothing won or lost. */
@@ -76,14 +99,15 @@ function createCrime({
     const record = read(userId);
     if (!record.open || record.open.id !== dealId) return { ok: false, reason: 'gone' };
     const story = byId.get(record.open.story);
+    const at = story && walk(story, record.open.steps);
     record.open = null;
     store.set(userId, record);
-    if (!story) return { ok: false, reason: 'gone' };
-    return { ok: true, expired: true, story, text: story.late, balance: economy.getBalance(userId), carried: carried(record) };
+    if (!at) return { ok: false, reason: 'gone' };
+    return { ok: true, expired: true, story, said: at.said, text: at.scene.late || story.late, balance: economy.getBalance(userId), carried: carried(record) };
   }
 
-  function rollOutcome(choice) {
-    if (random() < WONDER_CHANCE) return { ...pick(wonders), wonder: true };
+  function rollOutcome(choice, first) {
+    if (first && random() < WONDER_CHANCE) return { ...pick(wonders), wonder: true };
     let roll = random() * choice.outcomes.reduce((sum, outcome) => sum + outcome.weight, 0);
     return choice.outcomes.find((outcome) => (roll -= outcome.weight) < 0) || choice.outcomes[choice.outcomes.length - 1];
   }
@@ -106,10 +130,17 @@ function createCrime({
     if (!open || open.id !== dealId) return { ok: false, reason: 'gone' };
     if (now() >= open.expiresAt) return expire(userId, dealId);
     const story = byId.get(open.story);
-    const choice = story && open.choices.includes(index) ? story.choices[index] : null;
+    const steps = open.steps || [];
+    const at = story && walk(story, steps);
+    const choice = at && open.choices.includes(index) ? at.scene.choices[index] : null;
     if (!choice) return { ok: false, reason: 'gone' };
 
-    const outcome = rollOutcome(choice);
+    const outcome = rollOutcome(choice, !steps.length);
+    if (outcome.next) {
+      const further = lay(record, story, `${dealId.split('.')[0]}.${steps.length + 1}`, [...steps, [index, choice.outcomes.indexOf(outcome)]]);
+      store.set(userId, record);
+      return { ...further, next: true };
+    }
     const amount = outcome.amount < 0 ? 0 - Math.min(-outcome.amount, economy.getBalance(userId)) : outcome.amount;
     applyMarks(record, outcome);
     record.open = null;
@@ -120,6 +151,7 @@ function createCrime({
       ok: true,
       expired: false,
       story,
+      said: at.said,
       label: choice.label,
       text: outcome.text,
       wonder: Boolean(outcome.wonder),
