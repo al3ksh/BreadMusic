@@ -52,6 +52,9 @@ function createShop({ store = new FileStore('shop.json', {}), economy = defaultE
     return Object.keys(record(userId).owned);
   }
 
+  /** The bread somebody looks like outside the runner: the last one they got, or plain toast. */
+  const outfit = (userId) => owned(userId).at(-1) || 'toast';
+
   const owns = (userId, id) => owned(userId).includes(id);
 
   function thisWeek(times) {
@@ -123,6 +126,7 @@ function createShop({ store = new FileStore('shop.json', {}), economy = defaultE
     gift,
     giftRefusal,
     owned,
+    outfit,
     owns,
     balance: (userId) => economy.getBalance(userId),
     today: () => shelf(now()),

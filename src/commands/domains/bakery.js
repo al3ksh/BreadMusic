@@ -1,6 +1,7 @@
 // @ts-check
 const { AttachmentBuilder } = require('discord.js');
 const defaultBakery = require('../../games/bakery');
+const { defaultShop } = require('../../games/shop');
 const { renderBakeryImage: defaultRender } = require('../../games/bakeryRenderer');
 
 const COMPONENT_PREFIX = 'bakery:';
@@ -22,6 +23,7 @@ const createBakeryCommands = (context) => {
     BRAND_COLORS,
     bakery = defaultBakery.bakery(),
     renderBakeryImage = defaultRender,
+    outfitOf = defaultShop.outfit,
   } = context;
   const { OPEN_PRICE } = defaultBakery;
 
@@ -67,7 +69,7 @@ const createBakeryCommands = (context) => {
       allowedMentions: QUIET,
     };
     try {
-      const image = await renderBakeryImage({ view, username: user.username });
+      const image = await renderBakeryImage({ view, username: user.username, bread: outfitOf(user.id) });
       message.files = [new AttachmentBuilder(image, { name: IMAGE_NAME })];
     } catch (error) {
       console.warn('Bakery card failed to render:', error.message);
