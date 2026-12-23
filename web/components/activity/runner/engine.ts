@@ -62,7 +62,8 @@ const PAN_MARGIN = 0.09;
 const PERFECT_WINDOW = 0.055;
 const GOOD_WINDOW = 0.1;
 const JUMP_BUFFER = 0.1;
-const FIRST_PRESS_BEAT = 4;
+/** The first jump. The beats before it count the player in. */
+export const FIRST_PRESS_BEAT = 4;
 // Time a player needs between two jumps: the airtime plus a moment on the ground.
 const GROUND_TIME = 0.1;
 const MIN_GAP_SECONDS = AIRTIME + GROUND_TIME;
@@ -192,6 +193,8 @@ export type RunnerEvent = {
   collected: boolean;
   /** A note that is something else to pick up. */
   item?: 'jam' | 'butter';
+  /** Height of a note's centre, for the ones strung along a float. */
+  lift?: number;
   /** One of several shots loaded together and sent one by one. */
   volley?: Volley;
   /** The beat a boss sends it on, once the screen has settled which. */
@@ -464,13 +467,18 @@ function pickObstacle(random: () => number, section: number, big: boolean): Obst
 
 // Eight-beat phrases, one step per beat, so every press lands on a beat and the run can be
 // played by counting: '.' rest, 'o' small obstacle, 'O' big obstacle, 'n' note, 'h' hanging pan,
-// 'g' grill, 'G' long grill, 'j' a jar of jam, 'b' butter. A boss adds its own, see bosses.ts. A
+// 'g' grill, 'G' long grill, 't' a grill with a trail of notes over it, 'j' a jar of jam, 'b' butter. A boss adds its own, see bosses.ts. A
 // section plays A, A, B, C: the first phrase twice so it can be learned, a twist, then a fill.
 // Every phrase fits at full tempo, so nothing is ever dropped from the pattern: presses are at
 // least two beats apart and never on the last beat, a pan comes two beats after a press, and a
 // grill is followed by five quiet beats and only starts in the first half of a phrase.
 type PhrasePool = { a: string[]; b: string[]; c: string[] };
 type Phrase = { pattern: string; kinds: (ObstacleKind | null)[] };
+
+// Nothing is ever explained in words. The first pan and the first grill come on their own instead,
+// early and with room on both sides, and the notes over the grill draw the float it takes.
+const FIRST_PAN = 'o...h...';
+const FIRST_GRILL = '..t.....';
 
 const INTRO: PhrasePool = {
   a: ['o...o...'],
@@ -574,7 +582,9 @@ function phrasesFor(world: RunnerWorld, section: number): Phrase[] {
   const last = choose(world.random, pool.c);
   // The last jump of these is for a jar of jam.
   const jar = kind === 'chorus' || kind === 'bridge' || kind === 'drop';
-  return [first, first, make(choose(world.random, pool.b)), make(jar ? last.replace(/[oOn](?=[^oOn]*$)/, 'j') : last)];
+  const twist = kind === 'bridge' && lap(section) === 0 ? FIRST_GRILL : choose(world.random, pool.b);
+  const fill = kind === 'verse' && lap(section) === 0 ? FIRST_PAN : jar ? last.replace(/[oOn](?=[^oOn]*$)/, 'j') : last;
+  return [first, first, make(twist), make(fill)];
 }
 
 /** A fight from start to finish: it opens, plays, loads a volley or two, then turns furious. */
@@ -634,13 +644,13 @@ function bossBeat(world: RunnerWorld, cues: RunnerCue[]) {
   }
 }
 
-function addEvent(world: RunnerWorld, type: RunnerEvent['type'], kind: ObstacleKind | null, pressBeat: number, extra: Pick<RunnerEvent, 'item' | 'volley'> = {}) {
+function addEvent(world: RunnerWorld, type: RunnerEvent['type'], kind: ObstacleKind | null, pressBeat: number, extra: Pick<RunnerEvent, 'item' | 'volley' | 'lift'> = {}) {
   const pressTime = timeAtBeat(pressBeat);
   const image = kind ? OBSTACLE_SPRITES[kind] : null;
   const width = image ? image.width : NOTE_WIDTH;
   let centerBeat = beatAtTime(pressTime + AIRTIME / 2);
   // A pan is over the toast on its beat; a grill starts just after take-off and runs under the float.
-  if (type === 'overhead') centerBeat = pressBeat;
+  if (type === 'overhead' || extra.lift !== undefined) centerBeat = pressBeat;
   else if (isLong(kind)) centerBeat = beatAtTime(pressTime + GRILL_LEAD) + (HIT_HALF_WIDTH + width / 2) / PX_PER_BEAT;
   world.events.push({
     id: world.nextId,
@@ -657,6 +667,14 @@ function addEvent(world: RunnerWorld, type: RunnerEvent['type'], kind: ObstacleK
     ...extra,
   });
   world.nextId += 1;
+}
+
+/** Strings notes along the float that starts on a beat, every half beat until it is over the far edge. */
+function addTrail(world: RunnerWorld, beat: number) {
+  for (const after of [0.5, 1, 1.5, 2]) {
+    const floated = timeAtBeat(beat + after) - timeAtBeat(beat) - JUMP_VELOCITY / GRAVITY;
+    addEvent(world, 'note', null, beat + after, { lift: NOTE_LIFT - GLIDE_FALL * Math.max(0, floated) });
+  }
 }
 
 /** Seconds something this wide takes to pass from the toast's front edge to clear of its back. */
@@ -684,15 +702,16 @@ function placeStep(world: RunnerWorld, mark: string, kind: ObstacleKind | null, 
     return;
   }
   if (time < world.freeAt) return;
-  const long = step === 'g' || step === 'G' || (step === 'v' && !beaten);
+  const long = step === 'g' || step === 'G' || step === 't' || (step === 'v' && !beaten);
   if (step === 'n' || (beaten && sent)) addEvent(world, 'note', null, beat);
   else if (step === 'j') addEvent(world, 'note', null, beat, { item: 'jam' });
   else if (step === 'b') addEvent(world, 'note', null, beat, { item: 'butter' });
   else if (step === 's') addEvent(world, 'obstacle', boss.low, beat, { volley });
   else if (step === 'w') addEvent(world, 'obstacle', 'wave', beat);
   else if (step === 'v') addEvent(world, 'obstacle', boss.long, beat);
-  else if (long) addEvent(world, 'obstacle', step === 'g' ? 'grill' : 'grillLong', beat);
+  else if (long) addEvent(world, 'obstacle', step === 'G' ? 'grillLong' : 'grill', beat);
   else addEvent(world, 'obstacle', kind, beat);
+  if (step === 't') addTrail(world, beat);
   world.lastPressTime = time;
   world.airtime = long ? GLIDE_AIRTIME : AIRTIME;
   world.freeAt = time + world.airtime + GROUND_TIME;
@@ -743,8 +762,8 @@ export function eventOffset(world: RunnerWorld, event: RunnerEvent) {
   return (event.centerBeat - world.beat) * PX_PER_BEAT * event.speed;
 }
 
-export function noteLift() {
-  return NOTE_LIFT;
+export function noteLift(event: RunnerEvent) {
+  return event.lift ?? NOTE_LIFT;
 }
 
 function takeOff(world: RunnerWorld, cues: RunnerCue[]) {
@@ -876,7 +895,7 @@ function hitsOverhead(world: RunnerWorld, event: RunnerEvent) {
 
 function touchesNote(world: RunnerWorld, event: RunnerEvent) {
   const centre = world.lift + TOAST_HEIGHT / 2;
-  return Math.abs(eventOffset(world, event)) <= 6 && Math.abs(centre - NOTE_LIFT) <= 8;
+  return Math.abs(eventOffset(world, event)) <= 6 && Math.abs(centre - noteLift(event)) <= 8;
 }
 
 function substep(world: RunnerWorld, dt: number, cues: RunnerCue[]) {

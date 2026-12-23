@@ -19,6 +19,7 @@ import {
   feverLevel,
   fighting,
   fightPart,
+  FIRST_PRESS_BEAT,
   FLURRY_SECONDS,
   FURIOUS_BEAT,
   gliding,
@@ -257,7 +258,7 @@ export function applyCues(fx: RunnerFx, cues: RunnerCue[], world: RunnerWorld, w
       }
       case 'note': {
         const x = TOAST_CENTER + eventOffset(world, cue.event);
-        const y = feet - noteLift();
+        const y = feet - noteLift(cue.event);
         burst(fx, x, y, 14, ['#ece9ff', '#a29ce5', '#8b84d8'], 54, 4, 30, 0.55, true);
         if (cue.event.item === 'butter') break;
         const jam = cue.event.item === 'jam';
@@ -474,6 +475,9 @@ function fromLair(event: RunnerEvent) {
   return fightPart(Math.floor(event.pressBeat / BEATS_PER_SECTION)) < 0;
 }
 
+/** Beats there always are between a shot leaving and its jump, however close the boss stands. */
+const SHOT_NOTICE = 2;
+
 /** The beat a shot leaves the boss on, so it can be heard leaving. The same way ahead for all but the long ones. */
 function callBeat(world: RunnerWorld, event: RunnerEvent, width: number) {
   // Settled once: turning the phone mid-fight must not send the same shot twice, or never.
@@ -482,8 +486,8 @@ function callBeat(world: RunnerWorld, event: RunnerEvent, width: number) {
   const way = (away ? width : bossLeft(world, width) + bossLook(world, width).muzzle.x) - TOAST_CENTER;
   // One along the counter gets to the toast over half a beat after its jump, one overhead right on it.
   const beat = isShot(event.kind)
-    ? event.pressBeat - Math.max(1, Math.round(way / (PX_PER_BEAT * event.speed) - 0.3))
-    : Math.round(event.centerBeat - (way + event.width / 2) / PX_PER_BEAT);
+    ? event.pressBeat - Math.max(SHOT_NOTICE, Math.round(way / (PX_PER_BEAT * event.speed) - 0.3))
+    : Math.min(event.pressBeat - SHOT_NOTICE, Math.round(event.centerBeat - (way + event.width / 2) / PX_PER_BEAT));
   // Before the fight there is no boss to measure from yet.
   if (world.boss || away) event.sentBeat = beat;
   return beat;
@@ -546,7 +550,8 @@ function shotFlight(scene: RunnerScene, event: RunnerEvent) {
   if (event.kind === 'wave') return { x, lift: 0 };
   const way = Math.max(0, Math.min(1, (slot - x) / ((slot - TOAST_CENTER) * 0.5)));
   if (loaded) return { x, lift: lane + (loaded.lift - lane) * (1 - way * way) };
-  const hop = early > 0 ? 6 * Math.sin((Math.PI * age) / (age + early)) : 0;
+  // The longer the wait, the higher it is tossed, so it is in plain sight all the while.
+  const hop = early > 0 ? Math.min(14, 6 * Math.max(1, 1.6 * (age + early))) * Math.sin((Math.PI * age) / (age + early)) : 0;
   const from = look.muzzle.lift + hop;
   const lift = from * (1 - way * way) + 22 * way * (1 - way);
   // One that stays up starts from wherever the mouth is; one on the counter comes all the way down.
@@ -888,10 +893,17 @@ function drawSpill(ctx: CanvasRenderingContext2D, scene: RunnerScene, event: Run
   const { world, width, height, reducedMotion } = scene;
   if (!event.kind) return;
   const image = OBSTACLE_SPRITES[event.kind];
-  const left = Math.round(TOAST_CENTER + eventOffset(world, event) - image.width / 2);
   const ground = groundY(height);
+  let left = Math.round(TOAST_CENTER + eventOffset(world, event) - image.width / 2);
   // None of it shows until it is out.
-  const end = Math.min(left + image.width, world.boss && world.boss.downAt === null ? muzzle(scene) + 3 : width);
+  let end = left + image.width;
+  if (world.boss?.downAt === null) {
+    const mouth = muzzle(scene) + 3;
+    end = Math.min(end, mouth);
+    // Close by, the first of it licks out of the boss as it is called and waits for the counter to catch up.
+    const out = Math.min(1, (world.beat - callBeat(world, event, width)) / 0.5);
+    if (out > 0 && !fromLair(event)) left = Math.min(left, mouth - Math.round(12 * out));
+  } else end = Math.min(end, width);
   if (end <= left) return;
   ctx.save();
   ctx.beginPath();
@@ -972,7 +984,7 @@ function drawNote(ctx: CanvasRenderingContext2D, scene: RunnerScene, event: Runn
   const bob = reducedMotion ? 0 : Math.round(Math.sin(world.beat * Math.PI) * 1.2);
   const image = event.item === 'jam' ? JAM : event.item === 'butter' ? BUTTER : fighting(world) && !fromLair(event) ? COUNTER_NOTE : NOTE;
   const x = Math.round(TOAST_CENTER + eventOffset(world, event) - image.width / 2);
-  const y = Math.round(groundY(height) - noteLift() - image.height / 2 + bob);
+  const y = Math.round(groundY(height) - noteLift(event) - image.height / 2 + bob);
   if (event.item && !event.resolved) {
     // Something worth having: rays turn slowly behind it.
     ctx.fillStyle = event.item === 'jam' ? '#f0709c' : '#fff2a8';
@@ -1296,8 +1308,8 @@ function drawEffects(ctx: CanvasRenderingContext2D, fx: RunnerFx) {
   }
 }
 
-function countText(beat: number) {
-  if (beat >= 4 && beat < 8) return ['3', '2', '1', 'GO'][Math.floor(beat) - 4];
+export function countText(beat: number) {
+  if (beat < FIRST_PRESS_BEAT) return resumeText(FIRST_PRESS_BEAT - 1, beat);
   const section = Math.floor(beat / BEATS_PER_SECTION);
   const into = Math.floor(beat - section * BEATS_PER_SECTION);
   if (sectionKind(section) === 'breakdown' && into >= BEATS_PER_SECTION - 4) return String(BEATS_PER_SECTION - into);

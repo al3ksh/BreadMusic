@@ -38,7 +38,8 @@ function play(seed, { until, view = 250, tweak, pressAt = (event) => engine.time
     for (const event of world.events) {
       if (seen.has(event.id)) continue;
       seen.add(event.id);
-      if (event.type === 'overhead') continue;
+      // Nothing to press for: pans are run under, and a trail is caught on the way over a grill.
+      if (event.type === 'overhead' || event.lift !== undefined) continue;
       const at = pressAt(event);
       if (at === null) continue;
       const end = isLong(event.kind) ? engine.timeAtBeat(event.centerBeat + (event.width / 2 + 9) / engine.PX_PER_BEAT) : at + 0.08;
@@ -69,6 +70,60 @@ test('jumping on every beat clears any run without a scratch', () => {
     assert.equal(world.bossesBeaten, 5);
     assert.equal(world.flawless, 5);
   }
+});
+
+test('the count is over before the first jump is due', () => {
+  const { countText } = load('render');
+  assert.deepEqual([0, 1, 2, 3].map(countText), ['3', '2', '1', 'GO']);
+  assert.equal(countText(4), null);
+  for (let seed = 0; seed < 25; seed += 1) {
+    const { world } = play(seed, { until: 1 });
+    assert.equal(world.events[0].pressBeat, 4);
+  }
+});
+
+/** Everything laid out in a stretch of a run, in the order it comes. */
+function laidOut(seed, until) {
+  const events = new Map();
+  play(seed, { until, tweak: (world) => { for (const event of world.events) events.set(event.id, event); } });
+  return [...events.values()].sort((a, b) => a.pressBeat - b.pressBeat);
+}
+
+test('the first pan and the first grill come alone, with room to see what they want', () => {
+  for (let seed = 0; seed < 40; seed += 1) {
+    const events = laidOut(seed, 200);
+    const pan = events.find(({ type }) => type === 'overhead');
+    const grill = events.find(({ kind }) => isLong(kind));
+    assert.equal(pan.pressBeat, 60);
+    assert.equal(grill.pressBeat, 114);
+    for (const [lesson, before, after] of [[pan, 4, 4], [grill, 3, 6]]) {
+      const close = events.filter((event) => event !== lesson && event.lift === undefined && event.pressBeat > lesson.pressBeat - before && event.pressBeat < lesson.pressBeat + after);
+      assert.deepEqual(close.map(({ type, pressBeat }) => `${type} on ${pressBeat}`), [], `seed ${seed}`);
+    }
+  }
+});
+
+test('the notes over the first grill are caught by holding on, and not by a tap', () => {
+  const trail = (hold) => {
+    const world = engine.createWorld(1);
+    let caught = 0;
+    let hurt = 0;
+    const start = engine.timeAtBeat(114);
+    while (world.beat < 119) {
+      // Straight to the grill: nothing before it gets in the way.
+      for (const event of world.events) if (event.pressBeat < 114) event.resolved = true;
+      const before = world.songTime;
+      const cues = [];
+      if (before < start && before + FRAME >= start) cues.push(...engine.press(world));
+      if (before < start + hold && before + FRAME >= start + hold) engine.release(world);
+      cues.push(...engine.step(world, FRAME, 250));
+      caught += cues.filter((cue) => cue.type === 'note' && cue.event.lift !== undefined).length;
+      hurt += cues.filter((cue) => cue.type === 'hurt').length;
+    }
+    return { caught, hurt };
+  };
+  assert.deepEqual(trail(1), { caught: 4, hurt: 0 });
+  assert.deepEqual(trail(0.08), { caught: 1, hurt: 1 });
 });
 
 test('the first hit costs the combo and the second one ends the run', () => {
@@ -337,7 +392,10 @@ test('a boss calls its shots on the beat, in the rhythm they are to be jumped in
           assert.ok(Number.isInteger(shot === 'load' ? beat * 2 : beat), `${shot} on ${beat}`);
           heard.set(`${beat}${shot}${step}`, { beat, shot, section });
         }
-        for (const event of world.events) if (event.kind in SHOT_TURNS) pressed.set(event.id, event.pressBeat);
+        for (const event of world.events) {
+          if (event.kind in SHOT_TURNS) pressed.set(event.id, event.pressBeat);
+          if (event.sentBeat !== undefined) assert.ok(event.pressBeat - event.sentBeat >= 2, `${event.kind} with no notice, ${view} wide`);
+        }
       },
     });
     const presses = new Set(pressed.values());
@@ -346,7 +404,8 @@ test('a boss calls its shots on the beat, in the rhythm they are to be jumped in
     for (const group of ['lair', ...fights.keys()]) {
       const calls = [...heard.values()].filter(({ shot, section }) => section === group && shot !== 'long' && shot !== 'load').map(({ beat }) => beat);
       assert.ok(calls.length >= 8, `${group}: ${calls.length} calls`);
-      assert.ok([1, 2, 3, 4].some((lead) => calls.every((beat) => presses.has(beat + lead))), `${group}, ${view} wide: calls do not match the jumps`);
+      // Never less than two, however narrow the screen.
+      assert.ok([2, 3, 4].some((lead) => calls.every((beat) => presses.has(beat + lead))), `${group}, ${view} wide: calls do not match the jumps`);
     }
     // All of a volley is up before the first of it goes.
     const loads = [...heard.values()].filter(({ shot }) => shot === 'load');
