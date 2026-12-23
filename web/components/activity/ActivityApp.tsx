@@ -676,6 +676,18 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     if (setActivity) void setActivity({ activity: null }).catch(() => undefined);
   }, []);
 
+  // A swipe leaves the sheet pushed off the screen until it is gone. A panel opened before that
+  // has to take the push back, or it and every one after it would open out of sight.
+  const clearDrawerExit = useCallback(() => {
+    if (drawerCloseTimerRef.current) {
+      window.clearTimeout(drawerCloseTimerRef.current);
+      drawerCloseTimerRef.current = null;
+    }
+    drawerGestureRef.current = null;
+    setDrawerDragging(false);
+    setDrawerDragY(null);
+  }, []);
+
   const closePanel = useCallback(() => {
     if (!activePanel || drawerClosing) return;
     setDrawerClosing(true);
@@ -688,10 +700,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   }, [activePanel, drawerClosing]);
 
   const togglePanel = useCallback((panel: Exclude<ActivityPanel, null>) => {
-    if (drawerCloseTimerRef.current) {
-      window.clearTimeout(drawerCloseTimerRef.current);
-      drawerCloseTimerRef.current = null;
-    }
+    clearDrawerExit();
     if (activePanel === panel && !drawerClosing) {
       setDrawerClosing(true);
       drawerCloseTimerRef.current = window.setTimeout(() => {
@@ -704,19 +713,16 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     setDrawerClosing(false);
     setPanelSwitched(activePanel !== null && activePanel !== panel);
     setActivePanel(panel);
-  }, [activePanel, drawerClosing]);
+  }, [activePanel, clearDrawerExit, drawerClosing]);
 
   useEffect(() => {
     if (phase !== 'ready') return;
     return backendRef.current?.subscribePanel?.((panel) => {
-      if (drawerCloseTimerRef.current) {
-        window.clearTimeout(drawerCloseTimerRef.current);
-        drawerCloseTimerRef.current = null;
-      }
+      clearDrawerExit();
       setDrawerClosing(false);
       setActivePanel(panel);
     });
-  }, [phase]);
+  }, [clearDrawerExit, phase]);
 
   const finishDrawerGesture = useCallback((shouldClose: boolean) => {
     setDrawerDragging(false);

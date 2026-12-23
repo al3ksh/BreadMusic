@@ -194,6 +194,37 @@ test('the sheet follows the finger and keeps its place while tabs change', async
   await expect.poll(async () => Math.abs((await top()) - rest)).toBeLessThan(1);
 });
 
+test('a panel opened right after the last one was swiped away comes up on the screen', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'The phone layout is set by hand below.');
+  await page.setViewportSize({ width: 390, height: 720 });
+  await mockQueueApi(page);
+  const activity = await openActivity(page);
+  const nav = activity.getByRole('navigation', { name: 'Player panels' });
+  const sheet = activity.locator('.activity-drawer');
+  const settled = () => expect.poll(() => sheet.evaluate((el) => el.getAnimations().some((a) => a.playState === 'running'))).toBe(false);
+  await nav.getByRole('button', { name: /^Queue/ }).click();
+  await settled();
+  const rest = (await sheet.boundingBox())!.y;
+
+  // The tab is pressed the moment the finger lets go, while the sheet is still on its way out.
+  await nav.getByRole('button', { name: 'Add music' }).evaluate((button) => {
+    button.ownerDocument.addEventListener('pointerup', () => setTimeout(() => (button as HTMLElement).click(), 60), { once: true });
+  });
+  const header = (await activity.locator('.activity-drawer-header').boundingBox())!;
+  await page.mouse.move(header.x + 120, header.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(header.x + 120, header.y + 220, { steps: 4 });
+  await page.mouse.up();
+  await expect(activity.getByRole('complementary', { name: 'search panel' })).toBeVisible();
+  await expect.poll(async () => Math.abs((await sheet.boundingBox())!.y - rest)).toBeLessThan(1);
+
+  // And so does every one after it.
+  await nav.getByRole('button', { name: 'Add music' }).click();
+  await expect(sheet).toHaveCount(0);
+  await nav.getByRole('button', { name: /^Queue/ }).click();
+  await expect.poll(async () => Math.abs((await sheet.boundingBox())!.y - rest)).toBeLessThan(1);
+});
+
 test('Ctrl+A selects the search text even when the host swallows the native shortcut', async ({ page }) => {
   await mockQueueApi(page);
   const activity = await openActivity(page);

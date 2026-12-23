@@ -2552,7 +2552,9 @@ html.activity-vt-outage::view-transition-new(root) {
   justify-content: center;
   margin: 0;
   padding: 16px 0 68px;
-  overflow: hidden;
+  /* Only up and down: in a narrow window the cover stands right at the side, where it grows under
+     the pointer and the toast leans out from behind it. */
+  overflow: visible clip;
 }
 
 .activity-player-stage {
@@ -4280,7 +4282,6 @@ html.activity-vt-game .activity-track-swap {
     max-width: none;
     align-items: center;
     padding: 12px 0 62px;
-    overflow: hidden;
   }
   .activity-player-stage {
     width: 100%;

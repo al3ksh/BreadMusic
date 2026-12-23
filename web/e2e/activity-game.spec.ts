@@ -78,6 +78,23 @@ test('The idle cover opens the runner in the player\'s place and gives it back',
   await expect(stage).toHaveCount(0);
 });
 
+test('The idle cover keeps its left side when it grows under the pointer', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'There is no pointer to hover with.');
+  for (const width of [820, 1000, 1280]) {
+    await page.setViewportSize({ width, height: 640 });
+    const activity = await openIdleActivity(page);
+    const cover = activity.getByRole('button', { name: 'Play a round' });
+    await cover.hover();
+    await expect.poll(() => cover.evaluate((el) => el.getAnimations().length)).toBe(0);
+    await page.screenshot({ path: test.info().outputPath(`cover-${width}.png`) });
+    // A clipped edge cannot be hit either.
+    expect(await cover.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(box.left + 0.3, box.top + box.height / 2));
+    }), `at ${width} px`).toBe(true);
+  }
+});
+
 test('The toast looks over the idle cover and is gone once a song plays', async ({ page }) => {
   const activity = await openIdleActivity(page);
   const peek = activity.locator('.activity-cover-peek');
