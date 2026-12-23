@@ -10,7 +10,7 @@ const originalCwd = process.cwd();
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bread-work-'));
 process.chdir(tempDir);
 
-const { createWork, scoreOf, RANKS, REAL_NOTE, COOLDOWN_MS, OPEN_MS, PATIENCE_MS, BASE_SHARE } = require('../src/games/work');
+const { createWork, scoreOf, RANKS, REAL_NOTE, REST_MS, ENERGY, OPEN_MS, PATIENCE_MS, BASE_SHARE, PACK, PANTRY, COFFEE, STREAK_MS } = require('../src/games/work');
 const { createWorkCommands } = require('../src/commands/domains/work');
 const { closeDatabases } = require('../src/state/sqliteStore');
 
@@ -34,6 +34,8 @@ function fakes({ random = seeded(), good = 0 } = {}) {
   const money = { balance: 0, paid: [] };
   const economy = {
     getBalance: () => money.balance,
+    hasBalance: (id, amount) => money.balance >= amount,
+    removeBalance: (id, amount) => (money.balance -= amount),
     addBalance: (id, amount) => {
       money.paid.push(amount);
       money.balance += amount;
@@ -45,9 +47,10 @@ function fakes({ random = seeded(), good = 0 } = {}) {
   /** Starts shifts until one of this kind comes up. */
   const shift = (kind) => {
     for (let turn = 0; turn < 100; turn += 1) {
-      clock.time += COOLDOWN_MS;
+      clock.time += REST_MS;
       const { view } = work.start(USER);
-      if (view.game.kind === kind) return view;
+      // A rush pays double, which would only get in the way of the sums here.
+      if (view.game.kind === kind && !view.rush) return view;
     }
     throw new Error(`no ${kind}`);
   };
@@ -63,24 +66,114 @@ function perfect({ work }, { id, game }) {
     for (let minute = 0; minute < game.burnsAt - 1; minute += 1) work.act(USER, id, 'wait', minute);
     return work.act(USER, id, 'take', game.burnsAt - 1);
   }
+  if (game.kind === 'pack') return game.tray.flatMap((index, cell) => (index === game.wanted ? [work.act(USER, id, 'pack', cell)] : [])).at(-1);
+  if (game.kind === 'recipe') return game.secret.map((index) => work.act(USER, id, 'mix', index)).at(-1);
+  if (game.kind === 'pantry') return work.act(USER, id, 'look', game.at);
   return game.rounds.map(({ answer }, round) => work.act(USER, id, `say${round}`, answer)).at(-1);
 }
 
-test('one shift an hour, never the same game twice in a row', () => {
+test('shifts come one after another until the energy is gone, never the same game twice in a row', () => {
   const { work, clock } = fakes();
   const kinds = [];
-  for (let turn = 0; turn < 60; turn += 1) {
+  for (let turn = 0; turn < 90; turn += 1) {
     const started = work.start(USER);
     kinds.push(started.view.game.kind);
-    assert.deepEqual(work.start(USER), { ok: false, reason: 'cooldown', retryAt: clock.time + COOLDOWN_MS });
-    clock.time += COOLDOWN_MS;
+    assert.equal(work.start(USER).reason, 'open');
+    clock.time += REST_MS;
   }
-  assert.equal(new Set(kinds).size, 3);
+  assert.equal(new Set(kinds).size, 6);
   assert.ok(kinds.every((kind, index) => kind !== kinds[index - 1]));
-  assert.equal(work.start(OTHER).ok, true);
+
+  const at = clock.time;
+  const finishOne = (user) => work.expire(user, work.start(user).view.id);
+  for (let turn = 0; turn < ENERGY; turn += 1) assert.equal(finishOne(OTHER).energy.left, ENERGY - 1 - turn);
+  const tired = work.start(OTHER);
+  assert.deepEqual([tired.ok, tired.reason, tired.retryAt], [false, 'tired', at + REST_MS]);
+  clock.time = at + REST_MS;
+  assert.equal(finishOne(OTHER).ok, true);
+  assert.equal(work.start(OTHER).reason, 'tired');
+  clock.time += 100 * REST_MS;
+  assert.deepEqual(work.energy(OTHER), { left: ENERGY, max: ENERGY, nextAt: null, coffeeAt: COFFEE.everyMs, coffee: false }, 'rest never adds up above full');
 });
 
-for (const kind of ['order', 'oven', 'till']) {
+test('one coffee a day brings energy back, for money, and never above full', () => {
+  const { work, clock, money } = fakes();
+  clock.time += COFFEE.everyMs;
+  assert.equal(work.coffee(USER).reason, 'rested');
+  for (let turn = 0; turn < ENERGY; turn += 1) work.expire(USER, work.start(USER).view.id);
+  assert.equal(work.coffee(USER).reason, 'short');
+  money.balance = 100;
+  assert.equal(work.coffee(USER).energy.left, COFFEE.energy);
+  assert.equal(money.balance, 100 - COFFEE.price);
+  assert.equal(work.coffee(USER).reason, 'empty');
+  work.clearCooldown(USER);
+  assert.equal(work.energy(USER).left, ENERGY);
+});
+
+test('good shifts in a row pay more, up to a limit, and a long break or a bad one starts over', () => {
+  const game = fakes({ random: () => 0.5 });
+  const play = () => perfect(game, game.work.start(USER).view).bonus;
+  assert.deepEqual([play(), play(), play(), play(), play()], [1, 1.1, 1.2, 1.3, 1.3]);
+  game.clock.time += STREAK_MS + REST_MS;
+  assert.equal(play(), 1);
+  game.clock.time += STREAK_MS;
+  assert.equal(play(), 1.1);
+});
+
+test('the next button starts one shift however often it is pressed', () => {
+  const { work } = fakes();
+  const { shifts } = work.expire(USER, work.start(USER).view.id);
+  assert.equal(work.start(USER, shifts).ok, true);
+  assert.equal(work.start(USER, shifts).reason, 'ignored');
+});
+
+test('the box: wrong ones cost, too many end it, and a late box is not a good shift', () => {
+  const game = fakes();
+  const box = game.shift('pack');
+  assert.equal(box.game.tray.filter((index) => index === box.game.wanted).length, PACK.wanted);
+  const wrong = box.game.tray.flatMap((index, cell) => (index === box.game.wanted ? [] : [cell]));
+  assert.equal(game.work.act(USER, box.id, 'pack', wrong[0]).done, false);
+  assert.equal(game.work.act(USER, box.id, 'pack', wrong[0]).reason, 'ignored');
+  assert.equal(game.work.act(USER, box.id, 'pack', 99).reason, 'ignored');
+  game.work.act(USER, box.id, 'pack', wrong[1]);
+  assert.deepEqual([game.work.act(USER, box.id, 'pack', wrong[2])].map(({ done, score }) => [done, score]), [[true, 0]]);
+  const late = game.shift('pack');
+  game.clock.time += PACK.ms + 1;
+  assert.deepEqual([perfect(game, late)].map(({ score, counted }) => [score, counted]), [[PACK.late, false]]);
+});
+
+test('the recipe: honest clues, one step back, and the fifth wrong mix ends it', () => {
+  const { work, shift } = fakes();
+  const { id, game } = shift('recipe');
+  const [a, b, c] = game.secret;
+  assert.equal(work.act(USER, id, 'undo', 0).reason, 'ignored');
+  work.act(USER, id, 'mix', c);
+  assert.equal(work.act(USER, id, 'mix', c).reason, 'ignored');
+  assert.deepEqual(work.act(USER, id, 'undo', 0).view.game.guess, []);
+  let last;
+  for (let turn = 0; turn < 5; turn += 1) last = [b, a, c].map((index) => work.act(USER, id, 'mix', index)).at(-1);
+  assert.deepEqual(last.game.guesses[0], { guess: [b, a, c], exact: 1, near: 2 });
+  assert.deepEqual([last.done, last.score], [true, 0.2]);
+});
+
+test('the pantry: the number is the way there, so nobody has to guess', () => {
+  const { work, shift } = fakes();
+  for (let turn = 0; turn < 40; turn += 1) {
+    const { id } = shift('pantry');
+    let left = Array.from({ length: PANTRY.width * PANTRY.height }, (_, cell) => cell);
+    const steps = (one, two) => Math.abs((one % PANTRY.width) - (two % PANTRY.width)) + Math.abs(Math.floor(one / PANTRY.width) - Math.floor(two / PANTRY.width));
+    let result;
+    while (!result?.done) {
+      const cell = left[0];
+      result = work.act(USER, id, 'look', cell);
+      const seen = (result.game || result.view.game).looked.at(-1).steps;
+      left = left.filter((other) => steps(cell, other) === seen);
+    }
+    assert.equal(result.game.found, true);
+  }
+});
+
+for (const kind of ['order', 'oven', 'till', 'pack', 'recipe', 'pantry']) {
   test(`a perfect shift at the ${kind} pays in full, and only once`, () => {
     const game = fakes();
     const view = game.shift(kind);
@@ -139,8 +232,8 @@ test('the till: slow counts half, wrong counts nothing, an old button does nothi
 test('the till always has four different sums with one right answer, and one round of notes', () => {
   const { work, clock } = fakes();
   let seen = 0;
-  for (let turn = 0; turn < 900; turn += 1) {
-    clock.time += COOLDOWN_MS;
+  for (let turn = 0; turn < 1500; turn += 1) {
+    clock.time += REST_MS;
     const { game } = work.start(USER).view;
     if (game.kind !== 'till') continue;
     seen += 1;
@@ -213,15 +306,15 @@ test('every shift can be played to the end with its buttons, and says nothing it
   const command = commandFor(game);
   const ended = new Set();
   for (let turn = 0; turn < 150; turn += 1) {
-    game.clock.time += COOLDOWN_MS;
+    game.clock.time += REST_MS;
     const slash = press('', USER);
     await command.execute(slash);
     let message = slash.replies[0];
-    for (let step = 0; message.components.length; step += 1) {
-      assert.ok(step < 12, 'a shift is short');
+    for (let step = 0; !buttonsOf(message).some(({ custom_id }) => /:(next|coffee):/.test(custom_id)); step += 1) {
+      assert.ok(step < 80, 'a shift is short');
       const buttons = buttonsOf(message);
       assert.equal(new Set(buttons.map(({ custom_id }) => custom_id)).size, buttons.length);
-      assert.ok(buttons.every(({ custom_id, label }) => custom_id.length <= 100 && label.length <= 80));
+      assert.ok(buttons.every(({ custom_id, label }) => custom_id.length <= 100 && (label === undefined || label.length <= 80)));
       const open = buttons.filter(({ disabled }) => !disabled);
       const click = press(open[Math.floor(random() * open.length)].custom_id, USER);
       await command.handleComponent(click);
@@ -232,7 +325,7 @@ test('every shift can be played to the end with its buttons, and says nothing it
     assert.ok(!/undefined|NaN|null|\[object|\u2014/.test(text), text);
     ended.add(message.embeds[0].toJSON().title);
   }
-  assert.deepEqual([...ended].sort(), ['The order', 'The oven', 'The till']);
+  assert.deepEqual([...ended].sort(), ['Something in the pantry', 'The box', 'The lost recipe', 'The order', 'The oven', 'The till']);
 });
 
 test('the note goes away by itself, and an abandoned shift closes', async (t) => {
@@ -241,7 +334,7 @@ test('the note goes away by itself, and an abandoned shift closes', async (t) =>
   const command = commandFor(game);
   let slash;
   do {
-    game.clock.time += COOLDOWN_MS;
+    game.clock.time += REST_MS;
     slash = press('', USER);
     await command.execute(slash);
   } while (slash.replies[0].embeds[0].toJSON().title !== 'The order');
@@ -252,10 +345,10 @@ test('the note goes away by itself, and an abandoned shift closes', async (t) =>
   t.mock.timers.tick(OPEN_MS);
   assert.equal(slash.updates.length, 2);
   assert.match(textOf(slash.updates[1]), /wandered off/);
-  assert.deepEqual(slash.updates[1].components, []);
+  assert.deepEqual(buttonsOf(slash.updates[1]).map(({ label }) => label), ['Next shift']);
 });
 
-test('nobody can work somebody else\'s shift, and a second /work says when the next one is', async (t) => {
+test('nobody can work somebody else\'s shift, and a second /work says one is open', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const command = commandFor(fakes());
   const slash = press('', USER);
@@ -266,7 +359,38 @@ test('nobody can work somebody else\'s shift, and a second /work says when the n
   assert.match(stranger.replies[0].content, /somebody else's shift/);
   const again = press('', USER);
   await command.execute(again);
-  assert.match(again.replies[0].content, /Your next shift starts <t:\d+:R>/);
+  assert.match(again.replies[0].content, /in the middle of a shift already\. It ends <t:\d+:R>/);
+});
+
+test('one message carries shift after shift, and being tired says until when and offers the coffee', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const game = fakes();
+  game.clock.time += COFFEE.everyMs;
+  game.money.balance = 500;
+  const command = commandFor(game);
+  const slash = press('', USER);
+  await command.execute(slash);
+  t.mock.timers.tick(OPEN_MS);
+  let card = slash.updates.at(-1);
+  const button = (label) => buttonsOf(card).find((one) => one.label.startsWith(label)).custom_id;
+  for (let turn = 1; turn < ENERGY; turn += 1) {
+    const next = press(button('Next'), USER);
+    await command.handleComponent(next);
+    t.mock.timers.tick(OPEN_MS);
+    card = next.updates.at(-1);
+  }
+  assert.match(textOf(card), /dead on your feet.*<t:\d+:R>, or after a coffee/);
+  const again = press('', USER);
+  await command.execute(again);
+  assert.match(again.replies[0].content, /dead on your feet/);
+  assert.equal(again.replies[0].flags, discord.MessageFlags.Ephemeral);
+  const coffee = Object.assign(press(button('Coffee'), USER), { message: { embeds: [card.embeds[0].toJSON()] } });
+  await command.handleComponent(coffee);
+  assert.match(textOf(coffee.updates[0]), /terrible and it works/);
+  assert.equal(game.money.balance, 500 - COFFEE.price);
+  const twice = press(coffee.customId, USER);
+  await command.handleComponent(twice);
+  assert.match(twice.replies[0].content, /machine is resting/);
 });
 
 test('someone who follows the smell earns well at the oven, and guessing earns less', () => {

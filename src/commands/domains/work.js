@@ -1,5 +1,5 @@
 // @ts-check
-const { getWork, INGREDIENTS, OPEN_MS, TILL_ROUNDS } = require('../../games/work');
+const { getWork, INGREDIENTS, PASTRIES, INTRUDERS, OPEN_MS, TILL_ROUNDS, PACK, RECIPE, PANTRY, COFFEE } = require('../../games/work');
 
 const PREFIX = 'work:';
 const NOTHING = { parse: [] };
@@ -9,7 +9,11 @@ const readingTime = (count) => (count + 2) * 1000;
 
 const named = (index) => `${INGREDIENTS[index].emoji} ${INGREDIENTS[index].name}`;
 
-const TITLES = { order: 'The order', oven: 'The oven', till: 'The till' };
+const TITLES = { order: 'The order', oven: 'The oven', till: 'The till', pack: 'The box', recipe: 'The lost recipe', pantry: 'Something in the pantry' };
+const soon = (ms) => `<t:${Math.ceil(ms / 1000)}:R>`;
+const battery = ({ left, max }) => `${'⚡'.repeat(left)}${'▫️'.repeat(max - left)}`;
+const mixed = (guess) => guess.map((index) => INGREDIENTS[index].emoji).join(' ');
+const Someone = (index) => `${INTRUDERS[index].name[0].toUpperCase()}${INTRUDERS[index].name.slice(1)}`;
 
 const createWorkCommands = (context) => {
   const {
@@ -35,6 +39,9 @@ const createWorkCommands = (context) => {
   }
 
   const row = (...buttons) => new ActionRowBuilder().addComponents(...buttons);
+
+  const rowsOf = (buttons) => Array.from({ length: Math.ceil(buttons.length / 5) }, (_, index) => row(...buttons.slice(index * 5, index * 5 + 5)));
+  const clue = ({ exact, near }) => `${'🟢'.repeat(exact)}${'🟡'.repeat(near)}${'⚫'.repeat(RECIPE.length - exact - near)}`;
 
   const SCREENS = {
     order(game, button) {
@@ -70,12 +77,58 @@ const createWorkCommands = (context) => {
         rows: [row(...options.map((option, index) => button(`say${round}:${index}`, option, ButtonStyle.Secondary)))],
       };
     },
+    pack({ wanted, tray, picked, missed, leavesAt }, button) {
+      const { emoji, many } = PASTRIES[wanted];
+      const cells = tray.map((index, cell) => button(`pack:${cell}`, '', picked.includes(cell) ? ButtonStyle.Success : missed.includes(cell) ? ButtonStyle.Danger : ButtonStyle.Secondary)
+        .setEmoji(PASTRIES[index].emoji).setDisabled(picked.includes(cell) || missed.includes(cell)));
+      return {
+        lines: [`The van leaves ${soon(leavesAt)}. It wants **all ${PACK.wanted} ${many}** ${emoji} and nothing else.`, `${emoji.repeat(picked.length)}${'▫️'.repeat(PACK.wanted - picked.length)}`],
+        rows: rowsOf(cells),
+      };
+    },
+    recipe({ from, guess, guesses }, button) {
+      const tried = guesses.map((one) => `${mixed(one.guess)} · ${clue(one)}`).join('\n');
+      return {
+        lines: [
+          `Grandma's recipe burned down with the old kitchen. It was **${RECIPE.length} of these ${RECIPE.from}**, in the right order.`,
+          tried,
+          `**${guesses.length + 1}/${RECIPE.tries}** · ${mixed(guess)}${' ▫️'.repeat(RECIPE.length - guess.length)}`,
+          `-# ${guesses.length ? '🟢 right place, 🟡 right thing in the wrong place, ⚫ not in it.' : 'Mix three and taste.'} Fewer tries, better pay.`,
+        ],
+        rows: [
+          row(...from.map((index) => button(`mix:${index}`, INGREDIENTS[index].name, ButtonStyle.Secondary).setEmoji(INGREDIENTS[index].emoji).setDisabled(guess.includes(index)))),
+          ...(guess.length ? [row(button('undo:0', 'Take one back', ButtonStyle.Secondary))] : []),
+        ],
+      };
+    },
+    pantry({ looked }, button) {
+      const cells = Array.from({ length: PANTRY.width * PANTRY.height }, (_, cell) => {
+        const look = looked.find((one) => one.cell === cell);
+        return button(`look:${cell}`, look ? String(look.steps) : '·', look ? ButtonStyle.Primary : ButtonStyle.Secondary).setDisabled(Boolean(look));
+      });
+      const last = looked.at(-1);
+      return {
+        lines: [
+          last ? `Not there. The chewing comes from **${last.steps} ${last.steps === 1 ? 'shelf' : 'shelves'} away**.` : 'Somebody is eating the flour, and nobody on the staff eats it raw. Where are they?',
+          `-# Look ${looked.length + 1} of ${PANTRY.tries}. The number says how many steps away they are, up, down and sideways.`,
+        ],
+        rows: rowsOf(cells),
+      };
+    },
   };
 
-  function screen(userId, { id, game, rank }) {
-    const button = (action, label, style) => new ButtonBuilder().setCustomId(`${PREFIX}${userId}:${id}:${action}`).setLabel(label).setStyle(style);
+  function screen(userId, { id, game, rank, rush, streak, energy }) {
+    const button = (action, label, style) => {
+      const made = new ButtonBuilder().setCustomId(`${PREFIX}${userId}:${id}:${action}`).setStyle(style);
+      return label ? made.setLabel(label) : made;
+    };
     const { lines, rows } = SCREENS[game.kind](game, button);
-    return message(game.kind, lines, `${rank.title} · a perfect shift pays ${rank.pay}`, rows);
+    return message(
+      game.kind,
+      [rush && '**Rush hour!** The queue goes round the corner, and this shift pays double.', ...lines],
+      [rank.title, `a perfect shift pays ${rank.pay * (rush ? 2 : 1)}`, streak > 1 && `${streak} good ones in a row`, `energy ${energy.left}/${energy.max}`].filter(Boolean).join(' · '),
+      rows,
+    );
   }
 
   const ENDINGS = {
@@ -95,47 +148,115 @@ const createWorkCommands = (context) => {
       if (points === TILL_ROUNDS) return `${said} The till adds up to the crumb. Nobody can remember that ever happening.`;
       return `${said} ${points ? 'The till is a little off. It usually is.' : 'The till is off by a number you would rather not say.'}`;
     },
+    pack({ wanted, picked, late, slips }) {
+      const { many } = PASTRIES[wanted];
+      if (picked.length < PACK.wanted) return `That is not a box of ${many}. That is a box of opinions. The driver takes it and says nothing.`;
+      if (late) return `All ${PACK.wanted} ${many}, and no van. You run after it for two streets with the box over your head.`;
+      return slips ? `The van gets its ${many}, and a surprise. Somebody will write in about it.` : `${PACK.wanted} ${many}, not a crumb out of place. The driver nods. Drivers never nod.`;
+    },
+    recipe({ secret, solved, guesses }) {
+      if (!solved) return `It was ${secret.map(named).join(', ')}. What you made instead has started to hum.`;
+      return `${secret.map(named).join(', ')}. ${guesses.length <= 2 ? 'You got it as if somebody had whispered it to you. The kitchen is a little cold.' : 'One bite, and the whole kitchen goes quiet. That is the one.'}`;
+    },
+    pantry({ who, found, looked }) {
+      const { emoji } = INTRUDERS[who];
+      if (!found) return `${emoji} ${Someone(who)} walks past you with a bag of flour, holds the door for you, and leaves.`;
+      return `${emoji} ${Someone(who)}! ${looked.length <= 2 ? 'You walked straight up to them. They are impressed, and also full.' : 'Caught with a mouth full of flour. They ask whether you are hiring.'}`;
+    },
   };
 
-  function ending(result) {
-    const { game, expired, pay, balance, counted, promoted, rank, left, nextTitle, nextAt } = result;
-    const next = `-# Next shift <t:${Math.ceil(nextAt / 1000)}:R>`;
-    if (expired) return message(game.kind, ['You wandered off in the middle of the shift, and somebody else had to finish it.', `No pay this time.\n${next}`], rank.title, []);
+  /** Underneath a finished shift: how tired you are, and the way on. */
+  function after(userId, { energy, shifts }) {
+    const buttons = [];
+    if (energy.left) buttons.push(new ButtonBuilder().setCustomId(`${PREFIX}${userId}:next:${shifts}`).setLabel('Next shift').setStyle(ButtonStyle.Primary));
+    if (energy.coffee) buttons.push(new ButtonBuilder().setCustomId(`${PREFIX}${userId}:coffee:${shifts}`).setLabel(`Coffee, ${COFFEE.price} BREAD`).setEmoji('☕').setStyle(ButtonStyle.Secondary));
+    const line = energy.left
+      ? `${battery(energy)}`
+      : `${battery(energy)} You are dead on your feet. One more shift ${soon(energy.nextAt)}${energy.coffee ? ', or after a coffee' : ''}.`;
+    return { line, rows: buttons.length ? [row(...buttons)] : [] };
+  }
+
+  function ending(userId, result) {
+    const { game, expired, pay, balance, counted, promoted, rank, left, nextTitle, rush, streak, bonus } = result;
+    const { line, rows } = after(userId, result);
+    if (expired) return message(game.kind, ['You wandered off in the middle of the shift, and somebody else had to finish it.', 'No pay this time.', line], rank.title, rows);
     const career = promoted
       ? `**You are now a ${rank.title}.** A perfect shift pays ${rank.pay} from here.`
       : counted && nextTitle && `That was a good shift. ${left} more and you are a ${nextTitle}.`;
-    return message(game.kind, [ENDINGS[game.kind](game), `**+${pay} 🍞** You have ${balance} 🍞.`, career, next], rank.title, []);
+    const extra = [rush && 'double for the rush', bonus > 1 && `${Math.round((bonus - 1) * 100)}% extra for ${streak} good shifts in a row`].filter(Boolean).join(', ');
+    return message(game.kind, [ENDINGS[game.kind](game), `**+${pay} 🍞**${extra ? ` (${extra})` : ''} You have ${balance} 🍞.`, career, line], rank.title, rows);
   }
 
-  const show = (userId, result) => (result.done ? ending(result) : screen(userId, result.view));
+  const show = (userId, result) => (result.done ? ending(userId, result) : screen(userId, result.view));
+
+  // After a restart these are lost: "Got it" still hides the order, and a late press closes the shift.
+  function watch(interaction, userId, { id, game }) {
+    const later = (ms, step) => setTimeout(() => {
+      const result = step();
+      if (result.ok) interaction.editReply(show(userId, result)).catch(() => {});
+    }, ms).unref?.();
+    if (game.kind === 'order') later(readingTime(game.wanted.length), () => work().act(userId, id, 'ready', 0));
+    later(OPEN_MS, () => work().expire(userId, id));
+  }
+
+  const COFFEE_NO = {
+    empty: ({ retryAt }) => `The coffee machine is resting too. It is back ${soon(retryAt)}.`,
+    rested: () => 'You are wide awake. Coffee would only make your hands shake.',
+    short: () => `A coffee is ${COFFEE.price} 🍞, and you do not have that.`,
+  };
+
+  async function refuse(interaction, userId, result) {
+    if (result.reason === 'open') await whisper(interaction, `You are in the middle of a shift already. It ends ${soon(result.until)} if you leave it.`);
+    else if (result.reason !== 'tired') await interaction.deferUpdate();
+    else {
+      const { line, rows } = after(userId, { energy: result.energy, shifts: result.shifts });
+      // The refusal keeps the coffee button, so it can be answered right there.
+      await interaction.reply({ content: line, components: rows, flags: MessageFlags.Ephemeral, allowedMentions: NOTHING });
+    }
+  }
 
   return [
     {
       data: new SlashCommandBuilder()
         .setName('work')
-        .setDescription('A short shift at the bakery. Good ones get you promoted.'),
+        .setDescription('Work shifts at the bakery until you are tired. Good ones get you promoted.'),
       componentPrefix: PREFIX,
       async execute(interaction) {
         const userId = interaction.user.id;
         const started = work().start(userId);
         if (!started.ok) {
-          await whisper(interaction, `Your next shift starts <t:${Math.ceil(started.retryAt / 1000)}:R>.`);
+          await refuse(interaction, userId, started);
           return;
         }
-        const { id, game } = started.view;
         await interaction.reply(screen(userId, started.view));
-        // After a restart these are lost: "Got it" still hides the order, and a late press closes the shift.
-        const later = (ms, step) => setTimeout(() => {
-          const result = step();
-          if (result.ok) interaction.editReply(show(userId, result)).catch(() => {});
-        }, ms).unref?.();
-        if (game.kind === 'order') later(readingTime(game.wanted.length), () => work().act(userId, id, 'ready', 0));
-        later(OPEN_MS, () => work().expire(userId, id));
+        watch(interaction, userId, started.view);
       },
       async handleComponent(interaction) {
         const [ownerId, shiftId, action, value] = interaction.customId.slice(PREFIX.length).split(':');
         if (interaction.user.id !== ownerId) {
           await whisper(interaction, 'This is somebody else\'s shift. `/work` gets you your own.');
+          return;
+        }
+        if (shiftId === 'coffee') {
+          const drunk = work().coffee(ownerId);
+          if (!drunk.ok) await whisper(interaction, COFFEE_NO[drunk.reason](drunk));
+          else {
+            const { line, rows } = after(ownerId, drunk);
+            const said = `The coffee is terrible and it works. ${line}`;
+            // Under a finished shift there is a card to rewrite, under a refusal only the line.
+            const [embed] = interaction.message?.embeds || [];
+            await interaction.update(embed ? { embeds: [EmbedBuilder.from(embed).setDescription(said)], components: rows } : { content: said, components: rows });
+          }
+          return;
+        }
+        if (shiftId === 'next') {
+          const started = work().start(ownerId, Number(action));
+          if (!started.ok) {
+            await refuse(interaction, ownerId, started);
+            return;
+          }
+          await interaction.update({ content: '', ...screen(ownerId, started.view) });
+          watch(interaction, ownerId, started.view);
           return;
         }
         const result = work().act(ownerId, shiftId, action, Number(value));

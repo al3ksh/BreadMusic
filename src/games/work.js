@@ -1,10 +1,19 @@
 // @ts-check
-// Rules of /work: one short shift an hour, a small game each time, and a career that only goes up.
+// Rules of /work: shifts one after another until you are tired, a small game each time, and a career that only goes up.
 const { FileStore } = require('../state/fileStore');
 const defaultEconomy = require('./economy');
 
-const COOLDOWN_MS = 60 * 60 * 1000;
-const OPEN_MS = 2 * 60 * 1000;
+/** A shift takes one energy, and one comes back in this time. */
+const REST_MS = 60 * 60 * 1000;
+const ENERGY = 5;
+const OPEN_MS = 3 * 60 * 1000;
+/** Good shifts in a row pay a little more each, as long as the breaks between them are short. */
+const STREAK_MS = 30 * 60 * 1000;
+const STREAK_BONUS = 0.1;
+const STREAK_MAX = 3;
+const COFFEE = { price: 40, energy: 2, everyMs: 20 * 60 * 60 * 1000 };
+/** Now and then the shop is packed, and that shift pays double. */
+const RUSH_CHANCE = 0.08;
 /** A shift this good counts towards the next rank. */
 const GOOD_SCORE = 0.75;
 /** Turning up and getting everything wrong still pays this share. */
@@ -12,6 +21,13 @@ const BASE_SHARE = 0.25;
 /** A customer at the till who waits longer than this is only worth half. */
 const PATIENCE_MS = 12_000;
 const TILL_ROUNDS = 3;
+/** The box has to be on the van in this time to count in full. */
+const PACK = { size: 15, wanted: 5, slips: 2, ms: 15_000, late: 0.7 };
+const RECIPE = { length: 3, from: 5, tries: 5 };
+const PANTRY = { width: 5, height: 4, tries: 5 };
+// What the first, second, third... try is worth.
+const TRY_WORTH = [1, 1, 1, 0.85, 0.65];
+const TRY_FAILED = 0.2;
 
 // `at` is in good shifts, `pay` is what a perfect shift earns.
 const RANKS = [
@@ -81,12 +97,31 @@ const GOODS = [
 const REAL_NOTE = '100 CRUMBS';
 const FAKE_NOTES = ['100 CRUNBS', '100 CRUMBZ', '1OO CRUMBS', '100 CRUMPS', '100 CRUBMS', '10 0CRUMBS'];
 
+const PASTRIES = [
+  { emoji: '🥐', many: 'croissants' },
+  { emoji: '🥨', many: 'pretzels' },
+  { emoji: '🥯', many: 'bagels' },
+  { emoji: '🥖', many: 'baguettes' },
+  { emoji: '🍩', many: 'donuts' },
+  { emoji: '🧁', many: 'cupcakes' },
+];
+const INTRUDERS = [
+  { name: 'a mouse', emoji: '🐭' },
+  { name: 'a raccoon', emoji: '🦝' },
+  { name: 'a hedgehog', emoji: '🦔' },
+  { name: 'the health inspector', emoji: '🕵️' },
+  { name: 'a very small duck', emoji: '🐤' },
+];
+
 const rankIndex = (good) => RANKS.reduce((found, rank, index) => (good >= rank.at ? index : found), 0);
 
 /** @param {{ kind: string, [key: string]: any }} game */
 function scoreOf(game) {
   if (game.kind === 'order') return game.right / game.wanted.length;
   if (game.kind === 'till') return game.points / TILL_ROUNDS;
+  if (game.kind === 'pack') return Math.max(0, (game.picked.length - game.slips * 0.5) / PACK.wanted) * (game.late ? PACK.late : 1);
+  if (game.kind === 'recipe') return game.solved ? TRY_WORTH[game.guesses.length - 1] : TRY_FAILED;
+  if (game.kind === 'pantry') return game.found ? TRY_WORTH[game.looked.length - 1] : TRY_FAILED;
   const best = game.burnsAt - 1;
   return game.waited > best ? 0 : Math.max(0.2, 1 - 0.2 * (best - game.waited));
 }
@@ -109,7 +144,51 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
 
   function read(userId) {
     const record = store.get(userId) || {};
-    return { nextAt: record.nextAt || 0, shifts: record.shifts || 0, good: record.good || 0, last: record.last || null, open: record.open || null };
+    return {
+      tired: record.tired || 0, tiredAt: record.tiredAt || 0, coffeeAt: record.coffeeAt || 0, streak: record.streak || 0, streakAt: record.streakAt || 0,
+      shifts: record.shifts || 0, good: record.good || 0, last: record.last || null, open: record.open || null,
+    };
+  }
+
+  // Ranks bring stamina: one more energy at Baker and one more at Head baker.
+  const staminaOf = (record) => ENERGY + (rankIndex(record.good) >= 3 ? 1 : 0) + (rankIndex(record.good) >= 5 ? 1 : 0);
+  const tiredNow = (record) => Math.max(0, record.tired - (now() - record.tiredAt) / REST_MS);
+
+  /** What is left in the tank, and when the next shift is possible. */
+  function energyOf(record) {
+    const max = staminaOf(record);
+    const left = max - tiredNow(record);
+    const whole = Math.max(0, Math.floor(left + 1e-9));
+    return {
+      left: whole,
+      max,
+      // Null when fully rested.
+      nextAt: whole >= max ? null : now() + (whole + 1 - left) * REST_MS,
+      coffeeAt: record.coffeeAt + COFFEE.everyMs,
+      coffee: whole < max && now() >= record.coffeeAt + COFFEE.everyMs,
+    };
+  }
+
+  function tire(record, amount) {
+    record.tired = Math.max(0, tiredNow(record) + amount);
+    record.tiredAt = now();
+  }
+
+  const streakOf = (record) => (now() - record.streakAt <= STREAK_MS ? record.streak : 0);
+
+  function dealPack() {
+    const [wanted, ...others] = shuffle(PASTRIES.map((_, index) => index));
+    const rest = Array.from({ length: PACK.size - PACK.wanted }, () => pick(others.slice(0, 3)));
+    return { kind: 'pack', wanted, tray: shuffle([...Array(PACK.wanted).fill(wanted), ...rest]), picked: [], slips: 0, missed: [], leavesAt: now() + PACK.ms, late: false };
+  }
+
+  function dealRecipe() {
+    const from = shuffle(INGREDIENTS.map((_, index) => index)).slice(0, RECIPE.from);
+    return { kind: 'recipe', from, secret: shuffle(from).slice(0, RECIPE.length), guess: [], guesses: [], solved: false };
+  }
+
+  function dealPantry() {
+    return { kind: 'pantry', who: below(INTRUDERS.length), at: below(PANTRY.width * PANTRY.height), looked: [], found: false };
   }
 
   function dealOrder(rank) {
@@ -158,34 +237,65 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     return { kind: 'till', rounds, round: 0, points: 0, since: now(), said: '' };
   }
 
-  const DEALS = { order: dealOrder, oven: dealOven, till: dealTill };
+  const DEALS = { order: dealOrder, oven: dealOven, till: dealTill, pack: dealPack, recipe: dealRecipe, pantry: dealPantry };
 
-  const view = (record) => ({ id: record.open.id, expiresAt: record.open.expiresAt, game: record.open.game, rank: RANKS[rankIndex(record.good)] });
+  const view = (record) => ({
+    id: record.open.id, expiresAt: record.open.expiresAt, game: record.open.game, rush: Boolean(record.open.rush),
+    rank: RANKS[rankIndex(record.good)], streak: streakOf(record), energy: energyOf(record),
+  });
 
+  /** Fully rested, and the coffee machine is free again. */
   function clearCooldown(userId) {
-    if (read(userId).nextAt) store.set(userId, { ...read(userId), nextAt: 0 });
+    const record = read(userId);
+    if (record.tired || record.coffeeAt) store.set(userId, { ...record, tired: 0, coffeeAt: 0 });
   }
 
-  function start(userId) {
+  /**
+   * @param {string} userId
+   * @param {number} [after] the shift the "next" button was shown under, so a double press starts one shift
+   */
+  function start(userId, after) {
     const record = read(userId);
     const time = now();
-    if (time < record.nextAt) return { ok: false, reason: 'cooldown', retryAt: record.nextAt };
+    if (after !== undefined && record.shifts !== after) return { ok: false, reason: 'ignored' };
+    if (record.open && time < record.open.expiresAt) return { ok: false, reason: 'open', until: record.open.expiresAt };
+    const energy = energyOf(record);
+    if (energy.left < 1) return { ok: false, reason: 'tired', retryAt: energy.nextAt, energy, shifts: record.shifts };
     const kind = pick(Object.keys(DEALS).filter((name) => name !== record.last));
+    const rush = random() < RUSH_CHANCE;
+    tire(record, 1);
     record.shifts += 1;
-    record.nextAt = time + COOLDOWN_MS;
     record.last = kind;
-    record.open = { id: `${time.toString(36)}-${record.shifts}`, expiresAt: time + OPEN_MS, game: DEALS[kind](RANKS[rankIndex(record.good)]) };
+    record.open = { id: `${time.toString(36)}-${record.shifts}`, expiresAt: time + OPEN_MS, rush, game: DEALS[kind](RANKS[rankIndex(record.good)]) };
     store.set(userId, record);
     return { ok: true, view: view(record) };
   }
 
+  /** Two energy for a few BREAD, once a day. */
+  function coffee(userId) {
+    const record = read(userId);
+    const energy = energyOf(record);
+    if (now() < energy.coffeeAt) return { ok: false, reason: 'empty', retryAt: energy.coffeeAt };
+    if (energy.left >= energy.max) return { ok: false, reason: 'rested' };
+    if (!economy.hasBalance(userId, COFFEE.price)) return { ok: false, reason: 'short' };
+    economy.removeBalance(userId, COFFEE.price);
+    tire(record, -COFFEE.energy);
+    record.coffeeAt = now();
+    store.set(userId, record);
+    return { ok: true, energy: energyOf(record), shifts: record.shifts };
+  }
+
   // One synchronous stretch from the check to the payment, so two presses cannot both be paid.
   function finish(userId, record, expired = false) {
-    const { game } = record.open;
+    const { game, rush } = record.open;
     const before = rankIndex(record.good);
     const score = expired ? 0 : scoreOf(game);
-    const pay = expired ? 0 : Math.round(RANKS[before].pay * (BASE_SHARE + (1 - BASE_SHARE) * score));
+    const streak = streakOf(record);
+    const bonus = score >= GOOD_SCORE ? 1 + STREAK_BONUS * Math.min(streak, STREAK_MAX) : 1;
+    const pay = expired ? 0 : Math.round(RANKS[before].pay * (BASE_SHARE + (1 - BASE_SHARE) * score) * bonus * (rush ? 2 : 1));
     if (score >= GOOD_SCORE) record.good += 1;
+    record.streak = score >= GOOD_SCORE ? streak + 1 : 0;
+    record.streakAt = now();
     record.open = null;
     store.set(userId, record);
     const after = rankIndex(record.good);
@@ -203,7 +313,11 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
       // Good shifts left until the next rank, or 0 at the top.
       left: RANKS[after + 1] ? RANKS[after + 1].at - record.good : 0,
       nextTitle: RANKS[after + 1]?.title ?? null,
-      nextAt: record.nextAt,
+      rush: Boolean(rush),
+      streak: record.streak,
+      bonus,
+      shifts: record.shifts,
+      energy: energyOf(record),
     };
   }
 
@@ -251,6 +365,39 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
       game.since = now();
       return game.round === TILL_ROUNDS;
     },
+    pack(game, action, value) {
+      if (action !== 'pack' || !(value in game.tray) || game.picked.includes(value) || game.missed.includes(value)) return null;
+      if (game.tray[value] === game.wanted) game.picked.push(value);
+      else {
+        game.missed.push(value);
+        game.slips += 1;
+      }
+      game.late = now() > game.leavesAt;
+      return game.picked.length === PACK.wanted || game.slips > PACK.slips;
+    },
+    recipe(game, action, value) {
+      if (action === 'undo') {
+        if (!game.guess.length) return null;
+        game.guess.pop();
+        return false;
+      }
+      if (action !== 'mix' || !game.from.includes(value) || game.guess.includes(value)) return null;
+      game.guess.push(value);
+      if (game.guess.length < RECIPE.length) return false;
+      const exact = game.guess.filter((index, place) => game.secret[place] === index).length;
+      const near = game.guess.filter((index) => game.secret.includes(index)).length - exact;
+      game.guesses.push({ guess: game.guess, exact, near });
+      game.guess = [];
+      game.solved = exact === RECIPE.length;
+      return game.solved || game.guesses.length === RECIPE.tries;
+    },
+    pantry(game, action, value) {
+      if (action !== 'look' || !(value >= 0 && value < PANTRY.width * PANTRY.height) || game.looked.some((look) => look.cell === value)) return null;
+      const steps = Math.abs((value % PANTRY.width) - (game.at % PANTRY.width)) + Math.abs(Math.floor(value / PANTRY.width) - Math.floor(game.at / PANTRY.width));
+      game.looked.push({ cell: value, steps });
+      game.found = steps === 0;
+      return game.found || game.looked.length === PANTRY.tries;
+    },
   };
 
   /** @param {string} action @param {number} [value] */
@@ -265,7 +412,7 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     return { ok: true, done: false, view: view(record) };
   }
 
-  return { start, act, expire, clearCooldown };
+  return { start, act, expire, coffee, clearCooldown, energy: (userId) => energyOf(read(userId)) };
 }
 
 /** @type {ReturnType<typeof createWork> | undefined} */
@@ -273,4 +420,7 @@ let shared;
 // Made on first use, so tests that build their own never open the bot's database.
 const getWork = () => (shared ||= createWork());
 
-module.exports = { createWork, getWork, scoreOf, RANKS, INGREDIENTS, REAL_NOTE, COOLDOWN_MS, OPEN_MS, PATIENCE_MS, BASE_SHARE, TILL_ROUNDS };
+module.exports = {
+  createWork, getWork, scoreOf, RANKS, INGREDIENTS, PASTRIES, INTRUDERS, REAL_NOTE, REST_MS, ENERGY, OPEN_MS, PATIENCE_MS, BASE_SHARE, TILL_ROUNDS,
+  PACK, RECIPE, PANTRY, COFFEE, STREAK_MS, STREAK_BONUS, STREAK_MAX,
+};
