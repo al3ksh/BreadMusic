@@ -39,10 +39,10 @@ export const PALETTE: Record<string, string> = {
   N: '#a29ce5', // note
   n: '#ece9ff', // note shine
   M: '#6c66b8', // note shade
-  // A level meter's green, amber and red, which nothing in the scenery uses
-  Q: '#35c08a', // equalizer, low
-  U: '#f2c14e', // equalizer, mid
-  u: '#f0604d', // equalizer, high
+  // A level meter running hot from bottom to top, never green: that reads as something to pick up
+  Q: '#b8323a', // equalizer, low
+  U: '#f2c14e', // butter and gold notes, shaded
+  u: '#f0604d', // equalizer, mid
   q: '#fff1d6', // equalizer peak
   // Fried egg
   G: '#f7f3ea', // white
@@ -91,7 +91,7 @@ function joinSprites(parts: Sprite[], gap: number): Sprite {
   return sprite(rows);
 }
 
-/** Equalizer columns lit in two-row segments like a hardware meter, green up to red. */
+/** Equalizer columns lit in two-row segments like a hardware meter, hotter towards the top. */
 function equalizer(heights: number[]): Sprite {
   const height = Math.max(...heights);
   const rows = Array.from({ length: height }, (_, rowIndex) => heights.map((barHeight) => {
@@ -100,7 +100,7 @@ function equalizer(heights: number[]): Sprite {
     if (fromTop < 0) return '...';
     if (fromTop === 0) return 'qqq';
     if (fromBottom % 2 === 0) return '...';
-    const key = fromBottom <= 3 ? 'Q' : fromBottom <= 6 ? 'U' : 'u';
+    const key = fromBottom <= 3 ? 'Q' : fromBottom <= 6 ? 'u' : 'H';
     return key.repeat(3);
   }).join('.'));
   return sprite(rows);
@@ -317,6 +317,36 @@ export const OBSTACLE_SPRITES: Record<ObstacleKind, Sprite> = {
   wave: WAVE,
   steam: STEAM,
   fire: FIRE,
+};
+
+/** A sprite with a glowing rim. Only for show: what it is to run into stays the size it was. */
+function rimmed(image: Sprite, key: string, under = false): Sprite {
+  const solid = (x: number, y: number) => (image.rows[y]?.[x] ?? '.') !== '.';
+  return sprite(Array.from({ length: image.height + (under ? 2 : 1) }, (_, row) => Array.from({ length: image.width + 2 }, (__, column) => {
+    const x = column - 1;
+    const y = row - 1;
+    if (solid(x, y)) return image.rows[y][x];
+    return solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1) ? key : '.';
+  }).join('')));
+}
+
+/** Dark behind the gaps in a meter, so its rim goes round the lot and the segments still show. */
+function backed(image: Sprite): Sprite {
+  const solid = (x: number, y: number) => image.rows.slice(0, y + 1).some((row) => (row[x] ?? '.') !== '.');
+  return sprite(image.rows.map((row, y) => [...row].map((key, x) => (key === '.' && (solid(x, y) || (solid(x - 1, y) && solid(x + 1, y))) ? 'K' : key)).join('')));
+}
+
+/**
+ * How what stands or hangs along the road is drawn, one pixel out on each side. The rims say the same
+ * as on everything a boss throws: hot is to be jumped, cold is to be stayed under. Nothing to pick up has either.
+ */
+export const RIMMED: Partial<Record<ObstacleKind, Sprite>> = {
+  knife: rimmed(KNIFE, 'e'),
+  knives: rimmed(OBSTACLE_SPRITES.knives, 'e'),
+  toaster: rimmed(TOASTER, 'e'),
+  eq: rimmed(backed(OBSTACLE_SPRITES.eq), 'e'),
+  eqWide: rimmed(backed(OBSTACLE_SPRITES.eqWide), 'e'),
+  pan: rimmed(PAN, 'A', true),
 };
 
 /** The shots tumbling, a quarter turn at a time. The puff keeps its face up. */

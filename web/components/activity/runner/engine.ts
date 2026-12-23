@@ -62,7 +62,7 @@ const PAN_MARGIN = 0.09;
 const PERFECT_WINDOW = 0.055;
 const GOOD_WINDOW = 0.1;
 const JUMP_BUFFER = 0.1;
-/** The first jump. The beats before it count the player in. */
+/** The first jump, from wherever the run starts. The beats before it count the player in. */
 export const FIRST_PRESS_BEAT = 4;
 // Time a player needs between two jumps: the airtime plus a moment on the ground.
 const GROUND_TIME = 0.1;
@@ -98,6 +98,10 @@ const BREAKDOWN_JAR_FROM = 18;
 export const SHOT_SPEED = 1.25;
 /** Points for beating the first boss. Each one after is worth that much more again. */
 const BOSS_POINTS = 500;
+/** Points for reaching the first boss by the whole road rather than from its door, and so on up. */
+const ROAD_POINTS = 250;
+/** Jam in hand for whoever starts at the door. The road is worth up to three. */
+const DOOR_JARS = 1;
 /** Beats after a boss goes down with nothing in them that can hurt: time to enjoy it. */
 export const REST_BEATS = 4;
 
@@ -140,6 +144,33 @@ const MAX_SECTION = 1 + SONG_CYCLE.length * (ENDLESS_LAP + (MAX_BPM - SONG_BPM) 
 
 export function endless(section: number) {
   return lap(section) >= ENDLESS_LAP;
+}
+
+/** The beat a lap's road starts on. The first one has the intro in front of it. */
+export function roadStart(round: number) {
+  return round <= 0 ? 0 : (1 + round * SONG_CYCLE.length) * BEATS_PER_SECTION;
+}
+
+/** The beat a lap's boss comes in on. */
+export function fightStart(round: number) {
+  return (1 + round * SONG_CYCLE.length + SONG_CYCLE.indexOf('boss')) * BEATS_PER_SECTION;
+}
+
+/** Somewhere a new run can pick up from, and the laps whose bosses were already beaten by then. */
+export type Stop = { kind: 'door' | 'road' | 'endless'; beat: number; toasted: number[] };
+
+/**
+ * The last stop a run went past, if any: a boss's door, one phrase short of the fight with its
+ * butter still to come, or the road on from the last fight. The endless laps only have their start.
+ */
+export function lastStop(world: Pick<RunnerWorld, 'beat' | 'toasted'>): Stop | null {
+  const round = lap(Math.floor(world.beat / BEATS_PER_SECTION));
+  const { toasted } = world;
+  if (round >= ENDLESS_LAP) return { kind: 'endless', beat: roadStart(ENDLESS_LAP), toasted: toasted.filter((beaten) => beaten < ENDLESS_LAP) };
+  const door = fightStart(round) - PHRASE_BEATS;
+  // A boss it beat just before burning is still there to be beaten again from its door.
+  if (world.beat >= door) return { kind: 'door', beat: door, toasted: toasted.filter((beaten) => beaten < round) };
+  return round > 0 ? { kind: 'road', beat: roadStart(round), toasted } : null;
 }
 
 // Toast hitbox, relative to the toast's centre column.
@@ -213,6 +244,7 @@ export type RunnerCue =
   | { type: 'dodge'; points: number; event: RunnerEvent }
   | { type: 'hurt'; event: RunnerEvent; buttered: boolean }
   | { type: 'butter'; event: RunnerEvent; healed: boolean }
+  | { type: 'road'; points: number }
   | { type: 'throw' }
   | { type: 'splat' }
   | { type: 'furious' }
@@ -241,6 +273,8 @@ export type RunnerBoss = {
 
 export type RunnerWorld = {
   random: () => number;
+  /** Where the run began: 0, or the stop it picked up from. */
+  startBeat: number;
   songTime: number;
   beat: number;
   lift: number;
@@ -310,11 +344,13 @@ function weighted<T>(random: () => number, options: [T, number][]): T {
   return options[options.length - 1][0];
 }
 
-export function createWorld(seed = Math.floor(Math.random() * 2 ** 32)): RunnerWorld {
+export function createWorld(seed = Math.floor(Math.random() * 2 ** 32), from: Stop | null = null): RunnerWorld {
+  const startBeat = from?.beat ?? 0;
   return {
     random: seeded(seed),
-    songTime: 0,
-    beat: 0,
+    startBeat,
+    songTime: timeAtBeat(startBeat),
+    beat: startBeat,
     lift: 0,
     velocity: 0,
     bufferedUntil: -Infinity,
@@ -323,10 +359,10 @@ export function createWorld(seed = Math.floor(Math.random() * 2 ** 32)): RunnerW
     holding: false,
     glideTime: 0,
     events: [],
-    nextPhraseBeat: 0,
+    nextPhraseBeat: startBeat,
     lastPressTime: -Infinity,
     airtime: AIRTIME,
-    freeAt: timeAtBeat(FIRST_PRESS_BEAT),
+    freeAt: timeAtBeat(startBeat + FIRST_PRESS_BEAT),
     phrases: null,
     fight: null,
     nextId: 1,
@@ -339,13 +375,14 @@ export function createWorld(seed = Math.floor(Math.random() * 2 ** 32)): RunnerW
     met: 0,
     onBeat: 0,
     bestCombo: 0,
-    jars: 0,
+    jars: from?.kind === 'door' ? DOOR_JARS : 0,
     boss: null,
     bossOrder: [...BOSSES],
     bossesBeaten: 0,
     flawless: 0,
-    scratched: false,
-    toasted: [],
+    // Bosses beaten without a scratch only count on a run that came all the way.
+    scratched: from !== null,
+    toasted: [...(from?.toasted ?? [])],
     over: false,
   };
 }
@@ -751,7 +788,7 @@ function plan(world: RunnerWorld, untilBeat: number) {
       const beat = start + position;
       const index = loaded.indexOf(position);
       const volley = index < 0 ? undefined : { first: start + loaded[0], index, count: loaded.length };
-      if (step !== '.' && beat >= FIRST_PRESS_BEAT) placeStep(world, step, phrase.kinds[position], beat, volley);
+      if (step !== '.' && beat >= world.startBeat + FIRST_PRESS_BEAT) placeStep(world, step, phrase.kinds[position], beat, volley);
     });
     world.nextPhraseBeat = start + PHRASE_BEATS;
   }
@@ -911,6 +948,11 @@ function substep(world: RunnerWorld, dt: number, cues: RunnerCue[]) {
       if (part < 0) world.boss = null;
       else if (part === 0) enterBoss(world, section);
       cues.push({ type: 'section', section, kind: sectionKind(section) });
+      if (part === 0 && world.startBeat <= roadStart(lap(section))) {
+        const points = ROAD_POINTS * (lap(section) + 1);
+        world.score += points;
+        cues.push({ type: 'road', points });
+      }
     }
     bossBeat(world, cues);
   }

@@ -861,6 +861,15 @@ a { color: inherit; text-decoration: none; }
 
 .activity-runner-score span:first-child:not(:last-child) { color: #5f5c78; }
 
+.activity-runner-combo,
+.activity-runner-score { white-space: nowrap; }
+
+/* No room for both on a phone: the record makes way for the combo while there is one. */
+@media (max-width: 480px) {
+  .activity-runner-combo:not([data-active]) { position: absolute; pointer-events: none; transition: none; }
+  .activity-runner-combo[data-active] + .activity-runner-score span:first-child:not(:last-child) { display: none; }
+}
+
 .activity-runner-screen {
   position: relative;
   display: flex;
@@ -947,6 +956,27 @@ a { color: inherit; text-decoration: none; }
 .activity-runner-shelf b { font-size: 12px; line-height: 14px; font-weight: 700; }
 .activity-runner-shelf small { min-height: 26px; color: #8d8aa8; font-size: 11px; line-height: 13px; text-align: center; }
 
+/* The other way on after a run that got somewhere. Over the counter, so nothing moves to make room. */
+.activity-runner-over {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  z-index: 1;
+  min-height: 32px;
+  padding: 0 14px;
+  color: #d9dbe5;
+  background: #1b1b1e;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transform: translateX(-50%);
+  transition: border-color 150ms ease;
+}
+
+.activity-runner-over:focus-visible,
 .activity-runner-bread:focus-visible,
 .activity-runner-shelf button:focus-visible {
   outline: 2px solid rgba(162, 156, 229, 0.7);
@@ -954,6 +984,7 @@ a { color: inherit; text-decoration: none; }
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .activity-runner-over:hover { border-color: rgba(162, 156, 229, 0.6); }
   .activity-runner-bread:hover { background: #1b1b1e; border-color: rgba(255, 255, 255, 0.16); }
   .activity-runner-shelf button:not([aria-disabled]):hover { background: #1b1b1e; }
 }

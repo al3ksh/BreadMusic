@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createWorld, fightStart, press, release, step, timeAtBeat } from '../components/activity/runner/engine';
+import { isLong } from '../components/activity/runner/sprites';
 import { mockApi, status, track } from './mockApi';
 
 type PushStatus = (next: unknown) => void;
@@ -161,6 +163,84 @@ test('Space still jumps after the mouse was on the sound controls', async ({ pag
   await activity.getByRole('button', { name: 'Mute game sound' }).focus();
   await page.keyboard.press('Enter');
   await expect(activity.getByRole('button', { name: 'Unmute game sound' })).toBeFocused();
+});
+
+/** When to hold the jump, in seconds into a run, to get as far as a beat without a scratch. */
+function jumpsUntil(seed: number, beat: number) {
+  const world = createWorld(seed);
+  const jumps = new Map<number, [number, number]>();
+  while (world.beat < beat) {
+    for (const event of world.events) {
+      if (jumps.has(event.id) || event.type === 'overhead' || event.lift !== undefined || event.pressBeat >= beat) continue;
+      const at = timeAtBeat(event.pressBeat);
+      jumps.set(event.id, [at, at + (isLong(event.kind) ? 1.2 : 0.08)]);
+    }
+    for (const [from, to] of jumps.values()) {
+      if (from <= world.songTime && from > world.songTime - 1 / 60) press(world);
+      if (to <= world.songTime && to > world.songTime - 1 / 60) release(world);
+    }
+    step(world, 1 / 60, 300);
+  }
+  expect(world.scratched).toBe(false);
+  return [...jumps.values()];
+}
+
+test('A run that burns at the boss goes on from its door, or starts over', async ({ page }) => {
+  test.slow();
+  // Always the same run, and played on a clock of its own: it is a minute and a half to the boss.
+  await page.addInitScript(() => window.localStorage.setItem('bread-activity-runner-muted', '1'));
+  const activity = await openIdleActivity(page);
+  await activity.getByRole('button', { name: 'Play a round' }).click();
+  const runner = activity.locator('.activity-game-stage .activity-runner');
+  const board = runner.locator('.activity-runner-board');
+  const startOver = runner.getByRole('button', { name: 'Start over' });
+  await expect(runner).toBeFocused();
+  await page.clock.install();
+
+  const frame = page.frames().find((candidate) => candidate.url().includes('/activity'));
+  await frame?.evaluate((jumps) => {
+    // Only now: Next's own dev client cannot do without real ones while it loads.
+    Math.random = () => 0.25;
+    // Fewer frames to draw, and still two for every sixteenth.
+    window.requestAnimationFrame = (callback) => window.setTimeout(() => callback(performance.now()), 40);
+    const key = (type: string) => document.querySelector('.activity-runner')?.dispatchEvent(new KeyboardEvent(type, { code: 'Space', bubbles: true }));
+    key('keydown');
+    key('keyup');
+    for (const [from, to] of jumps) {
+      window.setTimeout(() => key('keydown'), from * 1000);
+      window.setTimeout(() => key('keyup'), to * 1000);
+    }
+  }, jumpsUntil(0.25 * 2 ** 32, fightStart(0)));
+  await expect(runner).toHaveAttribute('data-state', 'running');
+  const before = await board.boundingBox();
+  await page.clock.runFor(timeAtBeat(fightStart(0)) * 1000);
+  await expect(runner).toHaveAttribute('data-state', 'running');
+  await page.screenshot({ path: test.info().outputPath('door.png') });
+
+  await page.clock.runFor(16_000);
+  await expect(runner).toHaveAttribute('data-state', 'over');
+  await expect(runner.getByText("Tap to retry at the boss's door")).toBeVisible();
+  await expect(startOver).toBeVisible();
+  expect(await board.boundingBox()).toEqual(before);
+  await page.screenshot({ path: test.info().outputPath('burnt.png') });
+
+  // A tap or Space goes back to the door, from nothing.
+  await page.keyboard.press('Space');
+  await expect(runner).toHaveAttribute('data-state', 'running');
+  await expect(startOver).toHaveCount(0);
+  await page.clock.runFor(1500);
+  await page.screenshot({ path: test.info().outputPath('retry.png') });
+  await page.clock.runFor(20_000);
+  await expect(runner).toHaveAttribute('data-state', 'over');
+
+  // The button goes all the way back, and a run that gets nowhere has no stop to go on from.
+  await startOver.click();
+  await expect(runner).toHaveAttribute('data-state', 'running');
+  await expect(runner).toBeFocused();
+  await page.clock.runFor(12_000);
+  await expect(runner).toHaveAttribute('data-state', 'over');
+  await expect(runner.getByText(/^Burnt!/)).toBeVisible();
+  await expect(startOver).toHaveCount(0);
 });
 
 test('Breads are won, picked off the shelf and kept', async ({ page }) => {

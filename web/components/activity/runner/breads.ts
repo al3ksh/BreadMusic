@@ -8,8 +8,8 @@ export type BreadId = 'toast' | 'butter' | 'rye' | 'bagel' | 'croissant' | 'gold
 export type BreadPose = 'stand' | 'runA' | 'runB' | 'jump' | 'squash';
 export type Mood = 'calm' | 'happy' | 'worried';
 
-/** The most of each in any one run. Flawless is bosses beaten before the first hit landed. */
-export type RunnerRecord = { best: number; combo: number; bosses: number; flawless: number };
+/** The most of each in any one run. Flawless is bosses beaten before the first hit landed, far the last beat reached. */
+export type RunnerRecord = { best: number; combo: number; bosses: number; flawless: number; far: number };
 
 export type Bread = {
   id: BreadId;

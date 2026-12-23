@@ -4,9 +4,9 @@ import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, us
 import { Volume2, VolumeX } from 'lucide-react';
 import { DEFAULT_VOLUME, RunnerAudio, type RunnerSound } from './runner/audio';
 import { breadOf, BREADS, breadShadow, breadSprite, DEFAULT_BREAD, owns, type Bread, type RunnerRecord } from './runner/breads';
-import { accuracy, BEATS_PER_SECTION, bpmAt, createWorld, gliding, inFever, lap, multiplier, press, release, step, type RunnerCue, type RunnerWorld } from './runner/engine';
+import { accuracy, BEATS_PER_SECTION, bpmAt, createWorld, gliding, inFever, lap, lastStop, multiplier, press, release, step, type RunnerCue, type RunnerWorld, type Stop } from './runner/engine';
 import { newGifts, readGifts, seeGifts } from './runner/gifts';
-import { applyCues, clearFx, createFx, drawScene, shotCalls, smoulder, updateFx, type RunnerMode } from './runner/render';
+import { applyCues, clearFx, createFx, drawScene, passedFurthest, shotCalls, smoulder, updateFx, type RunnerMode } from './runner/render';
 import { drawSprite, TOAST_HEIGHT, TOAST_WIDTH } from './runner/sprites';
 
 // A rhythm runner for the Activity outage screens and the idle player: a slice of toast jumps
@@ -57,28 +57,38 @@ function readRecord(): RunnerRecord {
   const best = Number(readStored(BEST_KEY)) || 0;
   try {
     const stored = JSON.parse(readStored(RECORD_KEY) ?? '{}');
-    return { best, combo: Number(stored?.combo) || 0, bosses: Number(stored?.bosses) || 0, flawless: Number(stored?.flawless) || 0 };
+    return { best, combo: Number(stored?.combo) || 0, bosses: Number(stored?.bosses) || 0, flawless: Number(stored?.flawless) || 0, far: Number(stored?.far) || 0 };
   } catch {
-    return { best, combo: 0, bosses: 0, flawless: 0 };
+    return { best, combo: 0, bosses: 0, flawless: 0, far: 0 };
   }
 }
 
 function soundFor(cue: RunnerCue): RunnerSound | null {
   if (cue.type === 'judge') return cue.grade;
   if (cue.type === 'dodge') return 'good';
+  if (cue.type === 'road') return 'note';
   if (cue.type === 'note') return cue.event.item === 'butter' ? null : 'note';
   if (cue.type === 'section' || cue.type === 'beat' || cue.type === 'land') return null;
   if (cue.type !== 'fever') return cue.type;
   return cue.on ? 'fever' : 'feverEnd';
 }
 
-function hintFor(mode: RunnerMode, newBest: boolean) {
+/** Where a tap picks the run up again after it burnt. */
+const RETRY: Record<Stop['kind'], string> = {
+  door: "Tap to retry at the boss's door",
+  road: 'Tap to go on from the last boss',
+  endless: 'Tap to go on from Endless',
+};
+
+function hintFor(mode: RunnerMode, newBest: boolean, stop: Stop['kind'] | null) {
   switch (mode) {
     case 'idle':
       return 'Jump on the beat, hold to float. Space or tap to play';
     case 'paused':
       return 'Paused. Tap to continue';
     case 'over':
+      // The picture says it is a new best, and a longer line would wrap on a phone.
+      if (stop) return RETRY[stop];
       return newBest ? 'Burnt! New best. Tap to try again' : 'Burnt! Tap to try again';
     default:
       return '';
@@ -151,6 +161,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
   const viewRef = useRef({ scale: 1, width: 200, height: MIN_HEIGHT });
   const pressRef = useRef<(() => void) | null>(null);
   const releaseRef = useRef<(() => void) | null>(null);
+  const startOverRef = useRef<(() => void) | null>(null);
   const pauseRef = useRef<(() => void) | null>(null);
   const redrawRef = useRef<(() => void) | null>(null);
   const mutedRef = useRef(false);
@@ -160,12 +171,14 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
   const [best, setBest] = useState(0);
   const [newBest, setNewBest] = useState(false);
   const [result, setResult] = useState('');
+  /** Where the next run picks up, or null for the very start. */
+  const [stop, setStop] = useState<Stop['kind'] | null>(null);
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(DEFAULT_VOLUME);
   const breadRef = useRef(DEFAULT_BREAD);
   const shelfRef = useRef<HTMLDivElement | null>(null);
   const [bread, setBread] = useState(DEFAULT_BREAD);
-  const [record, setRecord] = useState<RunnerRecord>({ best: 0, combo: 0, bosses: 0, flawless: 0 });
+  const [record, setRecord] = useState<RunnerRecord>({ best: 0, combo: 0, bosses: 0, flawless: 0, far: 0 });
   const [gifts, setGifts] = useState<string[]>([]);
   /** The shelf of breads is open over the game. */
   const [choosing, setChoosing] = useState(false);
@@ -268,6 +281,9 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
     let held = false;
     let beaten = false;
     let unlocked: string | null = null;
+    let far = readRecord().far;
+    let furthest = false;
+    let nextStop: Stop | null = null;
 
     const changeMode = (next: RunnerMode) => {
       gameMode = next;
@@ -308,7 +324,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       const view = viewRef.current;
       ctx.setTransform(view.scale, 0, 0, view.scale, 0, 0);
       ctx.imageSmoothingEnabled = false;
-      drawScene(ctx, { world, fx, mode: gameMode, width: view.width, height: view.height, reducedMotion: motionQuery.matches, countdown, newBest: beaten, bread: breadRef.current, unlocked });
+      drawScene(ctx, { world, fx, mode: gameMode, width: view.width, height: view.height, reducedMotion: motionQuery.matches, countdown, far, newBest: beaten, bread: breadRef.current, unlocked });
     };
     redrawRef.current = draw;
 
@@ -318,13 +334,15 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       const higher = world.score > bestScore;
       beaten = higher && bestScore > 0;
       setNewBest(beaten);
+      nextStop = lastStop(world);
+      setStop(nextStop?.kind ?? null);
       setResult(`Score ${world.score}, ${accuracy(world)}% on the beat, best combo ${world.bestCombo}.`);
       const before = readRecord();
-      const after = { best: Math.max(before.best, world.score), combo: Math.max(before.combo, world.bestCombo), bosses: Math.max(before.bosses, world.bossesBeaten), flawless: Math.max(before.flawless, world.flawless) };
+      const after = { best: Math.max(before.best, world.score), combo: Math.max(before.combo, world.bestCombo), bosses: Math.max(before.bosses, world.bossesBeaten), flawless: Math.max(before.flawless, world.flawless), far: Math.max(before.far, far, world.beat) };
       const given = readGifts();
       const won = BREADS.filter((entry) => owns(entry, after, given) && !owns(entry, before, given));
       unlocked = won.at(-1)?.name ?? null;
-      writeStored(RECORD_KEY, JSON.stringify({ combo: after.combo, bosses: after.bosses, flawless: after.flawless }));
+      writeStored(RECORD_KEY, JSON.stringify({ combo: after.combo, bosses: after.bosses, flawless: after.flawless, far: after.far }));
       setRecord(after);
       if (won.length) {
         setFreshBreads((current) => [...current, ...won.map((entry) => entry.id)]);
@@ -353,6 +371,10 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       last = time;
       if (gameMode === 'running') {
         handleCues(step(world, dt, viewRef.current.width));
+        if (!furthest && far > world.startBeat && world.beat > far) {
+          furthest = true;
+          passedFurthest(fx, world, viewRef.current.height);
+        }
         if (gameMode === 'running') {
           const boss = world.bossOrder[lap(Math.floor(world.beat / BEATS_PER_SECTION))];
           audioRef.current?.update(world.songTime, {
@@ -395,8 +417,10 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       if (!frame) frame = window.requestAnimationFrame(loop);
     };
 
-    const begin = () => {
-      world = createWorld();
+    const begin = (from: Stop | null = null) => {
+      world = createWorld(undefined, from);
+      far = Math.max(far, readRecord().far);
+      furthest = false;
       unlocked = null;
       clearFx(fx);
       showScore();
@@ -413,7 +437,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
         onStartRef.current?.();
         begin();
       } else if (gameMode === 'over') {
-        begin();
+        begin(nextStop);
       } else if (gameMode === 'paused') {
         // Starts on a whole beat: three of them, then whatever was left of the one it stopped in.
         countdown = RESUME_BEATS + (world.beat - Math.floor(world.beat));
@@ -427,6 +451,10 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       } else {
         handleCues(press(world));
       }
+    };
+
+    startOverRef.current = () => {
+      if (gameMode === 'over' && performance.now() >= lockedUntil) begin();
     };
 
     releaseRef.current = () => {
@@ -453,6 +481,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       if (frame) window.cancelAnimationFrame(frame);
       pressRef.current = null;
       releaseRef.current = null;
+      startOverRef.current = null;
       pauseRef.current = null;
       redrawRef.current = null;
       audioRef.current?.close();
@@ -541,6 +570,8 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       if (event.code === 'Space' || event.code === 'ArrowUp' || event.code === 'KeyW') {
         event.preventDefault();
         if (!event.repeat) pressRef.current?.();
+      } else if (event.code === 'KeyR' && !event.repeat) {
+        startOverRef.current?.();
       } else if (event.code === 'KeyM' && !event.repeat) {
         toggleMuted();
       } else if (event.code === 'Escape' && modeRef.current !== 'running' && modeRef.current !== 'resuming' && onExitRef.current) {
@@ -641,6 +672,17 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       </div>
       <div ref={screenRef} className="activity-runner-screen">
         <canvas ref={canvasRef} role="img" aria-label="Toast rhythm runner. Jump on the beat with space or a tap." />
+        {mode === 'over' && stop && !choosing && (
+          <button
+            type="button"
+            className="activity-runner-over"
+            title="Start over (R)"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => startOverRef.current?.()}
+          >
+            Start over
+          </button>
+        )}
         {choosing && (
           <div ref={shelfRef} className="activity-runner-shelf" onPointerDown={(event) => event.stopPropagation()}>
             <div role="group" aria-label="Your bread">
@@ -664,7 +706,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
           </div>
         )}
       </div>
-      <p className="activity-runner-hint" aria-live="polite">{hintFor(mode, newBest)}{mode === 'over' && <span className="activity-runner-result"> {result}</span>}</p>
+      <p className="activity-runner-hint" aria-live="polite">{hintFor(mode, newBest, stop)}{mode === 'over' && <span className="activity-runner-result"> {result}</span>}</p>
       </div>
     </div>
   );

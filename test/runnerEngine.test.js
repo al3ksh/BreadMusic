@@ -21,15 +21,15 @@ const engine = load('engine');
 const { arrange, layersFor } = load('music');
 const { BOSSES, OPENING, RESTS, TURN } = load('bosses');
 const { BREADS, breadSprite, burntBread, owns } = load('breads');
-const { PALETTE, OBSTACLE_SPRITES, SHOT_TURNS, isLong, TOAST_HEIGHT, TOAST_WIDTH } = load('sprites');
+const { PALETTE, OBSTACLE_SPRITES, RIMMED, SHOT_TURNS, isLong, TOAST_HEIGHT, TOAST_WIDTH } = load('sprites');
 const FRAME = 1 / 60;
 /** The first fight: from its first beat to the first one after it. */
 const FIGHT = 7 * engine.BEATS_PER_SECTION;
 const FOUGHT = FIGHT + engine.BOSS_SECTIONS * engine.BEATS_PER_SECTION;
 
 /** Plays a run. `pressAt` gives the song time to jump for an event, or null to leave it alone. */
-function play(seed, { until, view = 250, tweak, pressAt = (event) => engine.timeAtBeat(event.pressBeat) }) {
-  const world = engine.createWorld(seed);
+function play(seed, { until, from = null, view = 250, tweak, pressAt = (event) => engine.timeAtBeat(event.pressBeat) }) {
+  const world = engine.createWorld(seed, from);
   const seen = new Set();
   const presses = [];
   const cues = [];
@@ -74,11 +74,64 @@ test('jumping on every beat clears any run without a scratch', () => {
 
 test('the count is over before the first jump is due', () => {
   const { countText } = load('render');
-  assert.deepEqual([0, 1, 2, 3].map(countText), ['3', '2', '1', 'GO']);
+  assert.deepEqual([0, 1, 2, 3].map((beat) => countText(beat)), ['3', '2', '1', 'GO']);
   assert.equal(countText(4), null);
   for (let seed = 0; seed < 25; seed += 1) {
     const { world } = play(seed, { until: 1 });
     assert.equal(world.events[0].pressBeat, 4);
+  }
+});
+
+test('a run picks up from the last stop it went past', () => {
+  const at = (beat, toasted = []) => engine.lastStop({ beat, toasted });
+  const door = FIGHT - 8;
+  assert.equal(at(0), null);
+  assert.equal(at(door - 1), null);
+  assert.deepEqual(at(door), { kind: 'door', beat: door, toasted: [] });
+  // Beaten or not, a run that burns before the fight's end goes back to the door of that fight.
+  assert.deepEqual(at(FOUGHT - 1, [0]), { kind: 'door', beat: door, toasted: [] });
+  assert.deepEqual(at(FOUGHT, [0]), { kind: 'road', beat: FOUGHT, toasted: [0] });
+  const second = engine.fightStart(1);
+  assert.deepEqual(at(second + 5, [0]), { kind: 'door', beat: second - 8, toasted: [0] });
+  const endless = engine.ENDLESS_SECTION * engine.BEATS_PER_SECTION;
+  for (const beat of [endless, endless + 900]) assert.deepEqual(at(beat, [0, 1, 2, 3]), { kind: 'endless', beat: endless, toasted: [0, 1, 2] });
+});
+
+test('from every stop there is a count in, a fair fight and no shortcut to the secret bread', () => {
+  const { countText } = load('render');
+  const stops = [0, 1, 2].flatMap((round) => [engine.fightStart(round), engine.roadStart(round + 1)]).map((beat) => engine.lastStop({ beat, toasted: [] }));
+  assert.deepEqual(stops.map(({ kind }) => kind), ['door', 'road', 'door', 'road', 'door', 'endless']);
+  for (const from of stops) {
+    assert.deepEqual([0, 1, 2, 3].map((beat) => countText(from.beat + beat, from.beat)), ['3', '2', '1', 'GO']);
+    for (let seed = 0; seed < 12; seed += 1) {
+      let first = Infinity;
+      const { world, count, cues } = play(seed, {
+        from,
+        until: from.beat + 290,
+        view: seed % 2 ? 250 : 150,
+        tweak: ({ events }) => { for (const event of events) first = Math.min(first, event.pressBeat); },
+      });
+      const label = `${from.kind} at ${from.beat}, seed ${seed}`;
+      assert.equal(world.over, false, label);
+      assert.equal(count('hurt'), 0, label);
+      assert.ok(first >= from.beat + 4 && first <= from.beat + 8, `${label}: first press at ${first - from.beat}`);
+      assert.equal(world.bossesBeaten, 1, label);
+      assert.equal(world.flawless, 0, label);
+      // Only the road pays for having come by it.
+      assert.equal(count('road'), from.kind === 'door' ? 0 : 1, label);
+      if (from.kind === 'door') {
+        assert.equal(first, from.beat + 4, label);
+        assert.equal(cues.find(({ type }) => type === 'butter')?.event.pressBeat, from.beat + 4, label);
+      }
+    }
+  }
+});
+
+test('starting at the door never pays as much as the whole road', () => {
+  for (let seed = 0; seed < 10; seed += 1) {
+    const whole = play(seed, { until: FOUGHT }).world.score;
+    const door = play(seed, { from: engine.lastStop({ beat: FIGHT, toasted: [] }), until: FOUGHT }).world.score;
+    assert.ok(door < whole - 1000, `seed ${seed}: ${door} against ${whole}`);
   }
 });
 
@@ -439,7 +492,7 @@ function bossPoses({ pose }) {
 }
 
 test('the art is made of whole rows in known colours', () => {
-  for (const image of [...Object.values(OBSTACLE_SPRITES), ...BOSSES.flatMap(({ looks }) => Object.values(looks)).flatMap(bossPoses)]) {
+  for (const image of [...Object.values(OBSTACLE_SPRITES), ...Object.values(RIMMED), ...BOSSES.flatMap(({ looks }) => Object.values(looks)).flatMap(bossPoses)]) {
     for (const row of image.rows) assert.equal(row.length, image.width);
     for (const key of image.rows.join('').replaceAll('.', '')) assert.ok(PALETTE[key], `unknown colour ${key}`);
   }

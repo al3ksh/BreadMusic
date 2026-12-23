@@ -19,6 +19,7 @@ import {
   feverLevel,
   fighting,
   fightPart,
+  fightStart,
   FIRST_PRESS_BEAT,
   FLURRY_SECONDS,
   FURIOUS_BEAT,
@@ -32,6 +33,7 @@ import {
   noteLift,
   panBottom,
   PX_PER_BEAT,
+  roadStart,
   sectionKind,
   TOAST_CENTER,
   TOAST_X,
@@ -56,6 +58,7 @@ import {
   JAM,
   NOTE,
   OBSTACLE_SPRITES,
+  RIMMED,
   SHOT_TURNS,
   textWidth,
   TOAST_HEIGHT,
@@ -102,6 +105,8 @@ export type RunnerScene = {
   reducedMotion: boolean;
   /** Beats left before a paused run picks up again. */
   countdown: number;
+  /** The furthest beat any run before this one got to. */
+  far: number;
   newBest: boolean;
   /** Which bread is running, and the name of one this run has just won. */
   bread: Bread;
@@ -274,6 +279,9 @@ export function applyCues(fx: RunnerFx, cues: RunnerCue[], world: RunnerWorld, w
         burst(fx, TOAST_CENTER, y + 12, 18, BUTTERY, 52, 12, 60, 0.8, true);
         break;
       }
+      case 'road':
+        fx.popups.push({ text: `ALL THE WAY +${cue.points}`, x: TOAST_CENTER + 26, y: toastTop(world, height) - 17, life: POPUP_LIFE * 2, color: FEVER });
+        break;
       case 'splat': {
         const x = bossLeft(world, width) + bossLook(world, width).width * 0.4;
         const y = feet - bossLook(world, width).height * 0.6;
@@ -870,13 +878,14 @@ function drawOverhead(ctx: CanvasRenderingContext2D, scene: RunnerScene, event: 
   }
   const { world, height, reducedMotion } = scene;
   const image = OBSTACLE_SPRITES.pan;
+  const rim = RIMMED.pan ?? image;
   const sway = reducedMotion || event.resolved ? 0 : Math.round(Math.sin(world.beat * Math.PI) * 0.8);
   const centre = Math.round(TOAST_CENTER + eventOffset(world, event));
   const left = centre - Math.floor(image.width / 2) + sway;
   const top = groundY(height) - panBottom() - image.height;
   ctx.fillStyle = '#4a4760';
   for (let y = 0; y < top; y += 2) ctx.fillRect(centre + Math.round((sway * y) / Math.max(1, top)), y, 1, 1);
-  drawOutlined(ctx, image, left, top);
+  drawOutlined(ctx, rim, left - 1, top - 1);
   // Its shadow on the counter shows where not to jump.
   ctx.fillStyle = SHADOW;
   ctx.fillRect(left + 2, groundY(height), image.width - 4, 1);
@@ -939,7 +948,9 @@ function drawObstacle(ctx: CanvasRenderingContext2D, scene: RunnerScene, event: 
   const top = groundY(scene.height) - image.height;
   ctx.fillStyle = SHADOW;
   ctx.fillRect(left, top + image.height, image.width, 1);
-  drawOutlined(ctx, image, left, top);
+  const rim = RIMMED[event.kind];
+  if (rim) drawOutlined(ctx, rim, left - 1, top - 1);
+  else drawOutlined(ctx, image, left, top);
   if (scene.reducedMotion) return;
 
   if (event.kind === 'toaster') {
@@ -1308,8 +1319,8 @@ function drawEffects(ctx: CanvasRenderingContext2D, fx: RunnerFx) {
   }
 }
 
-export function countText(beat: number) {
-  if (beat < FIRST_PRESS_BEAT) return resumeText(FIRST_PRESS_BEAT - 1, beat);
+export function countText(beat: number, startBeat = 0) {
+  if (beat < startBeat + FIRST_PRESS_BEAT) return resumeText(startBeat + FIRST_PRESS_BEAT - 1, beat);
   const section = Math.floor(beat / BEATS_PER_SECTION);
   const into = Math.floor(beat - section * BEATS_PER_SECTION);
   if (sectionKind(section) === 'breakdown' && into >= BEATS_PER_SECTION - 4) return String(BEATS_PER_SECTION - into);
@@ -1325,27 +1336,90 @@ function resumeText(stoppedAt: number, beat: number) {
 const ROAD_HEIGHT = 13;
 const ROAD_MIN_SCREEN = 86;
 
+/** A boss's face the size of a full stop: grey while it stands, gold once beaten. */
+function drawFace(ctx: CanvasRenderingContext2D, x: number, y: number, beaten: boolean) {
+  ctx.fillStyle = '#0b0a12';
+  ctx.fillRect(x - 1, y, 9, 7);
+  ctx.fillStyle = beaten ? FEVER : '#5d5a78';
+  ctx.fillRect(x, y, 7, 7);
+  ctx.fillStyle = beaten ? '#7a4a10' : BOSS_RED;
+  ctx.fillRect(x + 1, y + 2, 2, 1);
+  ctx.fillRect(x + 4, y + 2, 2, 1);
+  ctx.fillStyle = beaten ? '#7a4a10' : '#0b0a12';
+  ctx.fillRect(x + 1, y + 4, 5, 1);
+}
+
+/** Whether a beat is on the road rather than in a fight. */
+function onRoad(beat: number) {
+  return fightPart(Math.floor(beat / BEATS_PER_SECTION)) < 0;
+}
+
+/** Along the bottom edge, where a boss's health goes later: how far it still is to its door, and the furthest anyone got. */
+function drawProgress(ctx: CanvasRenderingContext2D, scene: RunnerScene, theme: Theme) {
+  const { world, width, height, mode, far } = scene;
+  if ((mode !== 'running' && mode !== 'paused' && mode !== 'resuming') || !onRoad(world.beat)) return;
+  const round = lap(Math.floor(world.beat / BEATS_PER_SECTION));
+  const from = roadStart(round);
+  const to = fightStart(round);
+  const left = 5;
+  const top = height - 5;
+  const length = width - left - 14;
+  const at = (beat: number) => Math.round((length * (beat - from)) / (to - from));
+  ctx.fillStyle = '#0b0a12';
+  ctx.fillRect(left - 1, top - 1, length + 2, 4);
+  ctx.fillStyle = METER_EMPTY;
+  ctx.fillRect(left, top, length, 2);
+  ctx.fillStyle = mix(theme.accent, '#ffffff', 0.2);
+  ctx.fillRect(left, top, at(world.beat), 2);
+  if (far > from && far < to) {
+    ctx.fillStyle = '#0b0a12';
+    ctx.fillRect(left + at(far) - 1, top - 2, 3, 5);
+    ctx.fillStyle = FEVER;
+    ctx.fillRect(left + at(far), top - 2, 1, 4);
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(left + at(world.beat) - 1, top - 1, 2, 4);
+  drawFace(ctx, left + length + 1, height - 8, false);
+}
+
+/** A line across the road at the furthest any run has got, behind everything that matters. */
+function drawFurthest(ctx: CanvasRenderingContext2D, scene: RunnerScene) {
+  const { world, width, height, mode, far } = scene;
+  if (mode === 'idle' || far <= world.startBeat || !onRoad(far)) return;
+  const x = Math.round(TOAST_CENTER + (far - world.beat) * PX_PER_BEAT);
+  const text = 'BEST';
+  if (x < -10 || x > width + 10) return;
+  const ground = groundY(height);
+  const top = Math.max(18, ground - 46);
+  ctx.fillStyle = FEVER;
+  ctx.globalAlpha = 0.7;
+  for (let y = top + 8; y < ground; y += 3) ctx.fillRect(x, y, 1, 2);
+  ctx.globalAlpha = 1;
+  drawText(ctx, text, x - Math.floor(textWidth(text) / 2), top, FEVER);
+}
+
+/** Says so when a run goes past the furthest one so far. Not in a fight, which has enough going on. */
+export function passedFurthest(fx: RunnerFx, world: RunnerWorld, height: number) {
+  if (!onRoad(world.beat)) return;
+  fx.popups.push({ text: 'FURTHEST YET!', x: TOAST_CENTER + 18, y: toastTop(world, height) - 17, life: POPUP_LIFE * 2, color: FEVER });
+}
+
 /** The way to the third boss, the ones met on it, and how far along it the toast got. */
 function drawRoad(ctx: CanvasRenderingContext2D, world: RunnerWorld, left: number, top: number, length: number) {
   const at = (beat: number) => Math.round((length * beat) / (ENDLESS_SECTION * BEATS_PER_SECTION));
   const got = at(world.beat);
+  const began = at(world.startBeat);
   ctx.fillStyle = METER_EMPTY;
   ctx.fillRect(left, top + 7, length, 1);
+  // What an earlier run covered is there, only fainter.
+  ctx.fillStyle = mix(METER_EMPTY, FEVER, 0.4);
+  ctx.fillRect(left, top + 7, began, 1);
   ctx.fillStyle = FEVER;
-  ctx.fillRect(left, top + 7, got, 1);
+  ctx.fillRect(left + began, top + 7, got - began, 1);
   for (let round = 0; round < ENDLESS_LAP; round += 1) {
     // Each one stands where its fight ends.
     const x = left + at((1 + ((round + 1) * (ENDLESS_SECTION - 1)) / ENDLESS_LAP) * BEATS_PER_SECTION) - 4;
-    const beaten = world.toasted.includes(round);
-    ctx.fillStyle = '#0b0a12';
-    ctx.fillRect(x - 1, top + 4, 9, 7);
-    ctx.fillStyle = beaten ? FEVER : '#5d5a78';
-    ctx.fillRect(x, top + 4, 7, 7);
-    ctx.fillStyle = beaten ? '#7a4a10' : BOSS_RED;
-    ctx.fillRect(x + 1, top + 6, 2, 1);
-    ctx.fillRect(x + 4, top + 6, 2, 1);
-    ctx.fillStyle = beaten ? '#7a4a10' : '#0b0a12';
-    ctx.fillRect(x + 1, top + 8, 5, 1);
+    drawFace(ctx, x, top + 4, world.toasted.includes(round));
   }
   // A crumb of toast over the spot.
   ctx.fillStyle = '#ffffff';
@@ -1398,7 +1472,7 @@ function drawCountIn(ctx: CanvasRenderingContext2D, scene: RunnerScene) {
   const { world, width, mode, countdown } = scene;
   // Coming back from a pause counts in the same way, on the beats that lead up to where it stopped.
   const beat = mode === 'resuming' ? world.beat - countdown : world.beat;
-  const text = mode === 'running' ? countText(beat) : mode === 'resuming' ? resumeText(world.beat, beat) : null;
+  const text = mode === 'running' ? countText(beat, world.startBeat) : mode === 'resuming' ? resumeText(world.beat, beat) : null;
   if (!text) return;
   const fade = beat - Math.floor(beat);
   if (fade > 0.7) return;
@@ -1450,6 +1524,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: RunnerScene) {
   }
   // Behind the counter, so a beaten one drops out of sight past its edge.
   drawBoss(ctx, scene, pulse);
+  drawFurthest(ctx, scene);
   drawCounter(ctx, scene, theme, pulse, fever);
   for (const event of world.events) {
     if (event.type === 'obstacle') drawMarker(ctx, scene, event);
@@ -1468,6 +1543,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: RunnerScene) {
   drawFeverSparkles(ctx, scene);
   drawEffects(ctx, fx);
   drawBossBar(ctx, scene, theme);
+  drawProgress(ctx, scene, theme);
   drawCountIn(ctx, scene);
   drawSectionBanner(ctx, scene, theme);
   drawFeverMeter(ctx, scene, pulse);
