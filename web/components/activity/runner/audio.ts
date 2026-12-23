@@ -27,9 +27,9 @@ const STEPS_PER_SECTION = BEATS_PER_SECTION * STEPS_PER_BEAT;
 const ECHO_BEATS = 0.75;
 const LAYER_LEVEL: Record<Layer, number> = { base: 1, groove: 0.9, lead: 1, full: 0.85, fever: 0.8 };
 
-export type RunnerSound = 'jump' | 'perfect' | 'good' | 'offbeat' | 'note' | 'hurt' | 'crash' | 'tick' | 'fever' | 'feverEnd' | 'bossHit' | 'bossDown';
-/** A boss's shot leaving it, on a beat. */
-export type ShotCall = { beat: number; shot: 'low' | 'high' | 'long' };
+export type RunnerSound = 'jump' | 'perfect' | 'good' | 'offbeat' | 'note' | 'hurt' | 'crash' | 'tick' | 'fever' | 'feverEnd' | 'bossHit' | 'bossDown' | 'butter' | 'throw' | 'splat' | 'furious';
+/** A boss's shot leaving it, on a beat, or one of a volley being loaded, `step` along. */
+export type ShotCall = { beat: number; shot: 'low' | 'high' | 'long' | 'slam' | 'load'; step?: number };
 export type RunnerMix = { combo: number; fever: boolean; fight?: Fight; calls: ShotCall[] };
 
 function frequency(midi: number) {
@@ -231,7 +231,7 @@ export class RunnerAudio {
       if (this.muted || at < this.ctx.currentTime + 0.005) continue;
       this.playStep(step, at);
       for (const call of mix.calls) {
-        if (call.beat * STEPS_PER_BEAT === step && mix.fight) this.call(mix.fight.boss, call.shot, at, chordAt(call.beat, mix.fight));
+        if (call.beat * STEPS_PER_BEAT === step && mix.fight) this.call(mix.fight.boss, call, at, chordAt(call.beat, mix.fight));
       }
     }
   }
@@ -302,6 +302,25 @@ export class RunnerAudio {
         this.blip('square', 523, now, 0.05, 0.035, out, 392);
         this.blip('triangle', 1390, now, 0.09, 0.05, out, 1320);
         break;
+      case 'butter':
+        // Something warm: a slow chord with a sizzle under it.
+        [6, 7, 8, 9].forEach((degree, index) => this.blip('triangle', tone(degree), now + index * 0.06, 0.4, 0.11, out));
+        this.noiseHit(now, 0.35, 0.05, 'highpass', 5200, out, { music: false });
+        break;
+      case 'throw':
+        this.noiseHit(now, 0.28, 0.12, 'bandpass', 700, out, { sweepTo: 2600, q: 1.5, music: false });
+        break;
+      case 'splat':
+        this.noiseHit(now, 0.22, 0.5, 'lowpass', 1500, out, { sweepTo: 180, music: false });
+        this.blip('sine', 260, now, 0.16, 0.26, out, 70);
+        this.blip(this.pulse, tone(12), now + 0.05, 0.12, 0.06, out);
+        break;
+      case 'furious':
+        // A roar: two saws growling against each other, over gravel.
+        this.blip('sawtooth', 92, now, 0.95, 0.17, out, 58);
+        this.blip('sawtooth', 97, now, 0.95, 0.17, out, 54);
+        this.noiseHit(now, 0.9, 0.34, 'bandpass', 900, out, { sweepTo: 260, q: 0.9, music: false });
+        break;
       case 'bossDown':
         this.noiseHit(now, 0.7, 0.42, 'lowpass', 4200, out, { sweepTo: 140, music: false });
         this.blip('square', 220, now, 0.5, 0.1, out, 45);
@@ -344,8 +363,19 @@ export class RunnerAudio {
    * so it is still there when the music steps aside for the bot, but stops with the music: it is
    * sent off ahead in the same way, and a pause must not leave one behind.
    */
-  private call(boss: BossId, shot: ShotCall['shot'], at: number, chord: Chord) {
+  private call(boss: BossId, { shot, step = 0 }: ShotCall, at: number, chord: Chord) {
     const out = [this.effects];
+    if (shot === 'load') {
+      // Cocked one after another, each a step up.
+      this.blip(this.softPulse, frequency(chordTone(chord, 6 + step)), at, 0.07, 0.09, out, undefined, true);
+      this.noiseHit(at, 0.025, 0.09, 'highpass', 4000, out);
+      return;
+    }
+    if (shot === 'slam') {
+      this.blip('sine', 130, at, 0.34, 0.42, out, 38, true);
+      this.noiseHit(at, 0.3, 0.42, 'lowpass', 900, out, { sweepTo: 120 });
+      return;
+    }
     const hz = frequency(chordTone(chord, shot === 'high' ? 8 : 3));
     if (shot === 'long') {
       const steam = boss === 'kettle';

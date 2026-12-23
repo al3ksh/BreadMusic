@@ -88,6 +88,7 @@ services:
       - ALERT_DISK_MIN_MB=${ALERT_DISK_MIN_MB:-512}
       - ALERT_RSS_MAX_MB=${ALERT_RSS_MAX_MB:-650}
       - ACTIVITY_ENABLED=${ACTIVITY_ENABLED:-true}
+      - BETA_TESTER_IDS=${BETA_TESTER_IDS:-}
       - PLAYER_EMOJI_IDS=${PLAYER_EMOJI_IDS:-}
       - NODE_ENV=production
     volumes:

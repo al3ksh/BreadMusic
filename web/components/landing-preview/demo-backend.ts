@@ -552,6 +552,7 @@ export function createDemoBackend(host: DemoHost, originalFetch: typeof fetch = 
     if (path === '/api/activity/config') return json({ enabled: true, clientId: 'demo' });
     if (path === '/api/activity/token') return json({ access_token: 'demo' });
     if (path === '/api/healthz') return json({ discord: { ok: true }, lavalink: { ok: true } });
+    if (path === '/api/activity/breads') return json({ breads: [] });
     const match = path.match(/^\/api\/guilds\/demo(\/.*)$/);
     if (!match) throw new DemoError(404, 'Not found');
     const rest = match[1];

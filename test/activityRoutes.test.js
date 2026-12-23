@@ -6,7 +6,7 @@ const { createActivityRouter } = require('../src/routes/activity');
 const { isAllowedActivityArtworkHost } = require('../src/api/playerSnapshot');
 const { createFixedWindowRateLimiter } = require('../src/utils/rateLimit');
 
-const ENV_KEYS = ['ACTIVITY_ENABLED', 'ACTIVITY_DEBUG_FAILURE', 'DISCORD_CLIENT_ID', 'DISCORD_CLIENT_SECRET'];
+const ENV_KEYS = ['ACTIVITY_ENABLED', 'ACTIVITY_DEBUG_FAILURE', 'DISCORD_CLIENT_ID', 'DISCORD_CLIENT_SECRET', 'BETA_TESTER_IDS'];
 const originalEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
 function resetEnv() {
   for (const key of ENV_KEYS) delete process.env[key];
@@ -40,7 +40,7 @@ async function fakeDiscord() {
   return { ...(await listen(app)), exchanges };
 }
 
-async function withActivityApp({ discordApi = 'http://127.0.0.1:9', artworkMax = 10, tokenMax = 10, artworkMaxBytes = 1024 } = {}, callback) {
+async function withActivityApp({ discordApi = 'http://127.0.0.1:9', artworkMax = 10, tokenMax = 10, artworkMaxBytes = 1024, getOwnerId, resolveAuth } = {}, callback) {
   const app = express();
   app.use(express.json());
   app.use(createActivityRouter({
@@ -49,6 +49,8 @@ async function withActivityApp({ discordApi = 'http://127.0.0.1:9', artworkMax =
     artworkRateLimit: createFixedWindowRateLimiter({ windowMs: 60_000, max: artworkMax }),
     tokenRateLimit: createFixedWindowRateLimiter({ windowMs: 60_000, max: tokenMax }),
     isAllowedArtworkHost: isAllowedActivityArtworkHost,
+    getOwnerId,
+    resolveAuth,
   }));
   const { server, url } = await listen(app);
   const request = (pathname, init) => fetch(`${url}${pathname}`, init);
@@ -93,6 +95,29 @@ test('the activity config reports whether it is on and only known debug failures
 
     process.env.ACTIVITY_DEBUG_FAILURE = '<script>';
     assert.equal((await (await request('/api/activity/config')).json()).debugFailure, null);
+  });
+});
+
+test('breads are handed to the application owner and to listed beta testers only', async () => {
+  let asked = 0;
+  const as = (id) => ({ headers: { 'x-user': id } });
+  const resolveAuth = async (req) => (req.get('x-user') ? { activityUser: { id: req.get('x-user') } } : { error: 'Not authenticated' });
+  await withActivityApp({ resolveAuth, getOwnerId: async () => { asked += 1; return 'owner'; } }, async ({ request }) => {
+    const breads = async (id) => (await (await request('/api/activity/breads', as(id))).json()).breads;
+    assert.equal((await request('/api/activity/breads')).status, 401);
+    assert.deepEqual(await breads('owner'), ['golden', 'beta']);
+    assert.deepEqual(await breads('tester'), []);
+    process.env.BETA_TESTER_IDS = ' tester, another ,';
+    assert.deepEqual(await breads('tester'), ['beta']);
+    assert.deepEqual(await breads('someone'), []);
+    assert.equal(asked, 1);
+  });
+  // With Discord not answering there is no list at all, so nobody loses a bread over it.
+  let down = true;
+  await withActivityApp({ resolveAuth, getOwnerId: async () => { if (down) throw new Error('down'); return 'owner'; } }, async ({ request }) => {
+    assert.equal((await request('/api/activity/breads', as('owner'))).status, 503);
+    down = false;
+    assert.equal((await request('/api/activity/breads', as('owner'))).status, 200);
   });
 });
 

@@ -4,12 +4,12 @@
 
 import { sprite, type Sprite } from './sprites';
 
-export type BreadId = 'toast' | 'butter' | 'rye' | 'bagel' | 'croissant';
+export type BreadId = 'toast' | 'butter' | 'rye' | 'bagel' | 'croissant' | 'golden' | 'beta';
 export type BreadPose = 'stand' | 'runA' | 'runB' | 'jump' | 'squash';
 export type Mood = 'calm' | 'happy' | 'worried';
 
-/** The most of each in any one run. */
-export type RunnerRecord = { best: number; combo: number; bosses: number };
+/** The most of each in any one run. Flawless is bosses beaten before the first hit landed. */
+export type RunnerRecord = { best: number; combo: number; bosses: number; flawless: number };
 
 export type Bread = {
   id: BreadId;
@@ -17,6 +17,12 @@ export type Bread = {
   /** How to get it, for whoever has not. */
   goal: string;
   unlocked: (record: RunnerRecord) => boolean;
+  /** Says neither what it is nor how to get it until it is won. */
+  secret?: boolean;
+  /** Only ever handed out, so nobody else gets to see there is one. */
+  gift?: boolean;
+  /** Catches the light. */
+  shiny?: boolean;
   /** The body has its own hole where the others have a mouth. */
   hole?: boolean;
   body: string[];
@@ -123,9 +129,57 @@ export const BREADS: Bread[] = [
       '.OOO....OOO.',
     ],
   },
+  {
+    id: 'golden',
+    name: 'Golden',
+    goal: 'Good luck',
+    unlocked: (record) => record.flawless >= 3,
+    secret: true,
+    shiny: true,
+    // The plain toast in solid gold, with a gleam across it.
+    body: [
+      '..tttttttt..',
+      '.tmmmmmmZpt.',
+      'tmZZZZmmZZpt',
+      'tmZZZmmZZZpt',
+      'tmZZmmZZZZpt',
+      'tmZmmZZZZZpt',
+      'tZmmZZZZZZpt',
+      'tZmZZZZZZppt',
+      'tZZZZZZZpppt',
+      '.tppppppppt.',
+      '..tttttttt..',
+    ],
+  },
+  {
+    id: 'beta',
+    name: 'Beta tester',
+    goal: '',
+    unlocked: () => false,
+    gift: true,
+    // Bread's own lilac, still taped up from the workshop.
+    body: [
+      '..KKKKKKKK..',
+      '.KnnnnnnNNK.',
+      'KYYKKYYKKYYK',
+      'KYKKYYKKYYKK',
+      'KnNNNNNNNNMK',
+      'KNNNNNNNNNMK',
+      'KNNNNNNNNNMK',
+      'KNNNNNNNNMMK',
+      'KNMNNNNNMMMK',
+      '.KMMMMMMMMK.',
+      '..KKKKKKKK..',
+    ],
+  },
 ];
 
 export const DEFAULT_BREAD = BREADS[0];
+
+/** Won on this device, or handed to whoever is playing. */
+export function owns(bread: Bread, record: RunnerRecord, gifts: string[]) {
+  return bread.unlocked(record) || gifts.includes(bread.id);
+}
 
 export function breadOf(id: string | null | undefined) {
   return BREADS.find((bread) => bread.id === id) ?? DEFAULT_BREAD;
@@ -156,13 +210,14 @@ const LEGS: Record<BreadPose, string[]> = {
 const SINGE: Record<string, string> = {
   C: 'V', c: 'C', B: 'j', b: 'd', d: 'J', P: 'J',
   F: 'c', f: 'j', 2: '1', 3: '2', 4: '3', 5: '1', 6: 'j', 7: 'C', 8: 'V', 9: 'c',
+  t: 'O', p: 'V', Z: 'C', m: 'c', n: 'N', N: 'M', M: 'a', Y: 'C',
 };
 const SINGE_SPOTS: Dot[] = [[8, 2, 'x'], [9, 2, 'x'], [9, 3, 'x'], [7, 2, 'y'], [8, 3, 'y'], [2, 8, 'x'], [3, 8, 'y']];
 
 // Burnt through: crosses for eyes, a flat mouth and a few live embers.
-const LIT_KEYS = new Set(['b', 'c', 'f', 'F', '4', '6', '9']);
-const DARK_KEYS = new Set(['d', '5', '8']);
-const EDGE_KEYS = new Set(['O', '1']);
+const LIT_KEYS = new Set(['b', 'c', 'f', 'F', '4', '6', '9', 'm', 'n', 'Y']);
+const DARK_KEYS = new Set(['d', '5', '8', 'p', 'M']);
+const EDGE_KEYS = new Set(['O', '1', 't', 'K']);
 const BURNT_FACE: Dot[] = [
   ...[2, 7].flatMap((left): Dot[] => [[left, 4, 'g'], [left + 2, 4, 'g'], [left + 1, 5, 'g'], [left, 6, 'g'], [left + 2, 6, 'g']]),
   [5, 8, 'g'], [6, 8, 'g'], [5, 2, 'e'], [7, 9, 'e'],

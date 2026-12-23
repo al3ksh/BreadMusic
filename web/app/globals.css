@@ -918,9 +918,10 @@ a { color: inherit; text-decoration: none; }
 
 .activity-runner-shelf > div {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 6px;
-  width: min(560px, 100%);
+  width: min(660px, 100%);
   margin: auto;
 }
 
@@ -959,7 +960,7 @@ a { color: inherit; text-decoration: none; }
 
 /* On a phone the names and goals need the whole line. */
 @media (max-width: 560px) {
-  .activity-runner-shelf > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .activity-runner-shelf > div { grid-auto-flow: row; gap: 2px; }
   .activity-runner-shelf button { display: grid; grid-template-columns: 24px auto minmax(0, 1fr); gap: 8px; min-height: 36px; padding: 4px 8px; }
   .activity-runner .activity-runner-shelf canvas { width: 24px; height: 26px; }
   .activity-runner-shelf small { min-height: 0; text-align: right; }

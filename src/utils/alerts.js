@@ -1,6 +1,7 @@
 // @ts-check
 const fs = require('node:fs');
 const path = require('node:path');
+const { fetchApplicationOwnerId } = require('./applicationOwner');
 
 const DEFAULT_FAILURE_THRESHOLD = 3;
 const DEFAULT_DISK_MIN_MB = 512;
@@ -113,11 +114,8 @@ function createDmTransport(client, userId, { logger = () => {} } = {}) {
     if (!client?.isReady?.()) throw new Error('client not ready for DM');
 
     if (!resolvedUserId) {
-      const application = await client.application.fetch();
-      const owner = application?.owner;
-      const ownerId = owner?.ownerId ?? owner?.id ?? null;
-      if (!ownerId) throw new Error('no alert DM recipient configured');
-      resolvedUserId = String(ownerId);
+      resolvedUserId = await fetchApplicationOwnerId(client);
+      if (!resolvedUserId) throw new Error('no alert DM recipient configured');
       logger(`[Alerts] DM recipient resolved from the application owner (${resolvedUserId}).`);
     }
 

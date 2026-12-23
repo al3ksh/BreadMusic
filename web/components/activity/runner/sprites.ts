@@ -60,6 +60,19 @@ export const PALETTE: Record<string, string> = {
   8: '#b06a28', // golden bake, shaded
   9: '#f3bd6b', // golden bake, lit
   D: '#8fd0ff', // sweat
+  // What flies overhead: cold where everything to jump is hot
+  A: '#74d4ff', // rim
+  I: '#4f7fe0', // body
+  a: '#22336b', // body, shaded
+  L: '#e2f5ff', // shine
+  // Jam
+  i: '#b3245c', // jam
+  k: '#f0709c', // jam shine
+  // Solid gold
+  t: '#6b4208', // outline
+  p: '#c8860d', // shade
+  Z: '#f6b61c', // gold
+  m: '#ffe680', // lit
 };
 
 export type Sprite = { rows: string[]; width: number; height: number };
@@ -212,6 +225,57 @@ const FIREBALL = sprite([
   '..eeeee..',
 ]);
 
+/** The one that stays up: the same thing in cold colours, so it never looks like one to jump. */
+function cold(image: Sprite) {
+  const swap: Record<string, string> = { e: 'A', y: 'I', x: 'a', z: 'a', g: 'L', w: 'L', s: 'D', H: 'I', F: 'L', X: 'a' };
+  return recolored(image, swap);
+}
+const SLICE_HIGH = cold(SLICE);
+const PUFF_HIGH = cold(PUFF);
+const FIREBALL_HIGH = cold(FIREBALL);
+
+// What a slam sends along the counter, curling over as it comes.
+const WAVE = sprite([
+  '...eee.....',
+  '..eFFHee...',
+  '.eFFeeHHe..',
+  '.eFe..eHHe.',
+  'eFFe...eHHe',
+  'eFHHe.eHHHe',
+  'eFHHHeHHHHe',
+  'eHHHHHHHHHe',
+]);
+const WAVE_LOW = sprite([
+  '...........',
+  '...eeee....',
+  '..eFFHHe...',
+  '.eFFeeHHe..',
+  'eFFe..eHHe.',
+  'eFHHe.eHHHe',
+  'eFHHHeHHHHe',
+  'eHHHHHHHHHe',
+]);
+
+export const JAM = sprite([
+  '.KKKKK.',
+  'KRwRwRK',
+  '.KKKKK.',
+  'KkkiiiK',
+  'KkwwwiK',
+  'KiwwwiK',
+  'KiiiiiK',
+  '.KKKKK.',
+]);
+export const BUTTER = sprite([
+  '...KKKKKKK...',
+  '..KffffFFFK..',
+  '..KfFFFFFFK..',
+  '..KFFFFFFUK..',
+  'KKKKKKKKKKKKK',
+  'KsssssSSSSSTK',
+  '.KKKKKKKKKKK.',
+]);
+
 function turns(image: Sprite) {
   const all = [image];
   while (all.length < 4) all.push(quarterTurn(all[all.length - 1]));
@@ -232,7 +296,7 @@ const STEAM = columns(LONG_WIDTH, (x) => (x === 0 || x === LONG_WIDTH - 1 ? 2 : 
 const FIRE = columns(LONG_WIDTH, (x) => (x === 0 || x === LONG_WIDTH - 1 ? 2 : [3, 4, 6, 5, 3, 2][x % 6]), 6, (fromTop) => (fromTop === 0 ? 'u' : fromTop === 1 ? 'e' : fromTop < 4 ? 'H' : 'F'));
 
 /** What a boss lobs. Each comes along the counter or overhead. */
-export type ShotKind = 'slice' | 'sliceHigh' | 'puff' | 'puffHigh' | 'fireball' | 'fireballHigh';
+export type ShotKind = 'wave' | 'slice' | 'sliceHigh' | 'puff' | 'puffHigh' | 'fireball' | 'fireballHigh';
 export type ObstacleKind = ShotKind | 'steam' | 'fire' | 'knife' | 'knives' | 'toaster' | 'eq' | 'eqWide' | 'grill' | 'grillLong' | 'pan';
 
 export const OBSTACLE_SPRITES: Record<ObstacleKind, Sprite> = {
@@ -245,11 +309,12 @@ export const OBSTACLE_SPRITES: Record<ObstacleKind, Sprite> = {
   grillLong: grill(96),
   pan: PAN,
   slice: SLICE,
-  sliceHigh: SLICE,
+  sliceHigh: SLICE_HIGH,
   puff: PUFF,
-  puffHigh: PUFF,
+  puffHigh: PUFF_HIGH,
   fireball: FIREBALL,
-  fireballHigh: FIREBALL,
+  fireballHigh: FIREBALL_HIGH,
+  wave: WAVE,
   steam: STEAM,
   fire: FIRE,
 };
@@ -257,11 +322,12 @@ export const OBSTACLE_SPRITES: Record<ObstacleKind, Sprite> = {
 /** The shots tumbling, a quarter turn at a time. The puff keeps its face up. */
 export const SHOT_TURNS: Record<ShotKind, Sprite[]> = {
   slice: turns(SLICE),
-  sliceHigh: turns(SLICE),
+  sliceHigh: turns(SLICE_HIGH),
   puff: [PUFF],
-  puffHigh: [PUFF],
+  puffHigh: [PUFF_HIGH],
   fireball: turns(FIREBALL),
-  fireballHigh: turns(FIREBALL),
+  fireballHigh: turns(FIREBALL_HIGH),
+  wave: [WAVE, WAVE_LOW],
 };
 
 export function isShot(kind: ObstacleKind | null): kind is ShotKind {
@@ -269,6 +335,14 @@ export function isShot(kind: ObstacleKind | null): kind is ShotKind {
 }
 
 /** Too long for a plain jump, so the button has to be held. */
+/** A sprite with some of its colours swapped. */
+export function recolored(image: Sprite, swap: Record<string, string>) {
+  return sprite(image.rows.map((row) => [...row].map((key) => swap[key] ?? key).join('')));
+}
+
+/** A note to hit a winded boss with. */
+export const COUNTER_NOTE = recolored(NOTE, { N: 'F', n: 'f', M: 'U' });
+
 export function isLong(kind: ObstacleKind | null) {
   return kind === 'grill' || kind === 'grillLong' || kind === 'steam' || kind === 'fire';
 }
@@ -292,6 +366,7 @@ const GLYPHS: Record<string, string[]> = {
   G: ['.##', '#..', '#.#', '#.#', '.##'],
   H: ['#.#', '#.#', '###', '#.#', '#.#'],
   I: ['###', '.#.', '.#.', '.#.', '###'],
+  J: ['..#', '..#', '..#', '#.#', '.#.'],
   K: ['#.#', '#.#', '##.', '#.#', '#.#'],
   L: ['#..', '#..', '#..', '#..', '###'],
   M: ['#.#', '###', '###', '#.#', '#.#'],

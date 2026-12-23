@@ -7,9 +7,10 @@
 
 import { bayer, beatPulse, cachedCanvas, drawRecord, groundY, hash, put } from './backdrop';
 import type { BossId } from './bosses';
-import { BEATS_PER_SECTION, ENDLESS_LAP, lap, PX_PER_BEAT, sectionKind, TOAST_CENTER, type RunnerWorld } from './engine';
+import { BEATS_PER_SECTION, BOSS_SECTIONS, ENDLESS_LAP, fightPart, lap, PX_PER_BEAT, sectionKind, TOAST_CENTER, type RunnerWorld } from './engine';
 import type { RunnerScene } from './render';
 import { mix, rgbOf, type Theme } from './themes';
+import { drawText } from './sprites';
 
 type Room = {
   /** Six bands, ceiling to counter. */
@@ -63,10 +64,10 @@ export function roomSpan(world: RunnerWorld, width: number) {
   const now = Math.floor(world.beat / BEATS_PER_SECTION);
   const doorAt = (section: number) => Math.round(TOAST_CENTER + (section * BEATS_PER_SECTION - world.beat) * PX_PER_BEAT);
   // The door in comes on screen before its section does, and the door out goes after it.
-  for (const section of [now - 1, now, now + 1]) {
-    if (sectionKind(section) !== 'boss') continue;
+  for (let section = now - BOSS_SECTIONS; section <= now + 1; section += 1) {
+    if (fightPart(section) !== 0) continue;
     const from = doorAt(section);
-    const to = doorAt(section + 1);
+    const to = doorAt(section + BOSS_SECTIONS);
     if (from < width && to > 0) return { section, from, to };
   }
   return null;
@@ -80,7 +81,7 @@ export function roomTheme(world: RunnerWorld, section: number, theme: Theme): Th
 
 function wallCanvas(id: BossId, width: number, height: number, furious: boolean) {
   return cachedCanvas(`room:${id}:${width}x${height}:${furious}`, width, height, (image) => {
-    // Second time round the place itself has gone red.
+    // With the boss furious the place itself has gone red.
     const bands = ROOMS[id].wall.map((color) => rgbOf(furious ? mix(color, '#5a1016', 0.4) : color));
     const horizon = groundY(height);
     for (let y = 0; y < height; y += 1) {
@@ -238,7 +239,8 @@ export function drawRoom(ctx: CanvasRenderingContext2D, scene: RunnerScene, span
   ctx.beginPath();
   ctx.rect(Math.max(-4, span.from), -4, Math.min(width + 4, span.to) - Math.max(-4, span.from), height + 8);
   ctx.clip();
-  ctx.drawImage(wallCanvas(id, width, height, lap(span.section) >= ENDLESS_LAP), 0, 0);
+  const raging = world.boss?.section === span.section && world.boss.furious && world.boss.downAt === null;
+  ctx.drawImage(wallCanvas(id, width, height, raging || lap(span.section) >= ENDLESS_LAP), 0, 0);
   if (id === 'toaster') drawCoils(ctx, scene, room, pulse);
   else if (id === 'kettle') drawPipes(ctx, scene, room, pulse);
   else drawRacks(ctx, scene, room, pulse);
@@ -284,7 +286,7 @@ const ROOFS: Record<BossId, string[]> = {
   ],
 };
 /** How much of the skyline is the boss's, by how near the fight is. */
-const CROWD = { intro: 0.08, verse: 0.14, chorus: 0.28, breakdown: 0.45, drop: 0.75, boss: 0 };
+const CROWD = { intro: 0.08, verse: 0.12, chorus: 0.2, bridge: 0.32, breakdown: 0.45, drop: 0.65, lair: 0.9, boss: 0 };
 const LOT = 22;
 
 /** The boss's part of town, among the ordinary buildings. */
@@ -322,5 +324,74 @@ export function drawDistrict(ctx: CanvasRenderingContext2D, scene: RunnerScene, 
       ctx.fillRect(left - 1 - Math.round(rise * 3), top + 1 - Math.round(rise * 9), 2, 2);
     }
     ctx.globalAlpha = 1;
+  });
+}
+
+// Mugshots: '#' is the culprit, 'o' its eyes, 'x' its mouth.
+const MUGSHOTS: Record<BossId, string[]> = {
+  toaster: [
+    '..#############..',
+    '.##xxxxx#xxxxx##.',
+    '#################',
+    '###oo#######oo###',
+    '####o#######o####',
+    '#################',
+    '####xxxxxxxxx####',
+    '#################',
+    '..##.........##..',
+  ],
+  kettle: [
+    '.......###.......',
+    '.....#######.....',
+    '##..#########....',
+    '###.##oo###oo#...',
+    '.######o###o##...',
+    '..############...',
+    '...###xxxxxx##...',
+    '...###########...',
+    '....#########....',
+  ],
+  oven: [
+    '#################',
+    '#x#x#x#####x#x#x#',
+    '#################',
+    '###oo#######oo###',
+    '####o#######o####',
+    '##xxxxxxxxxxxxx##',
+    '##xxxxxxxxxxxxx##',
+    '#################',
+    '.##...........##.',
+  ],
+};
+const POSTER_WIDTH = 29;
+const POSTER_HEIGHT = 25;
+
+/** Its own face on boards along the last stretch before its door. */
+export function drawPosters(ctx: CanvasRenderingContext2D, scene: RunnerScene, theme: Theme) {
+  const { world, width, height } = scene;
+  const ground = groundY(height);
+  const every = 112;
+  const speed = 0.35;
+  along(world, width, every, speed, (x, index) => {
+    // Settled by when it came on screen, like the buildings.
+    const section = Math.floor(Math.max(0, (index * every - width) / (PX_PER_BEAT * speed)) / BEATS_PER_SECTION);
+    const boss = world.bossOrder[lap(section)];
+    if (!boss || sectionKind(section) !== 'lair') return;
+    // Kept duller than anything that can hit.
+    const paper = mix('#c9b48a', theme.city, 0.5);
+    const ink = mix('#2a1c18', theme.city, 0.35);
+    const top = ground - POSTER_HEIGHT - 9;
+    ctx.fillStyle = ink;
+    ctx.fillRect(x + 4, top, 2, ground - top);
+    ctx.fillRect(x + POSTER_WIDTH - 6, top, 2, ground - top);
+    ctx.fillRect(x - 1, top - 1, POSTER_WIDTH + 2, POSTER_HEIGHT + 2);
+    ctx.fillStyle = paper;
+    ctx.fillRect(x, top, POSTER_WIDTH, POSTER_HEIGHT);
+    drawText(ctx, 'WANTED', x + 3, top + 3, ink, paper);
+    MUGSHOTS[boss.id].forEach((row, line) => [...row].forEach((cell, column) => {
+      if (cell === '.') return;
+      ctx.fillStyle = cell === '#' ? ink : cell === 'o' ? mix('#ff5a3c', theme.city, 0.2) : paper;
+      ctx.fillRect(x + 6 + column, top + 12 + line, 1, 1);
+    }));
   });
 }

@@ -3,8 +3,9 @@
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { DEFAULT_VOLUME, RunnerAudio, type RunnerSound } from './runner/audio';
-import { breadOf, BREADS, breadShadow, breadSprite, DEFAULT_BREAD, type Bread, type RunnerRecord } from './runner/breads';
+import { breadOf, BREADS, breadShadow, breadSprite, DEFAULT_BREAD, owns, type Bread, type RunnerRecord } from './runner/breads';
 import { accuracy, BEATS_PER_SECTION, bpmAt, createWorld, gliding, inFever, lap, multiplier, press, release, step, type RunnerCue, type RunnerWorld } from './runner/engine';
+import { newGifts, readGifts, seeGifts } from './runner/gifts';
 import { applyCues, clearFx, createFx, drawScene, shotCalls, smoulder, updateFx, type RunnerMode } from './runner/render';
 import { drawSprite, TOAST_HEIGHT, TOAST_WIDTH } from './runner/sprites';
 
@@ -56,18 +57,19 @@ function readRecord(): RunnerRecord {
   const best = Number(readStored(BEST_KEY)) || 0;
   try {
     const stored = JSON.parse(readStored(RECORD_KEY) ?? '{}');
-    return { best, combo: Number(stored?.combo) || 0, bosses: Number(stored?.bosses) || 0 };
+    return { best, combo: Number(stored?.combo) || 0, bosses: Number(stored?.bosses) || 0, flawless: Number(stored?.flawless) || 0 };
   } catch {
-    return { best, combo: 0, bosses: 0 };
+    return { best, combo: 0, bosses: 0, flawless: 0 };
   }
 }
 
 function soundFor(cue: RunnerCue): RunnerSound | null {
   if (cue.type === 'judge') return cue.grade;
   if (cue.type === 'dodge') return 'good';
-  if (cue.type === 'jump' || cue.type === 'note' || cue.type === 'hurt' || cue.type === 'crash' || cue.type === 'bossHit' || cue.type === 'bossDown') return cue.type;
-  if (cue.type === 'fever') return cue.on ? 'fever' : 'feverEnd';
-  return null;
+  if (cue.type === 'note') return cue.event.item === 'butter' ? null : 'note';
+  if (cue.type === 'section' || cue.type === 'beat' || cue.type === 'land') return null;
+  if (cue.type !== 'fever') return cue.type;
+  return cue.on ? 'fever' : 'feverEnd';
 }
 
 function hintFor(mode: RunnerMode, newBest: boolean) {
@@ -163,10 +165,11 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
   const breadRef = useRef(DEFAULT_BREAD);
   const shelfRef = useRef<HTMLDivElement | null>(null);
   const [bread, setBread] = useState(DEFAULT_BREAD);
-  const [record, setRecord] = useState<RunnerRecord>({ best: 0, combo: 0, bosses: 0 });
+  const [record, setRecord] = useState<RunnerRecord>({ best: 0, combo: 0, bosses: 0, flawless: 0 });
+  const [gifts, setGifts] = useState<string[]>([]);
   /** The shelf of breads is open over the game. */
   const [choosing, setChoosing] = useState(false);
-  /** Won since the shelf was last looked at. */
+  /** Won or handed over since the shelf was last looked at. */
   const [freshBreads, setFreshBreads] = useState<string[]>([]);
 
   useEffect(() => {
@@ -198,8 +201,11 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
     const stored = readRecord();
     setBest(stored.best);
     setRecord(stored);
+    const given = readGifts();
+    setGifts(given);
+    setFreshBreads(newGifts());
     const chosen = breadOf(readStored(BREAD_KEY));
-    if (chosen.unlocked(stored)) {
+    if (owns(chosen, stored, given)) {
       breadRef.current = chosen;
       setBread(chosen);
       redrawRef.current?.();
@@ -314,10 +320,11 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       setNewBest(beaten);
       setResult(`Score ${world.score}, ${accuracy(world)}% on the beat, best combo ${world.bestCombo}.`);
       const before = readRecord();
-      const after = { best: Math.max(before.best, world.score), combo: Math.max(before.combo, world.bestCombo), bosses: Math.max(before.bosses, world.bossesBeaten) };
-      const won = BREADS.filter((entry) => entry.unlocked(after) && !entry.unlocked(before));
+      const after = { best: Math.max(before.best, world.score), combo: Math.max(before.combo, world.bestCombo), bosses: Math.max(before.bosses, world.bossesBeaten), flawless: Math.max(before.flawless, world.flawless) };
+      const given = readGifts();
+      const won = BREADS.filter((entry) => owns(entry, after, given) && !owns(entry, before, given));
       unlocked = won.at(-1)?.name ?? null;
-      writeStored(RECORD_KEY, JSON.stringify({ combo: after.combo, bosses: after.bosses }));
+      writeStored(RECORD_KEY, JSON.stringify({ combo: after.combo, bosses: after.bosses, flawless: after.flawless }));
       setRecord(after);
       if (won.length) {
         setFreshBreads((current) => [...current, ...won.map((entry) => entry.id)]);
@@ -498,6 +505,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
     }
     pauseRef.current?.();
     setFreshBreads([]);
+    seeGifts();
     setChoosing(true);
   };
 
@@ -636,8 +644,8 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
         {choosing && (
           <div ref={shelfRef} className="activity-runner-shelf" onPointerDown={(event) => event.stopPropagation()}>
             <div role="group" aria-label="Your bread">
-              {BREADS.map((entry) => {
-                const locked = !entry.unlocked(record);
+              {BREADS.filter((entry) => !entry.gift || owns(entry, record, gifts)).map((entry) => {
+                const locked = !owns(entry, record, gifts);
                 return (
                   <button
                     key={entry.id}
@@ -647,7 +655,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
                     onClick={() => { if (!locked) chooseBread(entry); }}
                   >
                     <BreadIcon bread={entry} locked={locked} />
-                    <b>{entry.name}</b>
+                    <b>{locked && entry.secret ? '???' : entry.name}</b>
                     <small>{locked ? entry.goal : ''}</small>
                   </button>
                 );

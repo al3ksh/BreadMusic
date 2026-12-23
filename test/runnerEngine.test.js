@@ -19,10 +19,13 @@ function load(name) {
 
 const engine = load('engine');
 const { arrange, layersFor } = load('music');
-const { BOSSES } = load('bosses');
-const { BREADS, breadSprite, burntBread } = load('breads');
+const { BOSSES, OPENING, RESTS, TURN } = load('bosses');
+const { BREADS, breadSprite, burntBread, owns } = load('breads');
 const { PALETTE, OBSTACLE_SPRITES, SHOT_TURNS, isLong, TOAST_HEIGHT, TOAST_WIDTH } = load('sprites');
 const FRAME = 1 / 60;
+/** The first fight: from its first beat to the first one after it. */
+const FIGHT = 7 * engine.BEATS_PER_SECTION;
+const FOUGHT = FIGHT + engine.BOSS_SECTIONS * engine.BEATS_PER_SECTION;
 
 /** Plays a run. `pressAt` gives the song time to jump for an event, or null to leave it alone. */
 function play(seed, { until, view = 250, tweak, pressAt = (event) => engine.timeAtBeat(event.pressBeat) }) {
@@ -58,12 +61,13 @@ function play(seed, { until, view = 250, tweak, pressAt = (event) => engine.time
 test('jumping on every beat clears any run without a scratch', () => {
   for (let seed = 0; seed < 25; seed += 1) {
     // Through all three bosses, on to where the endless tempo tops out and a lap beyond.
-    const { world, count } = play(seed, { until: 1312, view: seed % 2 ? 250 : 150 });
+    const { world, count } = play(seed, { until: 1472, view: seed % 2 ? 250 : 150 });
     assert.equal(world.over, false, `seed ${seed} died at beat ${world.beat}`);
     assert.equal(count('hurt'), 0, `seed ${seed} was hit`);
     assert.equal(engine.accuracy(world), 100);
     assert.ok(world.bestCombo > 400);
-    assert.equal(world.bossesBeaten, 8);
+    assert.equal(world.bossesBeaten, 5);
+    assert.equal(world.flawless, 5);
   }
 });
 
@@ -123,11 +127,10 @@ test('three bosses in turn, then furious ones in any order at a tempo with a cei
   const orders = new Set();
   for (let seed = 0; seed < 12; seed += 1) {
     const met = [];
-    play(seed, { until: 1300, tweak: ({ boss }) => { if (boss && !met.includes(boss)) met.push(boss); } });
+    play(seed, { until: 2000, tweak: ({ boss }) => { if (boss && !met.includes(boss)) met.push(boss); } });
     const names = met.map(({ boss }) => boss.id);
     assert.deepEqual(names.slice(0, 3), ['toaster', 'kettle', 'oven']);
     names.forEach((name, index) => assert.notEqual(name, names[index - 1], `${name} came twice running`));
-    met.forEach(({ boss, maxHits }, index) => assert.equal(maxHits, boss.hits[index < 3 ? 0 : 1]));
     orders.add(names.join());
   }
   assert.ok(orders.size > 3);
@@ -138,21 +141,107 @@ test('three bosses in turn, then furious ones in any order at a tempo with a cei
   for (let at = 0; at < 1500; at += 7.3) assert.ok(Math.abs(engine.beatAtTime(engine.timeAtBeat(at)) - at) < 1e-6);
 });
 
-test('every boss can be beaten with a few hits to spare', () => {
-  for (const boss of BOSSES) {
-    boss.sets.forEach((sets, index) => {
-      for (const set of sets) {
-        assert.equal(set.length, 4);
-        for (const phrase of set) assert.match(phrase, /^[.sfv]{8}$/);
-        const hits = set.join('').replace(/\./g, '').length;
-        assert.ok(hits >= boss.hits[index] + 2, `${boss.id} ${set.join(' ')} holds ${hits}`);
-      }
+test('a fight opens, lets up at the end of each part and always leaves more open than the boss can take', () => {
+  for (const { id, attacks } of BOSSES) {
+    for (const phrases of Object.values(attacks)) {
+      assert.ok(phrases.length >= 2);
+      for (const phrase of phrases) assert.match(phrase, /^[.sfvwSF]{8}$/);
+    }
+    // A volley is all in capitals, and nothing on the way in is.
+    for (const phrase of attacks.volley) assert.match(phrase, /^[.SF]+$/);
+    for (const phrase of attacks.lair) assert.doesNotMatch(phrase, /[SF]/, id);
+  }
+  for (let seed = 0; seed < 12; seed += 1) {
+    let checked = 0;
+    play(seed, {
+      until: 1300,
+      tweak: ({ boss, fight }) => {
+        if (!boss || fight.lap !== boss.lap) return;
+        const { phrases } = fight;
+        assert.equal(phrases.length, 12);
+        assert.equal(phrases[0], OPENING);
+        assert.deepEqual([phrases[3], phrases[7], phrases[11]], RESTS);
+        assert.equal(phrases[8], TURN);
+        assert.ok(engine.openings(phrases) >= boss.maxHits + 3, `${boss.boss.id}: ${engine.openings(phrases)} for ${boss.maxHits}`);
+        assert.ok(boss.maxHits >= 20);
+        checked += 1;
+      },
     });
+    assert.ok(checked);
   }
 });
 
+test('the jam picked up on the road is thrown at a winded boss, one jar a breather', () => {
+  const { cues } = play(6, { until: FOUGHT, tweak: ({ boss }) => { if (boss) boss.maxHits = 99; } });
+  const at = new Map();
+  const jars = [];
+  play(6, {
+    until: FOUGHT,
+    tweak: (world) => {
+      if (world.boss) world.boss.maxHits = 99;
+      jars.push(world.jars);
+      if (world.boss?.jamAt) at.set(world.boss.jamAt - FIGHT, world.boss.hits);
+    },
+  });
+  assert.equal(Math.max(...jars), engine.MAX_JARS);
+  assert.deepEqual([...at.keys()], [24, 56, 88]);
+  assert.equal(cues.filter(({ type }) => type === 'throw').length, 3);
+  assert.equal(cues.filter(({ type }) => type === 'splat').length, 3);
+  assert.equal(jars.at(-1), 0);
+  // Out of the way of a fight that is already won.
+  const won = play(6, { until: FOUGHT, tweak: ({ boss }) => { if (boss) boss.maxHits = 1; } });
+  assert.equal(won.count('throw'), 0);
+});
+
+test('butter waits at the door and takes one more hit', () => {
+  let before = null;
+  const { cues } = play(6, { until: FIGHT + 4, tweak: (world) => { before ??= world.beat >= FIGHT - 12 ? world.spare : null; } });
+  assert.equal(before, 1);
+  const butter = cues.filter(({ type }) => type === 'butter');
+  assert.equal(butter.length, 1);
+  assert.equal(butter[0].healed, false);
+  const hits = [];
+  const { world, cues: all } = play(6, {
+    until: FOUGHT,
+    pressAt: (event) => (event.pressBeat < FIGHT ? engine.timeAtBeat(event.pressBeat) : null),
+    tweak: (state) => hits.push(state.spare),
+  });
+  assert.equal(Math.max(...hits), 2);
+  assert.deepEqual(all.filter(({ type }) => type === 'hurt').map(({ buttered }) => buttered), [true, false]);
+  assert.equal(world.over, true);
+  assert.equal(world.flawless, 0);
+});
+
+test('only bosses beaten before the first hit count as flawless', () => {
+  let hit = false;
+  const { world } = play(6, {
+    until: 1000,
+    pressAt: (event) => {
+      if (hit || event.type !== 'obstacle' || event.pressBeat < FOUGHT + 8) return engine.timeAtBeat(event.pressBeat);
+      hit = true;
+      return null;
+    },
+  });
+  assert.equal(world.bossesBeaten, 3);
+  assert.equal(world.flawless, 1);
+});
+
+test('a boss turns furious for the last part of its fight, and an endless one starts that way', () => {
+  const { cues } = play(3, { until: FOUGHT, tweak: ({ boss }) => { if (boss) boss.maxHits = 99; } });
+  assert.equal(cues.filter(({ type }) => type === 'furious').length, 1);
+  const rage = new Map();
+  play(3, {
+    until: engine.ENDLESS_SECTION * engine.BEATS_PER_SECTION + 330,
+    tweak: ({ beat, boss }) => {
+      if (boss?.downAt === null && !rage.get(boss.lap)?.furious) rage.set(boss.lap, { furious: boss.furious, into: beat - boss.section * engine.BEATS_PER_SECTION });
+    },
+  });
+  for (const round of [0, 1, 2]) assert.ok(Math.abs(rage.get(round).into - engine.FURIOUS_BEAT) < 0.1);
+  assert.ok(rage.get(3).into < 0.1);
+});
+
 test('beating a boss heals the toast and turns what it had left into notes', () => {
-  const { world, cues } = play(4, { until: 188, tweak: (state) => { if (state.boss && !state.boss.hits) state.spare = 0; } });
+  const { world, cues } = play(4, { until: FOUGHT, tweak: (state) => { if (state.boss?.downAt === null) state.spare = 0; } });
   const down = cues.find((cue) => cue.type === 'bossDown');
   assert.equal(down.healed, true);
   assert.equal(world.spare, 1);
@@ -161,8 +250,8 @@ test('beating a boss heals the toast and turns what it had left into notes', () 
   assert.ok(cues.slice(cues.indexOf(down)).some((cue) => cue.type === 'note'));
 });
 
-test('a boss that is not beaten leaves with its section', () => {
-  const { world, count } = play(4, { until: 200, tweak: ({ boss }) => { if (boss) boss.maxHits = 99; } });
+test('a boss that is not beaten leaves when its time is up', () => {
+  const { world, count } = play(4, { until: FOUGHT + 8, tweak: ({ boss }) => { if (boss) boss.maxHits = 99; } });
   assert.equal(count('bossDown'), 0);
   assert.equal(world.bossesBeaten, 0);
   assert.equal(world.boss, null);
@@ -174,10 +263,10 @@ test('a boss that goes down late still leaves a bar with nothing in it that hurt
     // One hit at the very end of the fight finishes it, with the next verse already on its way.
     let downAt = null;
     const { cues } = play(seed, {
-      until: 200,
+      until: FOUGHT + 8,
       view: seed % 2 ? 300 : 150,
       tweak: ({ beat, boss, events }) => {
-        if (boss) boss.maxHits = beat < 186 ? 99 : boss.hits + 1;
+        if (boss) boss.maxHits = beat < FOUGHT - 7 ? 99 : boss.hits + 1;
         if (boss?.downAt && downAt === null) downAt = boss.downAt;
         if (downAt === null) return;
         const threats = events.filter((event) => !event.resolved && event.type !== 'note' && event.pressBeat < downAt + engine.REST_BEATS);
@@ -193,30 +282,38 @@ test('a boss that goes down late still leaves a bar with nothing in it that hurt
 test('every boss keeps its own tune, whichever lap it turns up in', () => {
   const tune = (section, boss) => Array.from({ length: 128 }, (_, step) => arrange(section * 128 + step, { boss, downAt: null }).filter(({ voice, layer }) => voice === 'lead' && layer === 'lead').map(({ midi }) => midi)).join();
   const ids = BOSSES.map(({ id }) => id);
-  assert.equal(new Set(ids.map((id) => tune(5, id))).size, 3);
-  for (const id of ids) assert.equal(tune(20, id), tune(5, id));
+  assert.equal(new Set(ids.map((id) => tune(7, id))).size, 3);
+  for (const id of ids) assert.equal(tune(16, id), tune(7, id));
 });
 
 test('the music stops when a boss goes down and comes back as a fanfare', () => {
-  const fight = { boss: 'oven', downAt: 5 * 32 + 16.8 };
+  const fight = { boss: 'oven', downAt: FIGHT + 48.8 };
   const voices = (beat) => new Set(Array.from({ length: 8 }, (_, step) => arrange(beat * 4 + step, fight)).flat().map(({ voice }) => voice));
-  assert.ok(voices(5 * 32 + 14).has('tom'));
-  const gap = Array.from({ length: 2 }, (_, step) => arrange((5 * 32 + 17.5) * 4 + step, fight)).flat();
+  assert.ok(voices(FIGHT + 46).has('tom'));
+  const gap = Array.from({ length: 2 }, (_, step) => arrange((FIGHT + 49.5) * 4 + step, fight)).flat();
   assert.deepEqual([...new Set(gap.map(({ voice }) => voice))], ['hat']);
-  const back = arrange((5 * 32 + 18) * 4, fight);
+  const back = arrange((FIGHT + 50) * 4, fight);
   assert.ok(back.some(({ voice }) => voice === 'crash'));
   assert.ok(back.some(({ voice, layer }) => voice === 'lead' && layer === 'base'));
   // The next verse is its usual self.
-  assert.deepEqual(arrange(6 * 128 + 4, fight), arrange(6 * 128 + 4));
+  assert.deepEqual(arrange(FOUGHT * 4 + 4, fight), arrange(FOUGHT * 4 + 4));
 });
 
 test('the music always has time to stop, however close to the half bar a boss goes down', () => {
   // The audio works 0.18 s ahead, so what it has already sent off cannot be the fanfare's first step.
-  for (let downAt = 5 * 32 + 8; downAt < 5 * 32 + 28; downAt += 0.05) {
+  for (let downAt = FIGHT + 8; downAt < FOUGHT - 4; downAt += 0.05) {
     const sent = Math.floor(engine.beatAtTime(engine.timeAtBeat(downAt) + 0.18) * 4);
     const next = arrange(sent + 1, { boss: 'oven', downAt });
     assert.ok(next.every(({ voice }) => voice === 'hat') || next.some(({ voice }) => voice === 'crash'), `down on ${downAt}`);
   }
+});
+
+test('the band drops back while the boss is out of breath and plays higher once it is furious', () => {
+  const fight = { boss: 'toaster', downAt: null };
+  const bar = (beat, voice) => Array.from({ length: 16 }, (_, step) => arrange(beat * 4 + step, fight)).flat().filter((note) => !voice || note.voice === voice);
+  assert.ok(bar(FIGHT + 24).length < bar(FIGHT + 16).length * 0.6);
+  const lead = (beat) => bar(beat, 'lead').map(({ midi }) => midi);
+  assert.deepEqual(lead(FIGHT + 64), lead(FIGHT).map((midi) => midi + 2));
 });
 
 test('a boss calls its shots on the beat, in the rhythm they are to be jumped in', () => {
@@ -226,28 +323,34 @@ test('a boss calls its shots on the beat, in the rhythm they are to be jumped in
     const pressed = new Map();
     const fights = new Map();
     play(2, {
-      until: 32 * 16,
+      until: 32 * 28,
       view,
       tweak: (world) => {
-        if (!world.boss) return;
-        const start = world.boss.section * engine.BEATS_PER_SECTION;
-        for (const { beat, shot } of shotCalls(world, view)) {
-          assert.ok(Number.isInteger(beat));
-          assert.ok(beat >= start + 2, `called on beat ${beat - start}, before it landed`);
-          heard.set(`${beat}${shot}`, { beat, shot, section: world.boss.section });
-          fights.set(world.boss.section, world.boss.boss.id);
+        const section = world.boss?.section ?? 'lair';
+        for (const { beat, shot, step } of shotCalls(world, view)) {
+          if (world.boss) {
+            const into = beat - section * engine.BEATS_PER_SECTION;
+            assert.ok(into >= 2, `called on beat ${into}, before it landed`);
+            fights.set(section, world.boss.boss.id);
+          }
+          // Everything leaves on a beat; a volley is loaded in halves before that.
+          assert.ok(Number.isInteger(shot === 'load' ? beat * 2 : beat), `${shot} on ${beat}`);
+          heard.set(`${beat}${shot}${step}`, { beat, shot, section });
         }
         for (const event of world.events) if (event.kind in SHOT_TURNS) pressed.set(event.id, event.pressBeat);
       },
     });
     const presses = new Set(pressed.values());
     assert.equal(fights.size, 3);
-    // Each fight keeps to one distance between hearing a shot and jumping it.
-    for (const [section, id] of fights) {
-      const calls = [...heard.values()].filter((call) => call.shot !== 'long' && call.section === section).map(({ beat }) => beat);
-      assert.ok(calls.length >= 5);
-      assert.ok([1, 2, 3].some((lead) => calls.every((beat) => presses.has(beat + lead))), `${id}, ${view} wide: calls do not match the jumps`);
+    // Each fight, and the road to it, keeps to one distance between hearing a shot and jumping it.
+    for (const group of ['lair', ...fights.keys()]) {
+      const calls = [...heard.values()].filter(({ shot, section }) => section === group && shot !== 'long' && shot !== 'load').map(({ beat }) => beat);
+      assert.ok(calls.length >= 8, `${group}: ${calls.length} calls`);
+      assert.ok([1, 2, 3, 4].some((lead) => calls.every((beat) => presses.has(beat + lead))), `${group}, ${view} wide: calls do not match the jumps`);
     }
+    // All of a volley is up before the first of it goes.
+    const loads = [...heard.values()].filter(({ shot }) => shot === 'load');
+    assert.ok(loads.length >= 12);
   }
 });
 
@@ -262,9 +365,13 @@ test('every bread keeps the same outline box and is won one step at a time', () 
     }
   }
   const open = (record) => BREADS.filter((bread) => bread.unlocked(record)).map((bread) => bread.id);
-  assert.deepEqual(open({ best: 0, combo: 0, bosses: 0 }), ['toast']);
-  assert.deepEqual(open({ best: 1999, combo: 20, bosses: 1 }), ['toast', 'butter', 'bagel']);
-  assert.deepEqual(open({ best: 2000, combo: 20, bosses: 3 }), ['toast', 'butter', 'rye', 'bagel', 'croissant']);
+  assert.deepEqual(open({ best: 0, combo: 0, bosses: 0, flawless: 0 }), ['toast']);
+  assert.deepEqual(open({ best: 1999, combo: 20, bosses: 1, flawless: 1 }), ['toast', 'butter', 'bagel']);
+  assert.deepEqual(open({ best: 2000, combo: 20, bosses: 3, flawless: 2 }), ['toast', 'butter', 'rye', 'bagel', 'croissant']);
+  assert.deepEqual(open({ best: 9e9, combo: 999, bosses: 99, flawless: 3 }), ['toast', 'butter', 'rye', 'bagel', 'croissant', 'golden']);
+  // The last one is only ever handed out.
+  const nothing = { best: 0, combo: 0, bosses: 0, flawless: 0 };
+  assert.deepEqual(BREADS.filter((bread) => owns(bread, nothing, ['golden', 'beta'])).map(({ id }) => id), ['toast', 'golden', 'beta']);
 });
 
 /** A boss in every mix of poses, cold and furious. */
@@ -288,8 +395,8 @@ test('the art is made of whole rows in known colours', () => {
 test('the door of a boss room passes the toast on the first beat of the fight and the first after it', () => {
   const { roomSpan } = load('rooms');
   const at = (beat) => roomSpan({ beat }, 300);
-  const start = 5 * engine.BEATS_PER_SECTION;
-  const end = start + engine.BEATS_PER_SECTION;
+  const start = FIGHT;
+  const end = FOUGHT;
   assert.equal(at(start - 12), null);
   assert.equal(at(start - 2).from, engine.TOAST_CENTER + 2 * engine.PX_PER_BEAT);
   assert.equal(at(start).from, engine.TOAST_CENTER);

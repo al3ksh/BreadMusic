@@ -11,14 +11,21 @@
 import {
   accuracy,
   BEATS_PER_SECTION,
+  BOSS_SECTIONS,
+  breather,
   ENDLESS_LAP,
   ENDLESS_SECTION,
   eventOffset,
   feverLevel,
   fighting,
+  fightPart,
+  FLURRY_SECONDS,
+  FURIOUS_BEAT,
   gliding,
   hurting,
   inFever,
+  isButtered,
+  JAM_FLIGHT,
   lap,
   multiplier,
   noteLift,
@@ -36,13 +43,16 @@ import type { ShotCall } from './audio';
 import { beatPulse, cachedCanvas, bayer, drawBars, drawCity, drawRecord, drawStars, groundY, hash, put, skyCanvas } from './backdrop';
 import { BOSSES, type BossPose } from './bosses';
 import { breadSprite, burntBread, type Bread, type Mood } from './breads';
-import { drawDistrict, drawRoom, roomSpan, roomTheme } from './rooms';
+import { drawDistrict, drawPosters, drawRoom, roomSpan, roomTheme } from './rooms';
 import {
+  BUTTER,
+  COUNTER_NOTE,
   drawOutlined,
   drawSprite,
   drawText,
   isLong,
   isShot,
+  JAM,
   NOTE,
   OBSTACLE_SPRITES,
   SHOT_TURNS,
@@ -113,21 +123,29 @@ const METER_RIGHT = 44;
 const NARROW = 240;
 const METER_EMPTY = '#2a2645';
 const METER_CHARGE = '#a29ce5';
+const BUTTERY = ['#ffd84d', '#fff2a8', '#f2c14e'];
 const SECTION_LABELS: Record<SectionKind, string> = {
   intro: '',
   verse: 'VERSE',
   chorus: 'CHORUS',
+  bridge: 'BRIDGE',
   breakdown: 'BREAKDOWN',
   drop: 'DROP!',
+  lair: '',
   boss: '',
 };
 /** Beats a section's name stays up once the section starts. */
 const BANNER_BEATS = 3;
 /** The bar before a boss warns who is behind the door. */
 const WARNING_BEATS = 4;
-/** The boss lands on this beat of its section, and leaves from this one if it is still standing. */
+/** The boss lands on this beat of the fight, and leaves from this one if it is still standing. */
 const BOSS_LANDS = 2;
-const BOSS_LEAVES = 30;
+const BOSS_LEAVES = BOSS_SECTIONS * BEATS_PER_SECTION - 2;
+/** Beats a slam spends in the air. */
+const LEAP_BEATS = 1.25;
+/** What has to be stayed under is marked in this, all through the game. */
+const STAY = '#74d4ff';
+const JAMMED = ['#b3245c', '#f0709c', '#7d1440'];
 /** Screens at least this wide get the big bosses. */
 const ROOMY = 200;
 const BOSS_RED = '#ff6a4d';
@@ -170,6 +188,14 @@ function burst(
       color: colors[index % colors.length],
       spark: spark && index % 3 === 0,
     });
+  }
+}
+
+/** Gold thrown from one place to another, there in a fraction of a second. */
+function strike(fx: RunnerFx, x: number, y: number, toX: number, toY: number) {
+  for (let index = 0; index < 12; index += 1) {
+    const life = 0.16 + index * 0.012;
+    fx.particles.push({ x, y, vx: (toX - x) / life, vy: (toY - y) / life, gravity: 0, life, max: life, color: index % 3 ? FEVER : FEVER_PALE, spark: index % 2 === 0 });
   }
 }
 
@@ -233,7 +259,33 @@ export function applyCues(fx: RunnerFx, cues: RunnerCue[], world: RunnerWorld, w
         const x = TOAST_CENTER + eventOffset(world, cue.event);
         const y = feet - noteLift();
         burst(fx, x, y, 14, ['#ece9ff', '#a29ce5', '#8b84d8'], 54, 4, 30, 0.55, true);
-        fx.popups.push({ text: `+${cue.points}`, x, y: y - 11, life: POPUP_LIFE, color: '#ece9ff' });
+        if (cue.event.item === 'butter') break;
+        const jam = cue.event.item === 'jam';
+        if (jam) burst(fx, x, y, 8, JAMMED, 40, 10, 60, 0.5);
+        fx.popups.push({ text: jam ? 'JAM!' : `+${cue.points}`, x, y: y - 11, life: POPUP_LIFE, color: jam ? '#f0709c' : '#ece9ff' });
+        // Caught while the boss is winded, it goes straight back at it.
+        if (fighting(world) && !jam) strike(fx, x, y, bossLeft(world, width) + 10, feet - bossLook(world, width).height * 0.5);
+        break;
+      }
+      case 'butter': {
+        const y = toastTop(world, height) - 9;
+        fx.popups.push({ text: 'BUTTERED!', x: TOAST_CENTER + 8, y: Math.max(y, POPUP_TOP + 12), life: POPUP_LIFE * 2, color: '#fff2a8' });
+        burst(fx, TOAST_CENTER, y + 12, 18, BUTTERY, 52, 12, 60, 0.8, true);
+        break;
+      }
+      case 'splat': {
+        const x = bossLeft(world, width) + bossLook(world, width).width * 0.4;
+        const y = feet - bossLook(world, width).height * 0.6;
+        burst(fx, x, y, 26, JAMMED, 70, 26, 200, 0.8);
+        fx.popups.push({ text: 'SPLAT!', x, y: y - 22, life: POPUP_LIFE * 1.3, color: '#f0709c' });
+        fx.shake = Math.max(fx.shake, 0.2);
+        break;
+      }
+      case 'furious': {
+        const { width: wide, height: tall } = bossLook(world, width);
+        burst(fx, bossLeft(world, width) + wide / 2, feet - tall, 26, [BOSS_RED, '#ffb35c', '#fff1d6'], 80, 34, 60, 0.9, true);
+        fx.shake = Math.max(fx.shake, 0.5);
+        fx.flash = Math.max(fx.flash, 0.14);
         break;
       }
       case 'dodge': {
@@ -259,6 +311,11 @@ export function applyCues(fx: RunnerFx, cues: RunnerCue[], world: RunnerWorld, w
           burst(fx, left + 6, feet - 1, wide / 3, ['#6b6880', '#8a8799'], 50, 16, 120, 0.7);
           burst(fx, left + wide - 6, feet - 1, wide / 3, ['#6b6880', '#8a8799'], 50, 16, 120, 0.7);
           fx.shake = Math.max(fx.shake, wide > 40 ? 0.46 : 0.34);
+        } else if (fighting(world) && world.events.some((event) => event.kind === 'wave' && !event.resolved && event.sentBeat === cue.beat)) {
+          // So does every slam.
+          const left = bossLeft(world, width);
+          burst(fx, left + 4, feet - 1, 12, ['#6b6880', '#8a8799', '#ff9445'], 56, 16, 120, 0.5);
+          fx.shake = Math.max(fx.shake, 0.3);
         }
         break;
       case 'bossHit':
@@ -289,7 +346,8 @@ export function applyCues(fx: RunnerFx, cues: RunnerCue[], world: RunnerWorld, w
         break;
       case 'hurt': {
         const y = toastTop(world, height);
-        fx.popups.push({ text: 'TOASTED!', x: TOAST_CENTER + 4, y: y - 9, life: POPUP_LIFE * 1.5, color: '#fff1d6' });
+        fx.popups.push({ text: cue.buttered ? 'BUTTER GONE!' : 'TOASTED!', x: TOAST_CENTER + (cue.buttered ? 14 : 4), y: y - 9, life: POPUP_LIFE * 1.5, color: '#fff1d6' });
+        if (cue.buttered) burst(fx, TOAST_CENTER, y + 2, 14, BUTTERY, 60, 24, 180, 0.6);
         burst(fx, TOAST_CENTER + 3, y + 5, 9, [...CRUMBS, '#ff7a3d'], 48, 26, 180, 0.5);
         burst(fx, TOAST_CENTER, y + 1, 5, ['#6b6880', '#8a8799'], 12, 22, -20, 0.8);
         fx.shake = Math.max(fx.shake, 0.22);
@@ -411,53 +469,102 @@ function muzzle(scene: RunnerScene) {
   return bossLeft(scene.world, scene.width) + bossLook(scene.world, scene.width).muzzle.x;
 }
 
+/** Shots on the way to a boss come over from somewhere behind its door, not from the boss. */
+function fromLair(event: RunnerEvent) {
+  return fightPart(Math.floor(event.pressBeat / BEATS_PER_SECTION)) < 0;
+}
+
 /** The beat a shot leaves the boss on, so it can be heard leaving. The same way ahead for all but the long ones. */
 function callBeat(world: RunnerWorld, event: RunnerEvent, width: number) {
   // Settled once: turning the phone mid-fight must not send the same shot twice, or never.
   if (event.sentBeat !== undefined) return event.sentBeat;
-  const way = bossLeft(world, width) + bossLook(world, width).muzzle.x - TOAST_CENTER;
+  const away = fromLair(event);
+  const way = (away ? width : bossLeft(world, width) + bossLook(world, width).muzzle.x) - TOAST_CENTER;
   // One along the counter gets to the toast over half a beat after its jump, one overhead right on it.
   const beat = isShot(event.kind)
     ? event.pressBeat - Math.max(1, Math.round(way / (PX_PER_BEAT * event.speed) - 0.3))
     : Math.round(event.centerBeat - (way + event.width / 2) / PX_PER_BEAT);
   // Before the fight there is no boss to measure from yet.
-  if (world.boss) event.sentBeat = beat;
+  if (world.boss || away) event.sentBeat = beat;
   return beat;
 }
 
-/** Every shot the boss has still to send, for the sound of it. */
+/** When a shot in a volley is loaded: one every half beat, all of them up before the first one goes. */
+function loadBeat(sent: number, event: RunnerEvent) {
+  const { first, index, count } = event.volley!;
+  return sent - (event.pressBeat - first) - 0.5 - (count - index) / 2;
+}
+
+/** Every shot still to be sent, for the sound of it. */
 export function shotCalls(world: RunnerWorld, width: number): ShotCall[] {
-  const boss = world.boss;
-  if (!boss || boss.downAt !== null) return [];
+  const boss = world.boss?.downAt === null ? world.boss.boss : world.boss ? null : world.bossOrder[lap(Math.floor(world.beat / BEATS_PER_SECTION))];
+  if (!boss) return [];
   return world.events.flatMap((event) => {
-    if (event.resolved || (!isShot(event.kind) && event.kind !== boss.boss.long)) return [];
+    if (event.resolved || (!isShot(event.kind) && event.kind !== boss.long) || (!world.boss && !fromLair(event))) return [];
     const beat = callBeat(world, event, width);
-    return beat < world.beat ? [] : [{ beat, shot: isShot(event.kind) ? (event.type === 'overhead' ? ('high' as const) : ('low' as const)) : ('long' as const) }];
+    const shot: ShotCall['shot'] = event.kind === 'wave' ? 'slam' : !isShot(event.kind) ? 'long' : event.type === 'overhead' ? 'high' : 'low';
+    const calls: ShotCall[] = [{ beat, shot }];
+    if (event.volley) calls.push({ beat: loadBeat(beat, event), shot: 'load', step: event.volley.index });
+    return calls.filter((call) => call.beat >= world.beat);
   });
 }
 
 /** Beats a shot has to fall in with the counter after it leaves. */
 const CATCH_UP = 0.75;
 
+/** Where a loaded shot waits, in a fan over the boss's head. */
+function hover(scene: RunnerScene, { index, count }: { index: number; count: number }) {
+  const { world, width, height } = scene;
+  const look = bossLook(world, width);
+  const spread = index - (count - 1) / 2;
+  const step = Math.min(13, (look.width + 6) / count);
+  const bob = scene.reducedMotion ? 0 : Math.sin((world.beat + index * 0.25) * Math.PI) * 1.5;
+  const lift = Math.min(groundY(height) - 12, look.height + 6 - Math.abs(spread) * 3) + bob;
+  return { x: bossLeft(world, width) + look.width / 2 + spread * step, lift };
+}
+
 /** Where a shot is on its way over: lobbed up out of the boss, then down into its lane. */
 function shotFlight(scene: RunnerScene, event: RunnerEvent) {
-  const slot = muzzle(scene);
-  const look = bossLook(scene.world, scene.width);
-  const age = scene.world.beat - callBeat(scene.world, event, scene.width);
+  const { world, width } = scene;
+  const across = TOAST_CENTER + eventOffset(world, event);
+  const lane = event.type === 'overhead' ? panBottom() : 0;
+  if (fromLair(event)) return { x: across, lift: lane };
+  // Whatever was on its way as the boss went down.
+  if (!world.boss) return null;
+  const sent = callBeat(world, event, width);
+  const age = world.beat - sent;
   // Not out yet.
-  if (age < 0) return null;
+  if (age < 0 && (!event.volley || world.beat < loadBeat(sent, event))) return null;
+  const loaded = event.volley && hover(scene, event.volley);
+  if (age < 0 && loaded) return loaded;
+  const look = bossLook(world, width);
+  const slot = loaded ? loaded.x : event.kind === 'wave' ? bossLeft(world, width) + 4 : muzzle(scene);
   // It leaves on the beat and only then falls in with the counter: early, it hangs over the mouth
   // for a moment, late, it hurries.
-  const across = TOAST_CENTER + eventOffset(scene.world, event);
   const early = Math.max(0, across - slot) / (PX_PER_BEAT * event.speed);
   const x = early > 0 ? slot : slot + (across - slot) * Math.min(1, age / CATCH_UP);
+  if (event.kind === 'wave') return { x, lift: 0 };
+  const way = Math.max(0, Math.min(1, (slot - x) / ((slot - TOAST_CENTER) * 0.5)));
+  if (loaded) return { x, lift: lane + (loaded.lift - lane) * (1 - way * way) };
   const hop = early > 0 ? 6 * Math.sin((Math.PI * age) / (age + early)) : 0;
-  const lane = event.type === 'overhead' ? panBottom() : 0;
   const from = look.muzzle.lift + hop;
-  const way = Math.min(1, (slot - x) / ((slot - TOAST_CENTER) * 0.5));
   const lift = from * (1 - way * way) + 22 * way * (1 - way);
   // One that stays up starts from wherever the mouth is; one on the counter comes all the way down.
   return { x, lift: lane ? lane * way + lift * (1 - lane / look.height) : lift };
+}
+
+/** Wings, so what flies overhead looks like it means to stay there. */
+function drawWings(ctx: CanvasRenderingContext2D, left: number, top: number, wide: number, up: boolean) {
+  for (const side of [-1, 1]) {
+    for (let feather = 0; feather < 4; feather += 1) {
+      const x = side < 0 ? left - 1 - feather : left + wide + feather;
+      const y = top + 4 + (up ? -feather : Math.floor(feather / 2));
+      ctx.fillStyle = '#0b0a12';
+      ctx.fillRect(x, y - 1, 1, 5 - feather);
+      ctx.fillStyle = feather % 2 ? STAY : '#e2f5ff';
+      ctx.fillRect(x, y, 1, 3 - Math.min(2, feather));
+    }
+  }
 }
 
 function drawShot(ctx: CanvasRenderingContext2D, scene: RunnerScene, event: RunnerEvent, kind: ShotKind) {
@@ -468,6 +575,7 @@ function drawShot(ctx: CanvasRenderingContext2D, scene: RunnerScene, event: Runn
   const image = SHOT_TURNS[kind][turn % SHOT_TURNS[kind].length];
   const left = Math.round(flight.x - image.width / 2);
   const top = groundY(height) - image.height - Math.round(flight.lift);
+  const high = event.type === 'overhead';
   ctx.fillStyle = SHADOW;
   ctx.fillRect(left + 1, groundY(height), image.width - 2, 1);
   if (!reducedMotion && !event.resolved) {
@@ -475,25 +583,36 @@ function drawShot(ctx: CanvasRenderingContext2D, scene: RunnerScene, event: Runn
     for (let index = 0; index < 5; index += 1) {
       const drift = (world.songTime * 4 + index / 5) % 1;
       ctx.globalAlpha = (1 - drift) * 0.8;
-      ctx.fillStyle = index % 2 ? '#ff9445' : '#ffd9a1';
+      ctx.fillStyle = high ? (index % 2 ? STAY : '#e2f5ff') : index % 2 ? '#ff9445' : '#ffd9a1';
       ctx.fillRect(left + image.width + Math.round(drift * 12), top + 1 + Math.round(hash(index + event.id) * 7 - drift * 3), 1, 1);
     }
     ctx.globalAlpha = 1;
   }
+  if (high) drawWings(ctx, left, top, image.width, reducedMotion || Math.floor(world.beat * 4) % 2 === 0);
   drawOutlined(ctx, image, left, top);
+  // On the way to the boss there is time to say what it means.
+  if (high && fromLair(event) && !event.resolved) {
+    const text = 'STAY DOWN';
+    const x = Math.round(left + image.width / 2 - textWidth(text) / 2);
+    ctx.fillStyle = '#0b0a12';
+    ctx.fillRect(x - 2, top - 10, textWidth(text) + 4, 9);
+    drawText(ctx, text, x, top - 8, '#e2f5ff');
+  }
 }
 
 /** Beats the boss takes to settle after a shot. */
 const RECOIL = 0.45;
-/** Hits left at which it starts to come apart. */
-const DESPERATE = 3;
+/** Whether there is so little left of it that it starts to come apart. */
+function desperate({ hits, maxHits }: { hits: number; maxHits: number }) {
+  return (maxHits - hits) / maxHits <= 0.15;
+}
 
 /** The boss: drops in, plays to the beat, winds up and fires, and goes over the edge once beaten. */
 function drawBoss(ctx: CanvasRenderingContext2D, scene: RunnerScene, pulse: number) {
   const { world, width, height, mode, reducedMotion } = scene;
   const boss = world.boss;
   if (!boss) return;
-  const furious = boss.lap >= ENDLESS_LAP;
+  const { furious } = boss;
   const ground = groundY(height);
   const into = world.beat - boss.section * BEATS_PER_SECTION;
   const look = bossLook(world, width);
@@ -513,20 +632,31 @@ function drawBoss(ctx: CanvasRenderingContext2D, scene: RunnerScene, pulse: numb
   // Beats until its next shot leaves, and since the last one did.
   let wait = Infinity;
   let since = Infinity;
+  let slam = Infinity;
+  let loading = false;
+  let lobbed = false;
   for (const event of world.events) {
-    if (!isShot(event.kind) && event.kind !== boss.boss.long) continue;
-    const ahead = callBeat(world, event, width) - world.beat;
-    if (ahead > 0) wait = Math.min(wait, ahead);
-    else since = Math.min(since, -ahead);
+    if ((!isShot(event.kind) && event.kind !== boss.boss.long) || fromLair(event)) continue;
+    const sent = callBeat(world, event, width);
+    const ahead = sent - world.beat;
+    if (ahead > 0 && event.volley && world.beat >= loadBeat(sent, event)) loading = true;
+    if (ahead > 0 && ahead < wait) {
+      wait = ahead;
+      lobbed = !event.volley && event.kind !== 'wave';
+    }
+    if (ahead > 0 && event.kind === 'wave') slam = Math.min(slam, ahead);
+    if (ahead <= 0) since = Math.min(since, -ahead);
   }
   const heat = wait <= 1 ? 1 - wait : 0;
   const landed = into >= BOSS_LANDS;
   const leaving = into > BOSS_LEAVES;
   const struck = world.songTime - boss.hitAt;
-  const last = boss.maxHits - boss.hits <= DESPERATE;
+  const last = desperate(boss);
   const beat = world.beat - Math.floor(world.beat);
   const { id } = boss.boss;
   const { muzzle: mouth } = look;
+  const roaring = into >= FURIOUS_BEAT && into < FURIOUS_BEAT + 2;
+  const winded = landed && !leaving && breather(into) && !roaring && !loading && wait > 1 && since > RECOIL;
 
   let shiftX = 0;
   let shiftY = 0;
@@ -534,7 +664,23 @@ function drawBoss(ctx: CanvasRenderingContext2D, scene: RunnerScene, pulse: numb
   if (!landed) shiftY = -Math.round((1 - (into / BOSS_LANDS) ** 2) * (ground + 4));
   if (leaving) shiftX = Math.round((into - BOSS_LEAVES) ** 2 * 14);
   if (landed && !reducedMotion) {
-    if (since < RECOIL) {
+    if (roaring) {
+      pose.bite = true;
+      shiftX += Math.floor(world.beat * 12) % 2 ? 1 : -1;
+      shiftY -= Math.round(4 * Math.abs(Math.sin((into - FURIOUS_BEAT) * Math.PI)));
+    } else if (slam < LEAP_BEATS) {
+      // Up, over the beat, and down on it.
+      const up = 1 - slam / LEAP_BEATS;
+      pose.tuck = up < 0.15;
+      pose.bite = up > 0.6;
+      shiftY -= Math.round(Math.sin(Math.PI * up ** 0.8) * Math.min(26, ground - look.height));
+    } else if (winded) {
+      // Bent double and panting, eyes shut.
+      pose.tuck = true;
+      pose.blink = true;
+      pose.bite = beat < 0.5;
+      shiftY += beat < 0.5 ? 1 : 0;
+    } else if (since < RECOIL) {
       // The shot kicks it back.
       pose.bite = true;
       shiftX += Math.round(4 * (1 - since / RECOIL) ** 2);
@@ -578,7 +724,7 @@ function drawBoss(ctx: CanvasRenderingContext2D, scene: RunnerScene, pulse: numb
     ctx.globalAlpha = 1;
   }
   // The toaster's slice rises in the slot on the beat before it goes.
-  if (id === 'toaster' && heat > 0) drawOutlined(ctx, SHOT_TURNS.slice[0], left + mouth.x - 4, top + 3 - Math.round(heat * 7));
+  if (id === 'toaster' && heat > 0 && lobbed) drawOutlined(ctx, SHOT_TURNS.slice[0], left + mouth.x - 4, top + 3 - Math.round(heat * 7));
   drawOutlined(ctx, image, left, top);
   ctx.fillStyle = '#fff1d6';
   ctx.globalAlpha = Math.min(1, heat * 0.7 + pulse * 0.25);
@@ -602,17 +748,92 @@ function drawBoss(ctx: CanvasRenderingContext2D, scene: RunnerScene, pulse: numb
     ctx.globalAlpha = 1;
   }
 
-  // What it has left, over its head.
-  if (!landed || leaving || mode === 'idle') return;
-  const bar = boss.maxHits * 3 - 1;
-  const barLeft = Math.round(home + (look.width - bar) / 2);
-  const barTop = ground - look.height - 9;
-  ctx.fillStyle = '#0b0a12';
-  ctx.fillRect(barLeft - 1, barTop - 1, bar + 2, 4);
-  for (let index = 0; index < boss.maxHits; index += 1) {
-    ctx.fillStyle = index < boss.maxHits - boss.hits ? BOSS_RED : METER_EMPTY;
-    ctx.fillRect(barLeft + index * 3, barTop, 2, 2);
+  // Jam does not come off.
+  for (let stain = 0; stain < boss.jams; stain += 1) {
+    const x = left + Math.round(look.width * [0.34, 0.6, 0.2][stain % 3]);
+    const y = top + Math.round(look.height * [0.42, 0.3, 0.66][stain % 3]);
+    ctx.fillStyle = JAMMED[0];
+    ctx.fillRect(x - 3, y, 7, 3);
+    ctx.fillRect(x - 2, y - 1, 5, 5);
+    ctx.fillRect(x - 2, y + 4, 1, 2);
+    ctx.fillRect(x + 1, y + 4, 1, 4);
+    ctx.fillStyle = JAMMED[1];
+    ctx.fillRect(x - 1, y, 2, 1);
   }
+  if (winded && !reducedMotion) {
+    // Seeing stars.
+    for (let star = 0; star < 3; star += 1) {
+      const turn = world.beat * 2.2 + (star * Math.PI * 2) / 3;
+      const x = Math.round(left + look.width / 2 + Math.cos(turn) * look.width * 0.32);
+      const y = Math.round(top - 4 + Math.sin(turn) * 2);
+      ctx.fillStyle = Math.sin(turn) > 0 ? FEVER : '#a8873a';
+      ctx.fillRect(x - 1, y, 3, 1);
+      ctx.fillRect(x, y - 1, 1, 3);
+    }
+  }
+}
+
+/** A jar of jam on its way from the toast to the boss. */
+function drawThrownJam(ctx: CanvasRenderingContext2D, scene: RunnerScene) {
+  const { world, width, height } = scene;
+  const boss = world.boss;
+  if (!boss || boss.jamAt === null || boss.downAt !== null) return;
+  const way = Math.max(0, Math.min(1, (world.beat - boss.jamAt) / JAM_FLIGHT));
+  const look = bossLook(world, width);
+  const to = bossLeft(world, width) + look.width * 0.4;
+  const lift = 16 + (look.height * 0.6 - 16) * way + Math.sin(Math.PI * way) * Math.min(22, groundY(height) - look.height * 0.6 - 12);
+  drawOutlined(ctx, JAM, TOAST_CENTER + (to - TOAST_CENTER) * way - JAM.width / 2, groundY(height) - lift - JAM.height / 2);
+}
+
+/** What the boss has left, along the bottom of the screen with its name, the way big fights do it. */
+function drawBossBar(ctx: CanvasRenderingContext2D, scene: RunnerScene, theme: Theme) {
+  const { world, width, height, mode, reducedMotion } = scene;
+  const boss = world.boss;
+  if (!boss || boss.downAt !== null || (mode !== 'running' && mode !== 'paused' && mode !== 'resuming')) return;
+  const into = world.beat - boss.section * BEATS_PER_SECTION;
+  if (into < BOSS_LANDS || into > BOSS_LEAVES) return;
+  const name = boss.boss.name;
+  const left = 5;
+  const top = height - 7;
+  const barLeft = left + textWidth(name) + 4;
+  const full = width - barLeft - 5;
+  // It fills as the boss lands.
+  const filled = reducedMotion ? 1 : Math.min(1, (into - BOSS_LANDS) / 1.5);
+  const share = (hits: number) => Math.round((full * filled * (boss.maxHits - hits)) / boss.maxHits);
+  const remains = share(boss.hits);
+  const age = world.songTime - boss.hitAt;
+  ctx.fillStyle = '#0b0a12';
+  ctx.fillRect(-4, top - 1, width + 8, height - top + 5);
+  drawText(ctx, name, left, top, boss.furious ? BOSS_RED : '#ece9ff');
+  ctx.fillStyle = mix(theme.accent, '#0b0a12', 0.55);
+  ctx.fillRect(barLeft - 1, top, full + 2, 5);
+  ctx.fillStyle = '#1a1226';
+  ctx.fillRect(barLeft, top + 1, full, 3);
+  // The last flurry hangs on, pale, before it drains away.
+  if (age < FLURRY_SECONDS) {
+    const chunk = share(boss.hitsBefore) - remains;
+    ctx.fillStyle = '#ffe3a3';
+    ctx.fillRect(barLeft + remains, top + 1, Math.round(chunk * Math.min(1, (FLURRY_SECONDS - age) / 0.3)), 3);
+  }
+  ctx.fillStyle = age < 0.08 ? '#ffffff' : BOSS_RED;
+  ctx.fillRect(barLeft, top + 1, remains, 3);
+  ctx.fillStyle = age < 0.08 ? '#ffffff' : '#ff9c80';
+  ctx.fillRect(barLeft, top + 1, remains, 1);
+}
+
+/** A flat bar on the counter, in the colour of what flies overhead: feet on the ground here. */
+function drawStay(ctx: CanvasRenderingContext2D, scene: RunnerScene, event: RunnerEvent) {
+  const { world, height } = scene;
+  if (event.resolved || (isShot(event.kind) && !fromLair(event) && !world.boss)) return;
+  const x = Math.round(TOAST_CENTER + (event.pressBeat - world.beat) * PX_PER_BEAT);
+  const ground = groundY(height);
+  const near = Math.abs(event.pressBeat - world.beat) < 0.3;
+  ctx.fillStyle = near ? '#e2f5ff' : STAY;
+  ctx.globalAlpha = near ? 1 : 0.7;
+  ctx.fillRect(x - 6, ground + 2, 13, 1);
+  ctx.fillRect(x - 6, ground + 1, 1, 1);
+  ctx.fillRect(x + 6, ground + 1, 1, 1);
+  ctx.globalAlpha = 1;
 }
 
 /** A small arrow on the counter where the jump for an obstacle should start. */
@@ -749,19 +970,33 @@ function drawNote(ctx: CanvasRenderingContext2D, scene: RunnerScene, event: Runn
   if (event.collected) return;
   const { world, height, reducedMotion } = scene;
   const bob = reducedMotion ? 0 : Math.round(Math.sin(world.beat * Math.PI) * 1.2);
-  const x = Math.round(TOAST_CENTER + eventOffset(world, event) - NOTE.width / 2);
-  const y = Math.round(groundY(height) - noteLift() - NOTE.height / 2 + bob);
+  const image = event.item === 'jam' ? JAM : event.item === 'butter' ? BUTTER : fighting(world) && !fromLair(event) ? COUNTER_NOTE : NOTE;
+  const x = Math.round(TOAST_CENTER + eventOffset(world, event) - image.width / 2);
+  const y = Math.round(groundY(height) - noteLift() - image.height / 2 + bob);
+  if (event.item && !event.resolved) {
+    // Something worth having: rays turn slowly behind it.
+    ctx.fillStyle = event.item === 'jam' ? '#f0709c' : '#fff2a8';
+    for (let ray = 0; ray < 8; ray += 1) {
+      const turn = (ray * Math.PI) / 4 + (reducedMotion ? 0 : world.beat * 0.4);
+      const from = image.width / 2 + 3;
+      for (let step = 0; step < 3 + pulse * 2; step += 1) {
+        ctx.globalAlpha = 0.55 - step * 0.1;
+        ctx.fillRect(Math.round(x + image.width / 2 + Math.cos(turn) * (from + step)), Math.round(y + image.height / 2 + Math.sin(turn) * (from + step)), 1, 1);
+      }
+    }
+  }
   ctx.globalAlpha = event.resolved ? 0.35 : 1;
-  drawSprite(ctx, NOTE, x, y);
+  if (image === NOTE) drawSprite(ctx, image, x, y);
+  else drawOutlined(ctx, image, x, y);
   if (!event.resolved && !reducedMotion && pulse > 0.6) {
     // A glint that winks on each beat.
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(x + NOTE.width, y - 1, 1, 1);
+    ctx.fillRect(x + image.width, y - 1, 1, 1);
     ctx.fillStyle = '#a29ce5';
-    ctx.fillRect(x + NOTE.width - 1, y - 1, 1, 1);
-    ctx.fillRect(x + NOTE.width + 1, y - 1, 1, 1);
-    ctx.fillRect(x + NOTE.width, y - 2, 1, 1);
-    ctx.fillRect(x + NOTE.width, y, 1, 1);
+    ctx.fillRect(x + image.width - 1, y - 1, 1, 1);
+    ctx.fillRect(x + image.width + 1, y - 1, 1, 1);
+    ctx.fillRect(x + image.width, y - 2, 1, 1);
+    ctx.fillRect(x + image.width, y, 1, 1);
   }
   ctx.globalAlpha = 1;
 }
@@ -820,7 +1055,7 @@ function drawRush(ctx: CanvasRenderingContext2D, scene: RunnerScene, theme: Them
   const section = Math.floor(world.beat / BEATS_PER_SECTION);
   if (mode !== 'running' || reducedMotion || (!fever && sectionKind(section) !== 'drop')) return;
   const horizon = groundY(height);
-  const count = Math.min(16, 7 + 3 * Math.floor(Math.max(0, section - 1) / 4));
+  const count = Math.min(16, 7 + 3 * lap(section));
   ctx.fillStyle = fever ? FEVER_PALE : mix(theme.accent, '#ffffff', 0.3);
   for (let index = 0; index < count; index += 1) {
     const speed = 260 + hash(index + 31) * 220;
@@ -875,8 +1110,35 @@ function drawToast(ctx: CanvasRenderingContext2D, scene: RunnerScene) {
   const idleBob = mode === 'idle' && !reducedMotion && world.beat - Math.floor(world.beat) < 0.18 ? 1 : 0;
   // Flickers while it cannot be hit again.
   if (mode === 'running' && hurting(world)) ctx.globalAlpha = reducedMotion ? 0.65 : Math.floor(world.songTime * 14) % 2 ? 0.3 : 1;
-  drawSprite(ctx, image, TOAST_X, toastTop(world, height, image.height) - idleBob);
+  const top = toastTop(world, height, image.height) - idleBob;
+  drawSprite(ctx, image, TOAST_X, top);
+  if (mode !== 'idle' && isButtered(world)) {
+    // A pat of butter riding on top.
+    ctx.fillStyle = '#4a2914';
+    ctx.fillRect(TOAST_X + 2, top - 2, 8, 3);
+    ctx.fillStyle = BUTTERY[0];
+    ctx.fillRect(TOAST_X + 3, top - 1, 6, 2);
+    ctx.fillRect(TOAST_X + 8, top + 1, 1, 2);
+    ctx.fillStyle = BUTTERY[1];
+    ctx.fillRect(TOAST_X + 3, top - 1, 4, 1);
+  }
   ctx.globalAlpha = 1;
+}
+
+/** A glint that runs over something shiny, one corner after another. */
+function drawShine(ctx: CanvasRenderingContext2D, scene: RunnerScene) {
+  const { world, height, mode, reducedMotion, bread } = scene;
+  if (!bread.shiny || mode === 'over' || reducedMotion) return;
+  const turn = Math.floor(world.beat / 2);
+  const age = world.beat - turn * 2;
+  if (age > 0.7) return;
+  const [dx, dy] = [[9, 1], [1, 3], [10, 7], [3, 0]][turn % 4];
+  const x = TOAST_X + dx;
+  const y = toastTop(world, height) + dy;
+  const reach = age > 0.15 && age < 0.5 ? 2 : 1;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x - reach, y, reach * 2 + 1, 1);
+  ctx.fillRect(x, y - reach, 1, reach * 2 + 1);
 }
 
 function drawSilhouette(ctx: CanvasRenderingContext2D, image: Sprite, x: number, y: number, color: string) {
@@ -933,6 +1195,18 @@ function feverGlowCanvas(width: number, height: number, level: number) {
 function drawFeverMeter(ctx: CanvasRenderingContext2D, scene: RunnerScene, pulse: number) {
   const { world, mode, reducedMotion } = scene;
   if (mode !== 'running' && mode !== 'paused' && mode !== 'resuming') return;
+  // The jam it carries, under the meter.
+  for (let jar = 0; jar < world.jars; jar += 1) {
+    const x = 4 + jar * 6;
+    ctx.fillStyle = '#0b0a12';
+    ctx.fillRect(x - 1, 8, 6, 7);
+    ctx.fillStyle = '#e6e9f5';
+    ctx.fillRect(x, 9, 4, 1);
+    ctx.fillStyle = JAMMED[0];
+    ctx.fillRect(x, 11, 4, 3);
+    ctx.fillStyle = JAMMED[1];
+    ctx.fillRect(x, 11, 1, 2);
+  }
   const fever = inFever(world);
   const level = feverLevel(world);
   if (!fever && level <= 0) return;
@@ -957,14 +1231,20 @@ function drawSectionBanner(ctx: CanvasRenderingContext2D, scene: RunnerScene, th
   let into = world.beat - section * BEATS_PER_SECTION;
   const kind = sectionKind(section);
   const warned = into - (BEATS_PER_SECTION - WARNING_BEATS);
-  const coming = warned >= 0 && sectionKind(section + 1) === 'boss' ? world.bossOrder[lap(section + 1)] : undefined;
+  const coming = warned >= 0 && fightPart(section + 1) === 0 ? world.bossOrder[lap(section + 1)] : undefined;
   if (coming) into = warned;
   const downAt = world.boss?.downAt ?? null;
   const boss = world.boss?.boss.name ?? '';
   // The first lap past the last new boss says so.
   const opening = section === ENDLESS_SECTION;
-  const text = coming ? `${coming.name} AHEAD` : downAt !== null ? `${boss} TOASTED!` : opening ? 'ENDLESS!' : kind === 'boss' ? (width < NARROW ? boss : `THE ${boss}`) : SECTION_LABELS[kind];
+  const part = fightPart(section);
+  const raging = world.boss && downAt === null ? world.beat - world.boss.section * BEATS_PER_SECTION - FURIOUS_BEAT : -1;
+  const furious = raging >= 0 && raging < BANNER_BEATS;
+  const named = part === 0 ? (width < NARROW ? boss : `THE ${boss}`) : furious ? 'FURIOUS!' : '';
+  const turf = kind === 'lair' ? `${world.bossOrder[lap(section)]?.name} TURF` : SECTION_LABELS[kind];
+  const text = coming ? `${coming.name} AHEAD` : downAt !== null ? `${boss} TOASTED!` : opening ? 'ENDLESS!' : kind === 'boss' ? named : turf;
   if (downAt !== null) into = world.beat - downAt;
+  else if (furious) into = raging;
   // The warning stays up until the boss's own name takes its place.
   const stays = coming ? WARNING_BEATS : BANNER_BEATS;
   if (!text || into >= stays) return;
@@ -985,7 +1265,7 @@ function drawSectionBanner(ctx: CanvasRenderingContext2D, scene: RunnerScene, th
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
-  drawText(ctx, text, 0, 0, coming || (kind === 'boss' && downAt === null) ? BOSS_RED : kind === 'drop' || kind === 'boss' || opening ? '#ffe3a3' : '#ece9ff');
+  drawText(ctx, text, 0, 0, coming || kind === 'lair' || (kind === 'boss' && downAt === null) ? BOSS_RED : kind === 'drop' || kind === 'boss' || opening ? '#ffe3a3' : '#ece9ff');
   ctx.restore();
 }
 
@@ -1083,7 +1363,7 @@ function drawResults(ctx: CanvasRenderingContext2D, scene: RunnerScene) {
   ctx.fillRect(left, top, panelWidth, panelHeight);
   ctx.fillStyle = newBest ? FEVER : METER_CHARGE;
   ctx.fillRect(left, top, panelWidth, 1);
-  const nearly = world.boss !== null && fighting(world) && world.boss.maxHits - world.boss.hits <= DESPERATE;
+  const nearly = world.boss !== null && fighting(world) && desperate(world.boss);
   const title = newBest ? 'NEW BEST!' : nearly ? 'SO CLOSE!' : 'BURNT!';
   drawText(ctx, title, left + (panelWidth - textWidth(title)) / 2, top + 5, newBest ? FEVER : '#ff9a4a');
   lines.forEach(([label, value], index) => {
@@ -1141,6 +1421,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: RunnerScene) {
     drawCity(ctx, scene, time.theme);
     if (scene.mode !== 'idle') drawDistrict(ctx, scene, time.theme);
     drawBars(ctx, scene, time.theme, pulse, fever);
+    if (scene.mode !== 'idle') drawPosters(ctx, scene, time.theme);
   }
   if (room) {
     const indoors = roomTheme(world, room.section, time.theme);
@@ -1160,17 +1441,21 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: RunnerScene) {
   drawCounter(ctx, scene, theme, pulse, fever);
   for (const event of world.events) {
     if (event.type === 'obstacle') drawMarker(ctx, scene, event);
+    else if (event.type === 'overhead') drawStay(ctx, scene, event);
   }
   for (const event of world.events) {
     if (event.type === 'obstacle') drawObstacle(ctx, scene, event, pulse);
     else if (event.type === 'overhead') drawOverhead(ctx, scene, event, pulse);
     else drawNote(ctx, scene, event, pulse);
   }
+  drawThrownJam(ctx, scene);
   drawGlide(ctx, scene);
   drawSpeedLines(ctx, scene);
   drawToast(ctx, scene);
+  drawShine(ctx, scene);
   drawFeverSparkles(ctx, scene);
   drawEffects(ctx, fx);
+  drawBossBar(ctx, scene, theme);
   drawCountIn(ctx, scene);
   drawSectionBanner(ctx, scene, theme);
   drawFeverMeter(ctx, scene, pulse);

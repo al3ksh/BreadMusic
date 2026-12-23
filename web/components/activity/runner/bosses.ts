@@ -36,13 +36,25 @@ export type Boss = {
   low: ObstacleKind;
   high: ObstacleKind;
   long: ObstacleKind;
-  /** Hits that finish it off, and what it can play, first time and in the endless laps. */
-  hits: [number, number];
-  // Four eight-beat phrases a set, written like the ones in engine.ts: 's' low shot, 'f' high shot,
-  // 'v' long one. It lands during the first beats and leaves in the last ones, and every set holds
-  // a few hits more than it takes to beat it.
-  sets: [string[][], string[][]];
+  // Eight-beat phrases, written like the ones in engine.ts: 's' low shot, 'f' high shot to stay under,
+  // 'v' long one, 'w' a slam that sends a wave along the counter. In capitals they are a volley: all
+  // loaded at once, then sent one by one.
+  attacks: {
+    /** What comes over from behind its door on the way in: one of each thing it does, slowly. */
+    lair: string[];
+    calm: string[];
+    volley: string[];
+    /** Once it has lost its temper, and for all of an endless fight. */
+    fury: string[];
+  };
 };
+
+/** It lands during the first beats, so its first shot comes late. */
+export const OPENING = '......s.';
+/** Out of breath at the end of each part of the fight: notes to hit back with, and once some butter. */
+export const RESTS = ['..n.n...', '..b.n...', '..n.n...'];
+/** It roars, and comes down hard. */
+export const TURN = '....w.s.';
 
 const TOASTER = [
   '.....KKKKKKKKKKKKKKKKKKKKKK.....',
@@ -339,17 +351,12 @@ export const BOSSES: Boss[] = [
     low: 'slice',
     high: 'sliceHigh',
     long: 'fire',
-    hits: [8, 10],
-    sets: [
-      [
-        ['......s.', 's.s.s.s.', 's.f.s.f.', 's.s.s...'],
-        ['......s.', 's..s..s.', 's.f.s.s.', 's.f.s.s.'],
-      ],
-      [
-        ['......s.', 's.fs.fs.', 's.fs.fs.', 's.fs.s..'],
-        ['......s.', 's.fs.fs.', 's.f.s.s.', 's.fs.fs.'],
-      ],
-    ],
+    attacks: {
+      lair: ['s...s...', 'f.s.f.s.', 's.s.f.s.'],
+      calm: ['s.s.s.s.', 's..s..s.', 's.f.s.s.', 'w...s.s.', 's.s.f.s.'],
+      volley: ['S.S.S.S.', 'S.S.S...'],
+      fury: ['s.fs.fs.', 'w.fs.s..', 'S.FS.FS.', 'w.s.w.s.', 'S.S.S.S.'],
+    },
   },
   {
     id: 'kettle',
@@ -358,17 +365,12 @@ export const BOSSES: Boss[] = [
     low: 'puff',
     high: 'puffHigh',
     long: 'steam',
-    hits: [6, 9],
-    sets: [
-      [
-        ['......s.', 'v....s..', 's.s.s.s.', 'v....s..'],
-        ['......s.', 's.v.....', 'v....s..', 's.s.s.s.'],
-      ],
-      [
-        ['......s.', 'v....fs.', 's.s.s.s.', 's.fs.fs.'],
-        ['......s.', 's.fs.s..', 'v....fs.', 's.fs.fs.'],
-      ],
-    ],
+    attacks: {
+      lair: ['s...f...', 'v....s..', 'v....fs.'],
+      calm: ['v....s..', 's.s.s.s.', 's.v.....', 'v....fs.', 'w...s.s.'],
+      volley: ['S.S.S.S.', 'S.F.S.S.'],
+      fury: ['v....fs.', 's.fs.fs.', 'S.FS.FS.', 'w.v.....', 's.s.s.s.'],
+    },
   },
   {
     id: 'oven',
@@ -377,16 +379,11 @@ export const BOSSES: Boss[] = [
     low: 'fireball',
     high: 'fireballHigh',
     long: 'fire',
-    hits: [8, 10],
-    sets: [
-      [
-        ['......s.', 'v....fs.', 's.fs.fs.', 's.v.....'],
-        ['......s.', 's.f.s.f.', 'v....fs.', 's.fs.s..'],
-      ],
-      [
-        ['......s.', 's.fs.fs.', 'v....fs.', 's.fs.fs.'],
-        ['......s.', 'v....fs.', 's.fs.fs.', 's.fs.s..'],
-      ],
-    ],
+    attacks: {
+      lair: ['s.f.s.f.', 'w...s.f.', 'v....fs.'],
+      calm: ['v....fs.', 's.fs.s..', 's.f.s.f.', 'w...fs..', 's.v.....'],
+      volley: ['S.FS.FS.', 'S.F.S.F.'],
+      fury: ['s.fs.fs.', 'w.fs.fs.', 'v....fs.', 'S.FS.FS.', 's.ff.s..'],
+    },
   },
 ];

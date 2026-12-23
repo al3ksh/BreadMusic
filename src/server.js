@@ -60,6 +60,7 @@ const {
   hasValidUploadSignature,
 } = require('./music/uploadUrls');
 const { createFixedWindowRateLimiter } = require('./utils/rateLimit');
+const { fetchApplicationOwnerId } = require('./utils/applicationOwner');
 const {
   AUDIO_UPLOAD_MAX_BYTES,
   AUDIO_UPLOAD_QUOTA_BYTES,
@@ -229,6 +230,7 @@ function createApiServer(client) {
     artworkRateLimit: ACTIVITY_ARTWORK_RATE_LIMIT,
     tokenRateLimit: ACTIVITY_TOKEN_RATE_LIMIT,
     isAllowedArtworkHost: isAllowedActivityArtworkHost,
+    getOwnerId: () => fetchApplicationOwnerId(client),
   }));
   app.use(createUploadRouter({
     uploadDir: UPLOAD_DIR,

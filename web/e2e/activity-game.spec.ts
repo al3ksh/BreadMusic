@@ -5,8 +5,9 @@ type PushStatus = (next: unknown) => void;
 
 // Opens the Activity with nothing playing. The live stream stays open, as the real one does, and
 // the test feeds it through window.__BREAD_TEST_PUSH_STATUS__.
-async function openIdleActivity(page: Page) {
+async function openIdleActivity(page: Page, breads: string[] = []) {
   await mockApi(page, { currentTrack: null as unknown as typeof track });
+  await page.route('**/api/activity/breads', (route) => route.fulfill({ json: { breads } }));
   await page.addInitScript((idle) => {
     window.__BREAD_TEST_ACTIVITY_SDK__ = {
       guildId: '123456789012345678',
@@ -177,7 +178,10 @@ test('Breads are won, picked off the shelf and kept', async ({ page }) => {
   // Escape puts the shelf away and leaves the game open.
   const before = await stage.locator('.activity-runner-board').boundingBox();
   await open.click();
-  await expect(shelf.getByRole('button')).toHaveCount(5);
+  await expect(shelf.getByRole('button')).toHaveCount(6);
+  // The secret one says nothing, and nobody hears of the one that is only handed out.
+  await expect(shelf.getByRole('button', { name: /\?\?\?/ })).toHaveAttribute('aria-disabled', 'true');
+  await expect(shelf.getByText(/Golden|Beta tester/)).toHaveCount(0);
   expect(await stage.locator('.activity-runner-board').boundingBox()).toEqual(before);
   await expect(shelf.getByRole('button', { name: 'Toast', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
@@ -205,4 +209,24 @@ test('Breads are won, picked off the shelf and kept', async ({ page }) => {
   await open.click();
   await expect(runner).toHaveAttribute('data-state', 'paused');
   await expect(shelf.getByRole('button', { name: 'Buttered' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Breads that go with the account turn up on the shelf and stay chosen', async ({ page }) => {
+  const open = async () => {
+    const activity = await openIdleActivity(page, ['golden', 'beta']);
+    await activity.getByRole('button', { name: 'Play a round' }).click();
+    return activity.locator('.activity-game-stage');
+  };
+  let stage = await open();
+  await stage.getByRole('button', { name: 'Choose your bread, new one unlocked' }).click();
+  const shelf = stage.getByRole('group', { name: 'Your bread' });
+  await expect(shelf.getByRole('button')).toHaveCount(7);
+  await expect(shelf.getByRole('button', { name: 'Beta tester' })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('shelf.png') });
+  await shelf.getByRole('button', { name: 'Golden' }).click();
+
+  // Seen once, so it is not news again, and still the one that runs.
+  stage = await open();
+  await stage.getByRole('button', { name: 'Choose your bread', exact: true }).click();
+  await expect(stage.getByRole('button', { name: 'Golden' })).toHaveAttribute('aria-pressed', 'true');
 });

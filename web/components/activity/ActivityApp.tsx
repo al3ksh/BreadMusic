@@ -28,6 +28,7 @@ import { ActivityArtwork, activityArtworkSrc, ActivitySpinner } from '@/componen
 import { ActivityPlayerControls } from '@/components/activity/ActivityPlayerControls';
 import { ActivityOutageScreen } from '@/components/activity/ActivityOutageScreen';
 import { ActivityRunnerGame } from '@/components/activity/ActivityRunnerGame';
+import { keepGifts } from '@/components/activity/runner/gifts';
 import type { RunnerMode } from '@/components/activity/runner/render';
 import { ActivityAutoplayBadge } from '@/components/activity/ActivityAutoplayBadge';
 import { ActivityHeartButton } from '@/components/activity/ActivityHeartButton';
@@ -523,6 +524,8 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
 
         setMessage('Loading your server...');
         activityTokenRef.current = auth.access_token || tokenResponse.access_token;
+        // Breads for the runner that go with the account. Nothing waits for them.
+        void activityFetch<{ breads: string[] }>('/api/activity/breads').then(({ breads }) => keepGifts(breads)).catch(() => undefined);
         if (!sdk.guildId) {
           failureKind = 'private';
           throw new Error('Private calls and DMs are not supported. Open the Activity from a voice channel on a server with Bread.');

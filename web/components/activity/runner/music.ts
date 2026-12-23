@@ -2,13 +2,13 @@
 // Nothing here makes a sound, so the arrangement can be read and checked on its own; audio.ts
 // turns it into sound.
 //
-// The song follows the sections the engine lays out (intro, verse, chorus, breakdown, drop, boss) in
-// A minor. Every part sits on a layer, and the layers come in as the combo grows: a run that
+// The song follows the sections the engine lays out (intro, verse, chorus, bridge, breakdown, drop,
+// lair, boss) in A minor. Every part sits on a layer, and the layers come in as the combo grows: a run that
 // stays on the beat builds the track up from a bare beat and bass to the full band, and losing
 // the combo strips it back down. The tune comes in early, so even a short first run gets to hear it.
 
 import type { BossId } from './bosses';
-import { BEATS_PER_SECTION, sectionKind, type SectionKind } from './engine';
+import { BEATS_PER_SECTION, BOSS_SECTIONS, fightPart, sectionKind, type SectionKind } from './engine';
 
 export const STEPS_PER_BEAT = 4;
 const STEPS_PER_BAR = 16;
@@ -17,6 +17,10 @@ const BARS_PER_SECTION = BEATS_PER_SECTION / 4;
 const WON_ENTRY = 8;
 /** Sixteenths the audio has already sent off when the boss goes down, at the fastest tempo. */
 const SCHEDULED_STEPS = 3;
+/** A boss is winded for the last bars of each part of its fight, and the band with it. */
+const BREATHER_BAR = 6;
+/** Semitones the whole song goes up by when a boss turns furious. */
+const FURIOUS_LIFT = 2;
 
 export type Layer = 'base' | 'groove' | 'lead' | 'full' | 'fever';
 export const LAYERS: Layer[] = ['base', 'groove', 'lead', 'full', 'fever'];
@@ -77,6 +81,7 @@ const F: Chord = { root: 41, tones: MAJOR };
 const C: Chord = { root: 48, tones: MAJOR };
 const G: Chord = { root: 43, tones: MAJOR };
 const E: Chord = { root: 40, tones: MAJOR };
+const Dm: Chord = { root: 50, tones: MINOR };
 
 // One chord a bar. Every section that leads into a breakdown or a drop ends on E, so the next
 // one lands on A minor like a resolution.
@@ -84,8 +89,10 @@ const PROGRESSIONS: Record<SongKind, Chord[]> = {
   intro: [Am, F, C, G, Am, F, C, G],
   verse: [Am, F, C, G, Am, F, C, G],
   chorus: [F, G, C, Am, F, G, E, E],
+  bridge: [Dm, G, C, Am, Dm, G, F, E],
   breakdown: [Am, Am, F, F, C, C, G, E],
   drop: [Am, F, C, G, Am, F, G, E],
+  lair: [Am, Am, F, F, Am, Am, F, E],
   boss: [Am, Am, F, E, Am, Am, F, E],
   won: [C, F, C, G, C, F, G, E],
 };
@@ -116,6 +123,31 @@ const CHORUS: Phrase[] = [
   CHORUS_G,
   [[0, 80, 2], [2, 83, 2], [4, 88, 4], [8, 86, 2], [10, 83, 2], [12, 80, 4]],
   [[0, 83, 6], [6, 80, 2], [8, 76, 4], [12, 71, 2], [14, 76, 2]],
+];
+
+// The bridge skips along off the beat, a walk with something in its pocket.
+const BRIDGE_DM: Phrase = [[0, 74, 3], [3, 77, 3], [6, 81, 2], [10, 79, 2], [12, 77, 2], [14, 76, 2]];
+const BRIDGE: Phrase[] = [
+  BRIDGE_DM,
+  [[0, 74, 3], [3, 79, 3], [6, 83, 4], [12, 81, 2], [14, 79, 2]],
+  [[0, 76, 3], [3, 79, 3], [6, 84, 2], [10, 83, 2], [12, 79, 2], [14, 76, 2]],
+  [[0, 76, 6], [6, 72, 2], [10, 69, 2], [12, 72, 4]],
+  BRIDGE_DM,
+  [[0, 83, 3], [3, 79, 3], [6, 74, 2], [10, 79, 2], [12, 83, 4]],
+  [[0, 81, 3], [3, 77, 3], [6, 72, 2], [10, 77, 2], [12, 81, 4]],
+  [[0, 80, 4], [6, 83, 2], [8, 86, 4], [12, 83, 2], [14, 80, 2]],
+];
+
+// The lair creeps: a few low notes with the wrong one among them, and a lot of nothing.
+const LAIR: Phrase[] = [
+  [[0, 69, 6], [10, 75, 2], [12, 76, 4]],
+  [[0, 69, 6], [10, 68, 2], [12, 69, 4]],
+  [[0, 65, 6], [10, 71, 2], [12, 72, 4]],
+  [[0, 65, 4], [6, 69, 2], [8, 68, 8]],
+  [[0, 69, 6], [10, 75, 2], [12, 76, 4]],
+  [[0, 81, 4], [4, 80, 2], [6, 76, 2], [10, 75, 2], [12, 76, 4]],
+  [[0, 77, 6], [8, 76, 2], [10, 75, 6]],
+  [[0, 76, 16]],
 ];
 
 // Long notes over the breakdown pads, left to ring in the echo.
@@ -203,8 +235,10 @@ const MELODIES: Record<Exclude<SongKind, 'boss'>, Phrase[]> = {
   intro: VERSE,
   verse: VERSE,
   chorus: CHORUS,
+  bridge: BRIDGE,
   breakdown: BREAKDOWN,
   drop: DROP,
+  lair: LAIR,
   won: WON,
 };
 
@@ -213,8 +247,11 @@ const BASS: Record<SongKind, [number, number, number][]> = {
   intro: [[0, 0, 3], [3, 0, 3], [6, 12, 2], [8, 0, 2], [10, 7, 2], [14, 12, 2]],
   verse: [[0, 0, 3], [3, 0, 3], [6, 12, 2], [8, 0, 2], [10, 7, 2], [14, 12, 2]],
   chorus: [[0, 0, 2], [2, 0, 2], [4, 12, 2], [6, 0, 2], [8, 0, 2], [10, 12, 2], [12, 7, 2], [14, 12, 2]],
+  bridge: [[0, 0, 3], [3, 7, 3], [6, 12, 4], [11, 0, 1], [12, 7, 2], [14, 12, 2]],
   breakdown: [[0, 0, 16]],
   drop: [[0, 0, 1], [2, 12, 2], [4, 0, 1], [6, 12, 2], [8, 0, 1], [10, 12, 2], [12, 0, 1], [13, 0, 1], [14, 12, 2]],
+  // Footsteps.
+  lair: [[0, 0, 2], [4, 0, 2], [8, 0, 2], [12, 0, 1], [14, 6, 1]],
   // A gallop, low and level.
   boss: [[0, 0, 1], [2, 0, 1], [3, 0, 1], [4, 0, 1], [6, 0, 1], [7, 0, 1], [8, 0, 1], [10, 0, 1], [11, 0, 1], [12, 12, 1], [14, 7, 1], [15, 6, 1]],
   // A bounce.
@@ -233,6 +270,10 @@ export type SongPosition = {
   /** Sixteenth within the bar, 0 to 15. */
   inBar: number;
   chord: Chord;
+  /** The boss has stopped for breath. */
+  breather: boolean;
+  /** Semitones everything is up by. */
+  lift: number;
 };
 
 export function positionAt(step: number, fight?: Fight): SongPosition {
@@ -241,7 +282,18 @@ export function positionAt(step: number, fight?: Fight): SongPosition {
   const down = fight?.downAt ?? null;
   const kind = sectionKind(section) === 'boss' && down !== null && step >= down * STEPS_PER_BEAT ? 'won' : sectionKind(section);
   const bar = Math.floor(whole / STEPS_PER_BAR) % BARS_PER_SECTION;
-  return { section, kind, bar, inBar: whole % STEPS_PER_BAR, chord: PROGRESSIONS[kind][bar] };
+  const chord = PROGRESSIONS[kind][bar];
+  const fighting = kind === 'boss';
+  const lift = fighting && fightPart(section) === BOSS_SECTIONS - 1 ? FURIOUS_LIFT : 0;
+  return {
+    section,
+    kind,
+    bar,
+    inBar: whole % STEPS_PER_BAR,
+    chord: lift ? { ...chord, root: chord.root + lift } : chord,
+    breather: fighting && bar >= BREATHER_BAR,
+    lift,
+  };
 }
 
 /** The chord under a beat, so sound effects can play in key. */
@@ -266,7 +318,7 @@ function chordToneBelow(chord: Chord, midi: number) {
 }
 
 function drums(position: SongPosition, out: MusicEvent[]) {
-  const { kind, bar, inBar } = position;
+  const { kind, bar, inBar, breather, lift } = position;
   const add = (voice: Voice, layer: Layer, velocity: number, midi?: number) => out.push({ voice, layer, velocity, midi });
   const lastBar = bar === BARS_PER_SECTION - 1;
   const quarter = inBar % 4 === 0;
@@ -293,16 +345,41 @@ function drums(position: SongPosition, out: MusicEvent[]) {
     return;
   }
 
+  if (breather) {
+    // Only a heartbeat and a hat, until the snare drags everyone back in.
+    if (inBar === 0 || inBar === 3) add('kick', 'base', inBar ? 0.55 : 0.85);
+    if (offEighth) add('hat', 'base', 0.35);
+    if (lastBar && inBar >= 8) add('snare', 'base', 0.25 + (inBar - 8) * 0.09);
+    if (lastBar && inBar >= 12) add('tom', 'base', 0.7, [45, 48, 52, 55][inBar - 12]);
+    return;
+  }
+  if (kind === 'lair') {
+    // Something big walking about next door. The last bar holds its breath.
+    if (bar === 0 && inBar === 0) add('crash', 'base', 0.6);
+    if (lastBar) {
+      if (inBar === 0) add('riser', 'base', 0.9);
+      if (quarter) add('kick', 'base', 0.5 + inBar * 0.03);
+      return;
+    }
+    if (inBar === 0 || inBar === 8) add('kick', 'base', 1);
+    if (inBar === 3 || inBar === 11) add('tom', 'base', 0.45, 45);
+    if (inBar === 14) add('tom', 'base', 0.6, bar % 2 ? 50 : 43);
+    if (inBar === 12) add('snare', 'groove', 0.7);
+    if (inBar % 2 === 0) add('hat', 'groove', offEighth ? 0.5 : 0.3);
+    if (bar >= 4 && inBar % 2 === 1) add('hat', 'full', 0.25);
+    return;
+  }
+
   // Kicks: two a bar in the verse, four on the floor from the chorus on.
   const fourOnFloor = kind === 'chorus' || kind === 'drop' || kind === 'boss';
   if (inBar === 0 || inBar === 8) add('kick', 'base', 1);
   else if (quarter && fourOnFloor) add('kick', 'base', 0.9);
-  else if (kind === 'verse' && bar % 2 === 1 && inBar === 10) add('kick', 'base', 0.75);
+  else if ((kind === 'verse' || kind === 'bridge') && bar % 2 === 1 && inBar === 10) add('kick', 'base', 0.75);
   else if (kind === 'drop' && bar % 4 === 3 && inBar === 14) add('kick', 'base', 0.8);
 
   // A fill closes every section and hands over to the next.
   if (lastBar && inBar >= 12) {
-    if (kind === 'verse' || kind === 'intro') add('tom', 'groove', 0.8, [55, 52, 48, 45][inBar - 12]);
+    if (kind === 'verse' || kind === 'bridge' || kind === 'intro') add('tom', 'groove', 0.8, [55, 52, 48, 45][inBar - 12]);
     else add('snare', 'groove', 0.5 + (inBar - 12) * 0.15);
   } else if (inBar === 4 || inBar === 12) {
     add('snare', 'groove', 0.9);
@@ -313,7 +390,9 @@ function drums(position: SongPosition, out: MusicEvent[]) {
 
   // Hats: eighths at first, sixteenths once the band is in.
   if (inBar % 2 === 0) add('hat', 'base', offEighth ? 0.6 : 0.35);
-  else if (kind !== 'intro') add('hat', 'full', 0.22);
+  else if (kind !== 'intro') add('hat', lift ? 'base' : 'full', lift ? 0.3 : 0.22);
+  // Furious: the kick trips over itself.
+  if (lift && (inBar === 3 || inBar === 11)) add('kick', 'base', 0.6);
   // Toms stalk about under the boss.
   if (kind === 'boss' && !lastBar && (inBar === 6 || inBar === 7 || inBar === 14)) add('tom', 'base', 0.6, inBar === 14 ? 45 : 50);
   if (offEighth && fourOnFloor) add('openHat', 'full', 0.4);
@@ -334,6 +413,10 @@ function bass(position: SongPosition, out: MusicEvent[]) {
     }
     return;
   }
+  if (position.breather) {
+    if (inBar === 0) out.push({ voice: 'bass', layer: 'base', velocity: 0.7, midi: chord.root, steps: 12 });
+    return;
+  }
   for (const [at, interval, steps] of BASS[kind]) {
     if (at === inBar) out.push({ voice: 'bass', layer: 'base', velocity: kind === 'breakdown' ? 0.6 : 0.85, midi: chord.root + interval, steps });
   }
@@ -342,7 +425,7 @@ function bass(position: SongPosition, out: MusicEvent[]) {
 function harmony(position: SongPosition, out: MusicEvent[]) {
   const { kind, bar, inBar, chord, section } = position;
 
-  if (kind === 'breakdown' && inBar === 0) {
+  if ((kind === 'breakdown' || kind === 'lair' || position.breather) && inBar === 0) {
     // Pads hold the chord for the whole bar.
     for (let degree = 3; degree < 6; degree += 1) {
       out.push({ voice: 'pad', layer: 'base', velocity: 0.5, midi: chordTone(chord, degree), steps: 16 });
@@ -351,7 +434,8 @@ function harmony(position: SongPosition, out: MusicEvent[]) {
 
   // Arpeggio: eighths in the verse, sixteenths when things pick up. In the breakdown its filter
   // opens bar by bar towards the drop.
-  const sixteenths = kind !== 'intro' && kind !== 'verse';
+  if (kind === 'lair' && inBar % 4 !== 2) return;
+  const sixteenths = kind !== 'intro' && kind !== 'verse' && kind !== 'bridge' && !position.breather;
   if (sixteenths || inBar % 2 === 0) {
     const index = sixteenths ? inBar : inBar / 2;
     const shape = kind === 'verse' || kind === 'intro' ? ARP_ROLL : ARP_UP_DOWN;
@@ -368,10 +452,13 @@ function harmony(position: SongPosition, out: MusicEvent[]) {
 }
 
 function melody(position: SongPosition, boss: BossId, out: MusicEvent[]) {
-  const { kind, bar, inBar, chord } = position;
+  const { kind, bar, inBar, chord, lift } = position;
+  // The boss is too winded for its tune.
+  if (position.breather) return;
   const phrase = (kind === 'boss' ? BOSS_TUNES[boss] : MELODIES[kind])[bar];
-  for (const [at, midi, steps] of phrase) {
+  for (const [at, written, steps] of phrase) {
     if (at !== inBar) continue;
+    const midi = written + lift;
     // The fanfare is for everyone, whatever the combo.
     out.push({ voice: 'lead', layer: kind === 'won' ? 'base' : 'lead', velocity: kind === 'breakdown' ? 0.7 : 0.85, midi, steps });
     // A second voice under the tune once the band is full, and the tune an octave up in fever.
