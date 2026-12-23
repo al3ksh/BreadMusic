@@ -10,7 +10,7 @@ const originalCwd = process.cwd();
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bread-work-'));
 process.chdir(tempDir);
 
-const { createWork, scoreOf, RANKS, REAL_NOTE, REST_MS, ENERGY, OPEN_MS, PATIENCE_MS, BASE_SHARE, PACK, PANTRY, COFFEE, STREAK_MS } = require('../src/games/work');
+const { createWork, scoreOf, INGREDIENTS, RANKS, REAL_NOTE, REST_MS, ENERGY, OPEN_MS, PATIENCE_MS, BASE_SHARE, PACK, PANTRY, COFFEE, STREAK_MS } = require('../src/games/work');
 const { createWorkCommands } = require('../src/commands/domains/work');
 const { closeDatabases } = require('../src/state/sqliteStore');
 
@@ -152,7 +152,7 @@ test('the recipe: honest clues, one step back, and the fifth wrong mix ends it',
   assert.deepEqual(work.act(USER, id, 'undo', 0).view.game.guess, []);
   let last;
   for (let turn = 0; turn < 5; turn += 1) last = [b, a, c].map((index) => work.act(USER, id, 'mix', index)).at(-1);
-  assert.deepEqual(last.game.guesses[0], { guess: [b, a, c], exact: 1, near: 2 });
+  assert.deepEqual(last.game.guesses[0], { guess: [b, a, c] });
   assert.deepEqual([last.done, last.score], [true, 0.2]);
 });
 
@@ -326,6 +326,25 @@ test('every shift can be played to the end with its buttons, and says nothing it
     ended.add(message.embeds[0].toJSON().title);
   }
   assert.deepEqual([...ended].sort(), ['Something in the pantry', 'The box', 'The lost recipe', 'The order', 'The oven', 'The till']);
+});
+
+test('the recipe: every mark stands behind its own ingredient, and what is not in it cannot be picked again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const game = fakes();
+  const command = commandFor(game);
+  const { id, game: { from, secret } } = game.shift('recipe');
+  const [a, b, c] = secret;
+  const wrong = from.find((index) => !secret.includes(index));
+  let last;
+  for (const index of [a, wrong, b]) {
+    last = press(`work:${USER}:${id}:mix:${index}`, USER);
+    await command.handleComponent(last);
+  }
+  const emoji = (index) => INGREDIENTS[index].emoji;
+  assert.ok(textOf(last.updates[0]).includes(`1. ${emoji(a)}🟢  ${emoji(wrong)}⚫  ${emoji(b)}🟡`));
+  const off = buttonsOf(last.updates[0]).filter(({ disabled }) => disabled).map(({ label }) => label);
+  assert.deepEqual(off, [INGREDIENTS[wrong].name]);
+  assert.ok(![a, b, c].some((index) => off.includes(INGREDIENTS[index].name)));
 });
 
 test('the note goes away by itself, and an abandoned shift closes', async (t) => {

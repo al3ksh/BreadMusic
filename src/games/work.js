@@ -384,11 +384,9 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
       if (action !== 'mix' || !game.from.includes(value) || game.guess.includes(value)) return null;
       game.guess.push(value);
       if (game.guess.length < RECIPE.length) return false;
-      const exact = game.guess.filter((index, place) => game.secret[place] === index).length;
-      const near = game.guess.filter((index) => game.secret.includes(index)).length - exact;
-      game.guesses.push({ guess: game.guess, exact, near });
+      game.guesses.push({ guess: game.guess });
+      game.solved = game.guess.every((index, place) => game.secret[place] === index);
       game.guess = [];
-      game.solved = exact === RECIPE.length;
       return game.solved || game.guesses.length === RECIPE.tries;
     },
     pantry(game, action, value) {

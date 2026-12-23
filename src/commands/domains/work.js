@@ -41,7 +41,8 @@ const createWorkCommands = (context) => {
   const row = (...buttons) => new ActionRowBuilder().addComponents(...buttons);
 
   const rowsOf = (buttons) => Array.from({ length: Math.ceil(buttons.length / 5) }, (_, index) => row(...buttons.slice(index * 5, index * 5 + 5)));
-  const clue = ({ exact, near }) => `${'🟢'.repeat(exact)}${'🟡'.repeat(near)}${'⚫'.repeat(RECIPE.length - exact - near)}`;
+  // Every mark stands right behind the thing it is about, so nobody has to work out what it belongs to.
+  const clue = (guess, secret) => guess.map((index, place) => `${INGREDIENTS[index].emoji}${secret[place] === index ? '🟢' : secret.includes(index) ? '🟡' : '⚫'}`).join('  ');
 
   const SCREENS = {
     order(game, button) {
@@ -86,17 +87,18 @@ const createWorkCommands = (context) => {
         rows: rowsOf(cells),
       };
     },
-    recipe({ from, guess, guesses }, button) {
-      const tried = guesses.map((one) => `${mixed(one.guess)} · ${clue(one)}`).join('\n');
+    recipe({ from, secret, guess, guesses }, button) {
+      const tried = guesses.map((one, turn) => `${turn + 1}. ${clue(one.guess, secret)}`).join('\n');
+      const out = new Set(guesses.flatMap((one) => one.guess).filter((index) => !secret.includes(index)));
       return {
         lines: [
           `Grandma's recipe burned down with the old kitchen. It was **${RECIPE.length} of these ${RECIPE.from}**, in the right order.`,
           tried,
-          `**${guesses.length + 1}/${RECIPE.tries}** · ${mixed(guess)}${' ▫️'.repeat(RECIPE.length - guess.length)}`,
-          `-# ${guesses.length ? '🟢 right place, 🟡 right thing in the wrong place, ⚫ not in it.' : 'Mix three and taste.'} Fewer tries, better pay.`,
+          `**Try ${guesses.length + 1} of ${RECIPE.tries}:** ${mixed(guess)}${' ▫️'.repeat(RECIPE.length - guess.length)}`,
+          `-# ${guesses.length ? '🟢 belongs right there · 🟡 belongs in it, but in another place · ⚫ not in the recipe' : 'Pick any three and taste. After that you see which of them are right.'}`,
         ],
         rows: [
-          row(...from.map((index) => button(`mix:${index}`, INGREDIENTS[index].name, ButtonStyle.Secondary).setEmoji(INGREDIENTS[index].emoji).setDisabled(guess.includes(index)))),
+          row(...from.map((index) => button(`mix:${index}`, INGREDIENTS[index].name, ButtonStyle.Secondary).setEmoji(INGREDIENTS[index].emoji).setDisabled(guess.includes(index) || out.has(index)))),
           ...(guess.length ? [row(button('undo:0', 'Take one back', ButtonStyle.Secondary))] : []),
         ],
       };
