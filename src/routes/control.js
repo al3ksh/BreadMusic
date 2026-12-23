@@ -1,5 +1,6 @@
 // @ts-check
 const express = require('express');
+const { botCanView } = require('../utils/channelAccess');
 
 const CONTROL_MESSAGE_LIMIT = 50;
 const CONTROL_MESSAGE_CACHE_TTL_MS = 60_000;
@@ -27,7 +28,7 @@ function createControlRouter({
       const guild = client.guilds.cache.get(req.params.guildId);
       if (!guild) return res.status(404).json({ error: 'Guild not found' });
 
-      const channels = guild.channels.cache.map(c => ({
+      const channels = guild.channels.cache.filter((channel) => botCanView(guild, channel)).map(c => ({
         id: c.id,
         name: c.name,
         type: c.type,
@@ -127,6 +128,7 @@ function createControlRouter({
 
       const channel = guild.channels.cache.get(channelId);
       if (!channel || !channel.isTextBased()) return res.status(404).json({ error: 'Channel not found' });
+      if (!botCanView(guild, channel)) return res.status(403).json({ error: 'Bread has no access to this channel' });
 
       const messages = await getCachedControlMessages(channel);
       res.json(messages);
@@ -147,6 +149,7 @@ function createControlRouter({
       const channel = guild.channels.cache.get(channelId);
       if (!channel) return res.status(404).json({ error: 'Channel not found' });
       if (!channel.isTextBased()) return res.status(400).json({ error: 'Not a text channel' });
+      if (!botCanView(guild, channel)) return res.status(403).json({ error: 'Bread has no access to this channel' });
 
       const payload = {
         content: message || undefined,

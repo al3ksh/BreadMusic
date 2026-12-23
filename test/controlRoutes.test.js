@@ -2,13 +2,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const express = require('express');
+const { Collection, PermissionFlagsBits, PermissionsBitField } = require('discord.js');
 const { createControlRouter } = require('../src/routes/control');
 
+const seen = new PermissionsBitField([PermissionFlagsBits.ViewChannel]);
 const pass = (_req, _res, next) => next();
 
-async function withApp(channel, callback) {
+async function withApp(channels, callback) {
   const client = new EventEmitter();
-  const guild = { id: 'control-guild', channels: { cache: new Map([[channel.id, channel]]) } };
+  const list = [channels].flat().map((channel) => ({ permissionsFor: () => seen, ...channel }));
+  const guild = {
+    id: 'control-guild',
+    members: { me: { id: 'bread' } },
+    channels: { cache: new Collection(list.map((channel) => [channel.id, channel])) },
+  };
   client.guilds = { cache: new Map([[guild.id, guild]]) };
   client.lavalink = { players: new Map() };
 
@@ -73,5 +80,22 @@ test('control summon rejects channels that are not voice channels', async () => 
     const response = await post(`${base}/action`, { type: 'summon', channelId: channel.id });
     assert.equal(response.status, 400);
     assert.deepEqual(await response.json(), { error: 'Invalid voice channel' });
+  });
+});
+
+test('channels the bot has no access to are left out and refuse messages', async () => {
+  const text = { type: 0, isTextBased: () => true, send: async () => assert.fail('must not send') };
+  const channels = [
+    { ...text, id: 'open', name: 'general' },
+    { ...text, id: 'marked', name: '___hidden___', flags: { bitfield: 1 << 17 } },
+    { ...text, id: 'closed', name: 'staff', permissionsFor: () => new PermissionsBitField() },
+  ];
+  await withApp(channels, async (base) => {
+    const listed = await (await fetch(base.replace(/control$/, 'channels'))).json();
+    assert.deepEqual(listed.map((channel) => channel.name), ['general']);
+    for (const channelId of ['marked', 'closed']) {
+      assert.equal((await fetch(`${base}/messages?channelId=${channelId}`)).status, 403);
+      assert.equal((await post(`${base}/say`, { channelId, message: 'hi' })).status, 403);
+    }
   });
 });
