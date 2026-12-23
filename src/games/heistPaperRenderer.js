@@ -75,7 +75,7 @@ function photo(members) {
 }
 
 /**
- * @param {{ paper: { headline: string, sub: string, story: string[], haul: string, advert: string, weather: string }, members: any[], now?: number }} input
+ * @param {{ paper: { headline: string, sub: string, story: string[], haul: string, advert: string, weather: string, price: string, footer: string, elsewhere: string[] }, members: any[], now?: number }} input
  */
 function buildHeistPaperSvg({ paper, members, now = Date.now() }) {
   const day = new Date(now);
@@ -126,6 +126,23 @@ function buildHeistPaperSvg({ paper, members, now = Date.now() }) {
     }
     at += 9;
   }
+  // Whatever is left of the column goes to the rest of the town.
+  let titled = false;
+  for (const item of paper.elsewhere) {
+    const lines = wrap(item, 16, column.width);
+    const gap = titled ? 0 : 40;
+    if (at + gap + (lines.length - 1) * 21 > column.bottom) continue;
+    if (!titled) {
+      body.push(rule(at - 6, 1, column.x, column.width), line('ELSEWHERE', column.x, at + 16, 13, 'font-weight="700" letter-spacing="2"'));
+      titled = true;
+    }
+    at += gap;
+    for (const text of lines) {
+      body.push(line(text, column.x, at, 16, 'font-style="italic"'));
+      at += 21;
+    }
+    at += 8;
+  }
 
   const foot = HEIGHT - 150;
   const under = (row) => (row < foot - 8 ? line(caption, 40, row, 15, 'font-style="italic"') : '');
@@ -147,7 +164,7 @@ function buildHeistPaperSvg({ paper, members, now = Date.now() }) {
     ${wrap(paper.weather, 15, 184).slice(0, 2).map((text, index) => line(text, 138, 81 + index * 19, 15, 'text-anchor="middle" font-style="italic"')).join('')}
     <rect x="${WIDTH - 236}" y="36" width="196" height="76" fill="none" stroke="${INK}" stroke-width="2"/>
     ${line('LATE EDITION', WIDTH - 138, 60, 13, 'text-anchor="middle" font-weight="700" letter-spacing="2"')}
-    ${line('Price: one crumb', WIDTH - 138, 89, 16, 'text-anchor="middle" font-style="italic"')}
+    ${line(paper.price, WIDTH - 138, 89, 16, 'text-anchor="middle" font-style="italic"')}
     ${rule(126, 4)}
     ${line(`No. ${issue}`, 40, 150, 15)}
     ${line(date, WIDTH / 2, 150, 15, 'text-anchor="middle"')}
@@ -164,7 +181,7 @@ function buildHeistPaperSvg({ paper, members, now = Date.now() }) {
     <rect x="40" y="${foot + 20}" width="440" height="104" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="6 5"/>
     ${advert.map((text, index) => line(text, 260, foot + 78 - (advert.length - 1) * 12 + index * 24, 18, 'text-anchor="middle"')).join('')}
     ${line(paper.haul, 510, foot + 66, Math.min(38, (38 * 640) / widthOf(paper.haul, 38, 0.7)).toFixed(1), 'font-weight="700"')}
-    ${line('The bank asks anyone who saw anything to have seen less.', 510, foot + 100, 17, 'font-style="italic"')}
+    ${line(paper.footer, 510, foot + 100, 17, 'font-style="italic"')}
     <rect width="${WIDTH}" height="${HEIGHT}" fill="url(#fold)"/>
   </svg>`;
 }

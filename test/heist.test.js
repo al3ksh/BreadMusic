@@ -10,7 +10,9 @@ const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bread-heist-'));
 process.chdir(tempDir);
 const economy = require('../src/games/economy');
 const { createHeist, RULES } = require('../src/games/heist');
-const { EVENTS, TARGETS, tell, frontPage } = require('../src/games/heistStories');
+const {
+  EVENTS, TARGETS, ADVERTS, WEATHER, ELSEWHERE, PRICES, FOOTERS, tell, frontPage,
+} = require('../src/games/heistStories');
 const { buildHeistPaperSvg, renderHeistPaper } = require('../src/games/heistPaperRenderer');
 const { createHeistCommands } = require('../src/commands/domains/heist');
 const { closeDatabases, flushPendingSaves } = require('../src/state/sqliteStore');
@@ -159,6 +161,68 @@ test('the guard takes one person, and a goose does not let that happen', () => {
     assert.equal(all.game.last[0].what, pet.length ? 'gooseSaved' : 'found');
     assert.equal(all.game.step, 2, 'everybody chose, so nobody waits for the clock');
   }
+});
+
+/** Starts heists where everybody has this with them until the scene comes up. */
+const withPets = (kind, petsOf, size = 3) => {
+  const w = world();
+  const heist = createHeist({ now: () => w.clock.at, random: seeded(3), petsOf });
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const ids = Array.from({ length: size }, () => rich());
+    const { crew } = heist.open(w.guild, ids[0], 'n0');
+    ids.slice(1).forEach((id, i) => heist.join(w.guild, crew.id, id, `n${i + 1}`, 'driver'));
+    const game = () => heist.getCrew(w.guild)?.game;
+    heist.begin(w.guild, crew.id);
+    while (game() && game().scene.kind !== kind) {
+      w.clock.at = heist.wakeAt(game());
+      heist.tick(w.guild, crew.id, game().step);
+    }
+    if (game()) return { heist, ids, id: crew.id, game, press: (user, action, value) => heist.press(w.guild, crew.id, user, game().step, action, value) };
+    heist.clearGuildCooldown(w.guild);
+  }
+  throw new Error(`${kind} never came up`);
+};
+
+test('a robe fools the guard, who then takes nobody', () => {
+  const { ids, game, press } = withPets('hide', () => ['robe']);
+  const { alarm } = game();
+  const { checks } = game().scene;
+  ids.forEach((id) => press(id, 'hide', checks));
+  assert.equal(game().members.some(({ jailed }) => jailed), false);
+  assert.equal(game().last[0].what, 'statue');
+  assert.equal(game().alarm, alarm);
+});
+
+test('a duck gets its owner out once, and keeps a third of the loot', () => {
+  const { ids, game, press } = withPets('hide', () => ['duck']);
+  const { checks } = game().scene;
+  ids.forEach((id) => press(id, 'hide', checks));
+  assert.equal(game().last[0].what, 'duckBail');
+  const owing = game().members.filter(({ owesDuck }) => owesDuck);
+  assert.equal(owing.length, 1);
+  assert.deepEqual([owing[0].jailed, owing[0].pets], [false, []]);
+});
+
+test('a lanyard opens the front door, however many there are, and the first card says so', () => {
+  const w = world();
+  const start = (pets) => {
+    const heist = createHeist({ now: () => w.clock.at, random: () => 0.4, petsOf: () => pets });
+    const { crew } = heist.open(w.guild, rich(), 'a');
+    heist.join(w.guild, crew.id, rich(), 'b', 'driver');
+    const { game } = heist.begin(w.guild, crew.id).crew;
+    heist.cancel(w.guild, crew.id);
+    return game;
+  };
+  const [plain, badge] = [start([]), start(['lanyard'])];
+  assert.equal(badge.alarm, Math.max(0, plain.alarm - RULES.calm.badge));
+  assert.deepEqual(badge.last.map(({ what }) => what), ['badge']);
+});
+
+test('the mayor opens one way out, but never all of them', () => {
+  const plain = withPets('escape', () => []).game();
+  const { blocked } = withPets('escape', () => ['mayor']).game().scene;
+  assert.equal(plain.scene.blocked.length - blocked.length, 1);
+  assert.ok(blocked.length >= 1);
 });
 
 test('all together: the first press starts a short count, and the missing ones are loud', () => {
@@ -335,6 +399,21 @@ test('every event can be told and every heist makes a front page that fits', asy
   assert.ok(!svg.includes('<b>') && !svg.includes('<Ann>') && !svg.includes('undefined'));
   const image = await renderHeistPaper({ paper, members });
   assert.equal(image.subarray(1, 4).toString(), 'PNG');
+});
+
+test('the small print of the paper is never cut off', () => {
+  const plain = (svg) => [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(([, text]) => text).join(' ')
+    .replaceAll('&quot;', '"').replaceAll('&apos;', "'").replaceAll('&amp;', '&');
+  const members = [{ name: 'Ann', jailed: false }];
+  const base = { headline: 'H', sub: 's', story: ['One line.'], haul: '1 BREAD missing', advert: 'a', weather: 'w', price: 'p', footer: 'f', elsewhere: [] };
+  const shown = (more) => plain(buildHeistPaperSvg({ paper: { ...base, ...more }, members }));
+  for (const advert of ADVERTS) assert.ok(shown({ advert }).includes(advert), advert);
+  for (const weather of WEATHER) assert.ok(shown({ weather }).includes(weather), weather);
+  for (const price of PRICES) assert.ok(shown({ price }).includes(price), price);
+  for (const footer of FOOTERS) assert.ok(shown({ footer }).includes(footer), footer);
+  for (const item of ELSEWHERE) assert.ok(shown({ elsewhere: [item] }).includes(item), item);
+  // A long night leaves no room for the rest of the town, and nothing prints over the advert.
+  assert.ok(!shown({ story: Array(40).fill('The guard looks under the desk and goes back to the sandwich.'), elsewhere: ELSEWHERE }).includes('ELSEWHERE'));
 });
 
 function table({ broken = false, mole = true, random = seeded(4), renderHeistPaper: render = async () => Buffer.from('png') } = {}) {

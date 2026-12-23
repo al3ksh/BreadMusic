@@ -11,6 +11,9 @@ const WONDER_CHANCE = 1 / 50;
 const REPEAT_GAP = 0.75;
 // Without a push the next part of a thread would hide among fifty other stories.
 const THREAD_CHANCE = 0.5;
+// Somebody with empty hands gets a story that can fill them this often, and those come round again sooner.
+const FIND_CHANCE = 1 / 3;
+const FIND_GAP = 8;
 
 function createCrime({
   store = new FileStore('crime.json', {}),
@@ -23,6 +26,10 @@ function createCrime({
 } = {}) {
   const byId = new Map(stories.map((story) => [story.id, story]));
   const gap = Math.floor(stories.filter((story) => !story.needs).length * REPEAT_GAP);
+
+  const gives = ({ choices }) => choices.some(({ outcomes }) => outcomes.some((outcome) => outcome.give || (outcome.next && gives(outcome.next))));
+  /** The stories somebody can walk away from with something. */
+  const finds = new Set(stories.filter((story) => !story.needs && gives(story)));
 
   const pick = (list) => list[Math.min(list.length - 1, Math.floor(random() * list.length))];
 
@@ -40,6 +47,11 @@ function createCrime({
     const fresh = eligible.filter((story) => !record.recent.includes(story.id));
     // Only reachable with very little content: fall back to the one seen longest ago.
     if (!fresh.length) return eligible.sort((a, b) => record.recent.indexOf(a.id) - record.recent.indexOf(b.id))[0];
+    if (!Object.keys(record.marks).length) {
+      const lately = record.recent.slice(-FIND_GAP);
+      const near = eligible.filter((story) => finds.has(story) && !lately.includes(story.id));
+      if (near.length && random() < FIND_CHANCE) return pick(near);
+    }
     const next = fresh.filter((story) => story.needs);
     return next.length && random() < THREAD_CHANCE ? pick(next) : pick(fresh);
   }
@@ -165,12 +177,19 @@ function createCrime({
   /** The ids of what this player has with them right now, for the other games to notice. */
   const carrying = (userId) => Object.keys(read(userId).marks);
 
-  return { deal, choose, expire, clearCooldown, carrying };
+  /** The same with words, and for how many more stories. Without a number it stays. */
+  const bag = (userId) => Object.entries(read(userId).marks).filter(([id]) => marks[id])
+    .map(([id, left]) => ({ id, label: marks[id].label, left: typeof left === 'number' ? left : null }));
+
+  return { deal, choose, expire, clearCooldown, carrying, bag };
 }
+
+/** Who a mark is in a heist: a raccoon with a plan is still a raccoon. @param {string} mark */
+const helperOf = (mark) => (mark === 'plan' ? 'raccoon' : mark);
 
 /** @type {ReturnType<typeof createCrime> | undefined} */
 let shared;
 // Made on first use, so tests that build their own never open the bot's database.
 const getCrime = () => (shared ||= createCrime());
 
-module.exports = { createCrime, getCrime, COOLDOWN_MS, OPEN_MS, WONDER_CHANCE };
+module.exports = { createCrime, getCrime, helperOf, COOLDOWN_MS, OPEN_MS, WONDER_CHANCE };

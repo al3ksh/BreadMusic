@@ -1,4 +1,7 @@
 // @ts-check
+const { getCrime, helperOf } = require('../../games/crime');
+const { PETS } = require('../../games/heistStories');
+
 const createEconomyCommands = (context) => {
   const {
     SlashCommandBuilder,
@@ -14,6 +17,16 @@ const createEconomyCommands = (context) => {
     getLeaderboard,
     BRAND_COLORS,
   } = context;
+  /** What somebody has with them from /crime, and what it is good for in a heist. */
+  function belongings(userId) {
+    const things = (context.crime || getCrime()).bag(userId).map(({ id, label, left }) => {
+      const helper = PETS[helperOf(id)];
+      const stays = left ? ` (${left} more ${left === 1 ? 'story' : 'stories'})` : '';
+      return `${helper?.emoji || '▫️'} **${label}**${stays}${helper ? `\n-# In a \`/heist\` it ${helper.does}.` : ''}`;
+    });
+    return things.join('\n') || 'Nothing yet. Some `/crime` stories leave you with something, and it helps in a `/heist`.';
+  }
+
   return [
   {
     data: new SlashCommandBuilder()
@@ -60,6 +73,7 @@ const createEconomyCommands = (context) => {
           { name: 'In the bank', value: `${getSaved(targetUser.id).toLocaleString()} 🍞` },
           { name: 'Earned by listening today', value: `${getListeningEarned(targetUser.id)} / ${LISTENING_DAILY_CAP} 🍞` },
           { name: 'Earned by playing today', value: `${getRunEarned(targetUser.id)} / ${RUN_DAILY_CAP} 🍞` },
+          { name: 'Carrying', value: belongings(targetUser.id) },
         )
         .setThumbnail(targetUser.displayAvatarURL());
 

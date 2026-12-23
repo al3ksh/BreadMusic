@@ -96,7 +96,7 @@ const createHeistCommands = (context) => {
       Object.values(ROLES).map(({ emoji, label, does }) => `${emoji} **${label}** ${does}`).join('\n'),
       `Crew (${crew.members.length}/${RULES.maxCrew})\n${roster}`,
       Object.values(PETS).filter((pet) => crew.members.some(({ pets }) => pets.some((id) => PETS[id] === pet)))
-        .map(({ emoji, name, does }) => `-# ${emoji} Somebody met ${name} in \`/crime\`. It ${does}.`).join('\n'),
+        .map(({ emoji, does }) => `-# ${emoji} from \`/crime\` ${does}.`).join('\n'),
       '-# It goes best on voice, or with fast fingers.',
     ], [
       row(...Object.entries(ROLES).map(([role, { label, emoji }]) => make(`join:${crew.id}:${role}`, label, ButtonStyle.Primary, emoji))),
@@ -194,9 +194,9 @@ const createHeistCommands = (context) => {
       (scene.pieces || game.withMole) && make(`eyes:${crew.id}:${game.step}`, 'For your eyes only', ButtonStyle.Success, '🤫'),
       running && game.members.some(({ jailed }) => jailed) && make(press('distract', 0), 'Distract the guard', ButtonStyle.Secondary, '🔒'),
     ].filter(Boolean);
-    const first = game.step === 1 ? `*${game.target.intro[crew.closesAt % game.target.intro.length]}*` : '';
+    const first = game.step === 1 ? [`*${game.target.intro[crew.closesAt % game.target.intro.length]}*`] : [];
     return message(`The heist · ${game.target.name}`, [
-      first || (game.last || []).map((event) => tell(event, bold)).join('\n'),
+      [...first, ...(game.last || []).map((event) => tell(event, bold))].join('\n'),
       ...lines,
       game.said.map((event) => `-# ${tell(event, bold)}`).join('\n'),
       `${alarmBar(game.alarm)}\n${crewLine(game)}`,

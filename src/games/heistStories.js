@@ -88,9 +88,14 @@ const WIRES = [
   { label: 'Yellow', emoji: '🟡' }, { label: 'Purple', emoji: '🟣' }, { label: 'White', emoji: '⚪' },
 ];
 
+/** What people bring along from /crime, by the id of the mark there. */
 const PETS = {
-  raccoon: { emoji: '🦝', name: 'a raccoon', does: 'steals one extra bag' },
-  goose: { emoji: '🪿', name: 'a goose', does: 'attacks the guard who catches its friend, once' },
+  raccoon: { emoji: '🦝', does: 'steals one extra bag for its owner' },
+  goose: { emoji: '🪿', does: 'attacks the guard who catches its owner, once' },
+  mayor: { emoji: '🐈', does: 'makes one phone call, so the police block one way out less' },
+  duck: { emoji: '🦆', does: 'gets its owner out of the cell once, for a third of the loot' },
+  robe: { emoji: '🥋', does: 'makes the guard think its owner is a statue' },
+  lanyard: { emoji: '🪪', does: 'gets the crew in through the front door, so the alarm starts lower' },
 };
 
 const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
@@ -103,6 +108,10 @@ const EVENTS = {
   hidden: (event) => `The guard looks ${event.at}. Nobody. The guard blames the wind and goes back to the sandwich.`,
   found: (event, who) => `The guard looks ${event.at} and finds ${who}. The guard can only carry one, so everybody else is fine.`,
   gooseSaved: (event, who) => `The guard reaches for ${who}, and the goose reaches for the guard. The guard is not coming back.`,
+  duckBail: (event, who) => `The guard has ${who} by the collar. The guard's phone rings. The guard says "yes, ma'am", lets go, and looks at the duck pond for a long time.`,
+  statue: (event, who, plural) => `The guard looks ${event.at} and finds ${who}, in ${plural ? 'robes' : 'a robe'}, not moving. "Creepy statue," says the guard, and dusts it.`,
+  badge: (event, who) => `${who} holds up a lanyard. The guard says "morning" and holds the door for everybody.`,
+  catCall: () => 'The mayor has made one phone call. One police car leaves. She did not say a word, she just breathed.',
   together: (event) => event.win,
   apart: (event, who) => `${event.fail} (${who} missed it.)`,
   opened: (event, who) => `${who} did the last bit, and the lock gives up with a polite ding.`,
@@ -151,9 +160,11 @@ function frontPage({ target, events, members, haul }, pick) {
     found('named') && [`THE MOLE WAS ${first(found('named'))}`, 'Crew works it out in the car, then has to share the car'],
     found('gotaway') && ['AN INSIDE JOB', `${found('gotaway').who[0]} thanks the crew for not asking`],
     found('gooseSaved') && ['GOOSE ASSAULTS GUARD', 'Goose declines to comment, comments anyway'],
+    found('duckBail') && ['DUCK DENIES EVERYTHING', `${found('duckBail').who[0]} released after a call "from somebody wet"`],
     found('rescued') && ['JAILBREAK BY CAKE', `${list(found('rescued').who)} walked out through the kitchen, chewing`],
     touched && [touched.headline, `Police are looking for ${touched.who[0]}, who "just wanted to see"`],
     !free.length && ['EVERY SINGLE ONE CAUGHT', `Police call it "${pick(['the easiest night of our lives', 'embarrassing, honestly', 'a group booking'])}"`],
+    found('statue') && ['MUSEUM PRAISES NEW STATUE', 'Nobody remembers buying it. It has since left'],
     found('blown') && ['NEW WINDOW FOR A WALL', 'Lock "was not even difficult", says locksmith'],
     !caught.length && haul >= members.length * 150 && ['CLEANED OUT TO THE LAST CRUMB', 'Witnesses describe the thieves as "very tired from carrying"'],
     !caught.length && ['THIEVES VANISH, SO DOES MONEY', `Not one arrest at ${target.at}. The guard was "having a sandwich"`],
@@ -169,6 +180,9 @@ function frontPage({ target, events, members, haul }, pick) {
     haul: free.length ? `${haul} BREAD missing` : 'Nothing missing. Not even close.',
     advert: pick(ADVERTS),
     weather: pick(WEATHER),
+    price: pick(PRICES),
+    footer: pick(FOOTERS),
+    elsewhere: [...new Set([pick(ELSEWHERE), pick(ELSEWHERE), pick(ELSEWHERE)])],
   };
 }
 
@@ -176,14 +190,53 @@ const ADVERTS = [
   'LOST: one raccoon. Answers to nothing. Do not feed. He has already eaten.',
   'FOR SALE: getaway cart, one careful owner, several careless ones.',
   'WANTED: night guard. Must dislike sandwiches.',
-  'SINGLE SLICE seeks other half. No crusts.',
-  'LEARN TO WHISTLE in ten days. Ask any guard.',
   'FREE to a good home: a gong. Please. Tonight.',
-  'KEVIN THE STARTER thanks everybody for the birthday flour.',
-  'FOUND: a moustache. Clean. Owner may describe it at the desk.',
+  'THE GEESE thank their members for a very loud year.',
+  'FOR SALE: parachute. Used once, never opened, small stain.',
+  'WANTED: food taster. Immediate start. The last one also had an immediate finish.',
+  'LONE WOLF seeks other lone wolves for group activities. Bring a packed lunch.',
+  'PSYCHIC FAIR cancelled due to unforeseen circumstances.',
+  'FOR SALE: wedding dress, size 10. Worn once, by mistake.',
+  'CHEAP FUNERALS. We bury the competition. Second one half price, no questions.',
+  'MAN WITH VAN. Will move anything. Has moved some things already. Please stop calling.',
+  'LIFE COACH, 23, lives with mum. Ask me how. Mum asks me every day.',
+  'INVEST NOW in my cousin. He has a coin. He has no shoes, but he has a coin.',
+  'FOR SALE: mirror. Nothing wrong with it. It is me.',
+  'MISSING since Monday: my husband. Reward if he is not found.',
+  'ALIBIS for every budget. I was with you the whole time.',
+  'PODCAST HOST seeks guest, listener, or friend. Any one of the three.',
 ];
-const WEATHER = ['Crumbs, clearing later', 'Light flour from the east', 'Warm, golden, a little crusty', 'Overcast with a chance of butter', 'Dense fog, or the oven'];
+const WEATHER = [
+  'Crumbs, clearing later', 'Overcast with a chance of butter', 'Dense fog, or the oven', 'Yes', 'Look up', 'Worse than your ex said',
+  'Sunny, but not for you', 'Rain. The weatherman is not okay', 'Hot. It is not a compliment', 'Dark, mostly at night',
+];
+// Small news under the article, when the job itself does not fill the column.
+const ELSEWHERE = [
+  'Local man wins argument in the shower. Opponent not present.',
+  'Mayor opens new bridge. River to follow in spring.',
+  'Town psychic arrested. "I did not see that coming," lies psychic.',
+  'Witness protection thanks Gary Miller of 14 Elm Street for his courage.',
+  'Survey: nine in ten people were bothered by the survey. The tenth is still missing.',
+  'Discord moderator goes outside. Doctors hopeful.',
+  'Hospital apologises for "Get Well Soon, Or Else" campaign.',
+  'Man who peaked in school attends school reunion. Nobody else was told it was over.',
+  'Company calls staff "a family", then sells the kids.',
+  'Man finds himself after a year abroad. Is disappointed.',
+  'Alpha male cries at penguin film. Blames the penguin.',
+  'Police dog promoted over Sergeant Dave. Dave "happy for him".',
+  'Last week we called Mr Hall a thief and a liar. We are sorry. He is not a liar.',
+  'Escape room open for third week. Families asked to stop knocking.',
+];
+const PRICES = ['Price: one crumb', 'Price: your dignity', 'Price: stolen', 'Free, and worth it', 'Price: do not ask'];
+const FOOTERS = [
+  'The bank asks anyone who saw anything to have seen less.',
+  'The bank is fine. The bank is just going for a long walk.',
+  'Police have a suspect. Police also have a feeling about you.',
+  'The money was insured. The guard was not.',
+  'If you know something, sell it to us before you tell the police.',
+  'The guard has been offered counselling, and a different chair.',
+];
 
 module.exports = {
-  ROLES, TARGETS, HIDING, HIDE_INTROS, TOGETHER, TEMPTATIONS, ROUTES, CODE, WIRES, PETS, EVENTS, ADVERTS, list, tell, frontPage,
+  ROLES, TARGETS, HIDING, HIDE_INTROS, TOGETHER, TEMPTATIONS, ROUTES, CODE, WIRES, PETS, EVENTS, ADVERTS, WEATHER, ELSEWHERE, PRICES, FOOTERS, list, tell, frontPage,
 };

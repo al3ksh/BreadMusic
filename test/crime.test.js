@@ -117,6 +117,10 @@ test('marks unlock stories, are carried, and fade after their count', () => {
   assert.deepEqual(step()[1].carried, []);
 });
 
+/** Every scene of a story, the opening one first. @returns {any[]} */
+const scenes = (scene) => [scene, ...scene.choices.flatMap(({ outcomes }) => outcomes.filter(({ next }) => next).flatMap(({ next }) => scenes(next)))];
+const everyChoice = (entry) => scenes(entry).flatMap(({ choices }) => choices);
+
 /** A story whose first choice opens a second scene, and whose second choice ends it. */
 const branching = () => story('fork', [
   { label: 'on', outcomes: [{ weight: 1, amount: 0, text: 'Further in.', next: { late: 'Too late in there.', choices: [choice(70, {}, { give: 'pet' }), choice(-20), choice(999, { needs: 'pet' })] } }] },
@@ -176,7 +180,9 @@ test('no story comes back until most of the others have been seen', () => {
   for (let turn = 0; turn < 600; turn += 1) {
     clock.time += COOLDOWN_MS;
     const dealt = crime.deal(USER);
-    assert.ok(!seen.slice(-gap).includes(dealt.story.id), `${dealt.story.id} came back too soon`);
+    // The ones that leave somebody with something come round sooner, because most people miss them the first time.
+    const finds = !dealt.story.needs && everyChoice(dealt.story).some(({ outcomes }) => outcomes.some(({ give }) => give));
+    assert.ok(!seen.slice(finds ? -8 : -gap).includes(dealt.story.id), `${dealt.story.id} came back too soon`);
     assert.ok(dealt.choices.length >= 2 && dealt.choices.length <= 3);
     seen.push(dealt.story.id);
     let result = dealt;
@@ -189,17 +195,34 @@ test('no story comes back until most of the others have been seen', () => {
   assert.deepEqual(STORIES.filter(({ id }) => !seen.includes(id)).map(({ id }) => id), [], 'every story turns up in play');
 });
 
+test('empty hands are filled within a few stories, and everything carried can be looked at', () => {
+  let seed = 11;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  let turns = 0;
+  const PLAYERS = 300;
+  for (let player = 0; player < PLAYERS; player += 1) {
+    const { crime, clock } = fakes({ balance: 1e6, random });
+    assert.deepEqual(crime.bag(USER), []);
+    while (!crime.bag(USER).length) {
+      turns += 1;
+      clock.time += COOLDOWN_MS;
+      let result = crime.deal(USER);
+      do result = crime.choose(USER, result.dealId, result.choices[Math.floor(random() * result.choices.length)].index); while (result.next);
+    }
+    const [{ id, label, left }] = crime.bag(USER);
+    assert.equal(label, MARKS[id].label);
+    assert.equal(left, MARKS[id].stories ?? null);
+  }
+  assert.ok(turns / PLAYERS > 3 && turns / PLAYERS < 9, `${turns / PLAYERS} stories until the first find`);
+});
+
 test('about one story in fifty goes wonderfully', () => {
-  const { crime } = fakes({ random: script(0, 0, 0) });
+  const { crime } = fakes({ random: script(0, 0, 0, 0) });
   const result = crime.choose(USER, crime.deal(USER).dealId, 0);
   assert.equal(result.wonder, true);
   assert.equal(result.amount, WONDERS[0].amount);
   assert.equal(WONDER_CHANCE, 0.02);
 });
-
-/** Every scene of a story, the opening one first. @returns {any[]} */
-const scenes = (scene) => [scene, ...scene.choices.flatMap(({ outcomes }) => outcomes.filter(({ next }) => next).flatMap(({ next }) => scenes(next)))];
-const everyChoice = (entry) => scenes(entry).flatMap(({ choices }) => choices);
 
 test('content: ids, sizes and shapes', () => {
   assert.ok(STORIES.length >= 45);

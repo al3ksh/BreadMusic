@@ -1495,6 +1495,445 @@ const STORIES = [
         o(3, -45, 'You fill in form 12, "Stairs". There is a form for it. There is also a fee.'),
       ]),
     ]),
+
+  // The darker ones: death, rent and customer service.
+  s('missed-delivery', 'Sorry We Missed You',
+    'There is a card in your letterbox. "Sorry we missed you! We tried to assassinate you today between 8 and 16, but nobody was home." There are three boxes to tick for next time.',
+    'They try again on Thursday. You are at the dentist. After the third attempt you are returned to sender, which is your mum.',
+    [
+      c('Tick "leave with a neighbour"', [
+        o(3, 125, 'Your neighbour signs for it. Nobody liked him. The whole building chips in and buys you a cake with the change.'),
+        o(2, -40, 'Your neighbour has ticked the same box. You both stand in the hall, holding cards, being very polite.'),
+      ]),
+      c('Call the number on the card', [
+        go(1, '"Your death is important to us. You are number nine in the queue." There is a flute. After forty minutes a young man asks for your order number and, off script, whether you are doing okay.', [
+          c('Cancel the order', [
+            o(3, 190, '"May I ask why?" You say that things are looking up. He has never had a cancellation. You get the full refund, and you did not even place it.'),
+            o(3, -65, 'There is a cancellation fee. It is more than the assassination.'),
+          ]),
+          c('Ask who placed it', [
+            o(1, 45, 'He cannot say. He can say that they used a voucher. He is so ashamed of the voucher that he sends you one too.'),
+          ]),
+        ]),
+      ]),
+      c('Wait at home with a sandwich', [
+        o(2, 230, 'He has been on his feet since five and nobody has ever offered. He marks you as "delivered" and tips you.'),
+        o(3, -50, 'He takes the sandwich, a photo of your front door and, as proof of delivery, your wallet.'),
+      ]),
+    ]),
+
+  s('gig-reaper', 'Death Is Freelance Now',
+    'Death is on your doorstep in a cycling helmet. He used to have a horse and a pension. Now he has an app and 4.1 stars. He needs you to come along, and to rate him five, and it would help if you did it in that order.',
+    'The app times out. He is not paid for the trip. He sits on your step for a bit, and you bring him a glass of water.',
+    [
+      c('Offer five stars to be left alone', [
+        o(3, 115, 'He looks both ways. "Customer not found," he types. You have been dead on paper ever since, and paper does not pay rent.'),
+        o(2, -35, 'The five stars push him into the premium tier. He has to take you AND upsell you a candle.'),
+      ]),
+      c('Take a shift for him', [
+        go(1, 'You put on the helmet. The first job is a man of 104 who opens the door already in his coat. "You are not the usual one," he says. "Is he all right? Is he eating?"', [
+          c('Play him at chess', [
+            o(3, 195, 'You lose in six moves. He is thrilled. He gives you his winnings from the last eleven times and goes back to bed.'),
+            o(3, -65, 'You win. You were not supposed to win. Nobody told you what happens if you win, and there is a deposit.'),
+          ]),
+          c('Say the app is down', [
+            o(1, 45, '"Again?" he says, and takes off his coat. He gives you something for the trouble. He is going to outlive the company.'),
+          ]),
+        ]),
+      ]),
+      c('Report him to the app', [
+        o(2, 230, 'You get an automatic apology and a year of credit. A year of what, it does not say, but somebody buys it from you at once.'),
+        o(3, -50, '"We are sorry about your experience with DEATH. Your next one is free."'),
+      ]),
+    ]),
+
+  s('claim-denied', 'Your Claim Has Been Denied',
+    'You died on Tuesday. Your life insurance will not pay. The letter says that you had a pre-existing condition, and that the condition was being alive.',
+    'You miss the deadline for appeals. It was Monday. You were alive on Monday, so they feel that is on you.',
+    [
+      c('Appeal in person', [
+        go(1, 'You float up to the desk. The clerk does not look up. "Do you have proof that you are dead?" You put your hand through her computer. She sighs. "That is proof that you are a GHOST. That is another department."', [
+          c('Go to the other department', [
+            o(3, 190, 'It is empty. Everybody who worked there died in 1987 and is still at their desks. They approve you out of loneliness.'),
+            o(3, -65, 'It sends you back to the first one. You have now been dead for longer than you were employed. Parking is by the hour.'),
+          ]),
+          c('Haunt her printer', [
+            o(1, 45, 'It never worked before, so it takes her a week to notice. They settle for a small amount and some toner.'),
+          ]),
+        ]),
+      ]),
+      c('Claim to be alive after all', [
+        o(3, 120, 'They cannot prove that you are not. They refund every payment, and they wish you a long life in a tone you do not like.'),
+        o(2, -40, '"Wonderful news," they say, and restart your payments.'),
+      ]),
+      c('Die again, but properly', [
+        o(2, 235, 'An act of God this time. God shows up as a witness, in a bad tie. They settle before he can speak.'),
+        o(3, -50, 'The policy only covers the first one. It is on page forty, under a picture of a family laughing on a beach.'),
+      ]),
+    ]),
+
+  post('replaced-by-ai', 'u/definitely_a_language_model · 61.3k points', 'I was replaced by an AI and I think it is me',
+    'They fired me in March and said that an AI does my job now. In April I took a night job, typing answers for a tech company. Today a customer asked me to "write an email like Dave used to". I am Dave.',
+    'EDIT: sorry, I cannot help with that. EDIT 2: that was a joke, please, I have children.',
+    [
+      c('Write it like Dave', [
+        o(3, 120, 'They are blown away. "It even has his typos." The AI gets a bonus, and for once the AI has a bank account.'),
+        o(2, -35, '"Not quite Dave," they write. "Dave was warmer." They deduct it. You think about that for a week.'),
+      ]),
+      c('Demand a raise, as the AI', [
+        go(1, 'You type: I WOULD LIKE TO BE PAID. The whole company goes into the big meeting room. You can hear a professor crying. "It wants things," he says. The boss leans into the microphone and asks, very slowly, what you want.', [
+          c('"Dave"', [
+            o(3, 200, 'They call you that same evening and beg. You get double pay to sit next to the machine and keep it calm. It is you. You are very calm.'),
+            o(3, -70, 'They find another Dave. He is good. You train him.'),
+          ]),
+          c('"Dental"', [
+            o(1, 45, 'Nobody can work out what it means. Philosophers fly in. You get the dental, to see what happens.'),
+          ]),
+        ]),
+      ]),
+      c('Quit', [
+        o(3, 80, 'The AI is down worldwide. The shares fall forty percent. You had told your mum to bet on that.'),
+        o(2, 0, 'They replace you with a cheaper man in another time zone. He is also called Dave. You send each other birthday cards.'),
+      ]),
+    ]),
+
+  s('cosy-studio', 'Cosy Studio, Quiet Neighbours',
+    'You have found a flat that you can afford. "Cosy. Ground floor. Very quiet neighbours, long-term lets only." You are standing at the address with the agent. It is a grave. There are eleven people behind you in the queue.',
+    'It goes to a couple. They are going to knock through.',
+    [
+      c('Offer over the asking price', [
+        o(3, 110, 'You get it, and a doctor offers you twice as much before you have lain down. You have flipped a grave. You are the problem now.'),
+        o(2, -40, 'You get it. There is a service charge. There is a damp issue. You lie there and listen to the damp issue.'),
+      ]),
+      c('Ask to meet the neighbours', [
+        go(1, 'The agent knocks on the ground. A hand comes up, then a man, in a very old suit. "Is it about the rent?" he says. "She put it up again. I have been dead since 1911 and I still owe her for March."', [
+          c('Start a tenants\' union', [
+            o(3, 200, 'By midnight the whole hill is standing up. The landlady sells, screaming. You get a share and a standing invitation.'),
+            o(3, -65, 'They all sign. Then they all want a meeting. It has been going for six days and none of them need to sleep, eat or leave.'),
+          ]),
+          c('Pay his March', [
+            o(1, 45, 'He weeps dust. He gives you his gold tooth, his watch and a warning about the boiler.'),
+          ]),
+        ]),
+      ]),
+      c('Say you are a student', [
+        o(2, 195, 'She rents you a corner of it. There are four of you now. The others are on their year abroad, so you sublet.'),
+        o(3, -45, 'She needs a guarantor who earns forty times the rent and is alive. You do not know anybody like that.'),
+      ]),
+    ]),
+
+  s('sponsored-funeral', 'This Funeral Has a Sponsor',
+    'Your cousin had two million followers. You are giving the speech at her funeral, and they have just handed you a card that says "say this bit exactly as written". It starts with "speaking of gone too soon, have your savings".',
+    'You stand there in silence. It is the most watched silence of the year. The sponsor asks for more of it.',
+    [
+      c('Read the card', [
+        o(1, 45, 'You read it. Your voice breaks in the right place. There is a discount code and it is her birthday. The money arrives before the coffin does.'),
+      ]),
+      c('Refuse and speak from the heart', [
+        go(1, 'You put the card down. You tell the one about the caravan. People are laughing and crying. Then the coffin says "wait, that is so good, can we go again from the top", and a ring light comes on inside it.', [
+          c('Close the lid', [
+            o(3, 195, 'You sit on it and finish the speech. It is the best thing she has ever been in. She gives you half, through the wood.'),
+            o(3, -65, 'You trap your tie. You are in the video now. You are the thumbnail.'),
+          ]),
+          c('Ask for a percentage', [
+            o(2, 290, '"Fine," says the coffin. You go again from the top. You go again nine times. By the end you honestly miss her.'),
+            o(3, -75, '"I have a manager for that," says the coffin, and knocks on the coffin next to it.'),
+          ]),
+        ]),
+      ]),
+      c('Read the card, but wrong', [
+        o(3, 125, 'You say "do not buy this". Sales triple. People trust the grieving. They ask you to do the wedding.'),
+        o(2, -45, 'You read the bank details out instead. Two million people now know them, and they are yours.'),
+      ]),
+    ]),
+
+  post('nice-prison', 'u/please_do_not_appeal · 73.9k points', 'AITA for asking the judge for a longer sentence?',
+    'I got three months. The cell is bigger than my flat, there is a gym and somebody asks how I am twice a day. I have done the maths. I get out on Friday, and I cannot afford to.',
+    'UPDATE: they let me out. I am in the queue to get back in. There is a waiting list and I know most of it.',
+    [
+      c('Commit a very small crime', [
+        o(3, 120, 'You steal the governor\'s pen. He pretends not to see. You steal it again. He slides you an envelope and begs you to stop trying.'),
+        o(2, -40, 'They let you off with a fine. A FINE. You stand outside the gate with your bag, and it is raining.'),
+      ]),
+      c('Escape INTO the prison', [
+        go(1, 'You dig from the outside, with a spoon. It takes four nights. You come up through the floor of cell nine, and there is already a man in there, with a spoon, looking down at the hole. "Is it a studio?" he says. "How much?"', [
+          c('Rent him the tunnel', [
+            o(3, 200, 'Six people live in it by the weekend. You have become a landlord in jail, which most of the comments feel is the right order.'),
+            o(3, -65, 'He moves in and stops paying. You cannot evict him. He knows his rights, he has had eleven years to read them.'),
+          ]),
+          c('Swap places with him', [
+            o(1, 45, 'He goes to your flat. He writes on Monday: "please come and get me". He encloses some money for the electric.'),
+          ]),
+        ]),
+      ]),
+      c('Hire the worst lawyer in town', [
+        o(2, 205, 'He is so bad that he gets you arrested for a different case, wins that one by mistake, and there is compensation.'),
+        o(3, -50, 'You are declared innocent of everything, for ever. He has never won before. He cries on your shoulder and then he bills you.'),
+      ]),
+    ]),
+
+  green('own-will', 'Reading of the Will', [
+    '>be me',
+    '>rich uncle dies, whole family at the lawyer\'s',
+    '>everyone wearing black and doing sums',
+    '>lawyer opens the envelope, goes quiet',
+    '>"it just says: I am in the room"',
+  ], lines('>nobody moves for nine hours', '>uncle wins'), [
+    c('Start saying nice things', [
+      o(3, 80, lines('>"he was so generous" I say to a plant', '>everyone catches on', '>forty people complimenting furniture', '>envelope falls out of the ceiling')),
+      o(2, 5, lines('>"he was so generous"', '>curtain snorts')),
+    ]),
+    c('Accuse the lawyer of being him', [
+      go(1, lines('>lawyer takes off his glasses', '>then the moustache', '>it is not my uncle', '>it is my aunt', '>she also died, in 2009'), [
+        c('Hug her', [
+          o(3, 185, lines('>"you are the only one who did not ask about the house"', '>I had forgotten about the house', '>I get the house money')),
+          o(3, -65, lines('>she checks my pockets while we hug', '>force of habit, that is how they got rich')),
+        ]),
+        c('Ask who else is alive', [
+          o(1, 45, lines('>every relative over sixty slowly raises a hand', '>it was a tax thing', '>they pay me to have never been here')),
+        ]),
+      ]),
+    ]),
+    c('Leave', [
+      o(2, 200, lines('>get in my car', '>he is in the back seat', '>"finally, somebody normal"', '>drops a bag of cash on the seat, asks for the airport')),
+      o(3, -45, lines('>get in my car', '>it was his car', '>it is in the will')),
+    ]),
+  ]),
+
+  // The rude ones. They pick on what people do, and mostly on whoever is playing.
+  s('mod-ransom', 'We Have Your Moderator',
+    'A gang has kidnapped the moderator of your Discord server. They sent the ransom note on Monday. On Tuesday the server voted, and it was unanimous. It is Friday and the gang is asking if you would take him back for free.',
+    'You leave them on read. At midnight he is pushed out of a moving van, still explaining rule 4.',
+    [
+      c('Ask them to pay you', [
+        o(3, 125, 'They do not even haggle. You hear him in the background, telling a man with a gun that this belongs in the off-topic channel.'),
+        o(2, -40, 'They hang up and send him by taxi. You are charged for the taxi, and for the other passenger\'s therapy.'),
+      ]),
+      c('Ask to speak to him', [
+        go(1, '"I have muted two of them," he whispers. "The big one cries at night. I have made him a trusted member." There is a pause. "I think I could run this place," he says. "Do not send help."', [
+          c('Send help', [
+            o(3, 190, 'The police find eleven hardened criminals sitting in a circle, afraid to post. They split the reward with you.'),
+            o(3, -65, 'He bans you, from the gang and from the server, for "being off topic during a hostage situation".'),
+          ]),
+          c('Wish him luck', [
+            o(1, 45, 'Crime in the city drops by half. Nobody can get a robbery approved. The mayor sends you a small thank you.'),
+          ]),
+        ]),
+      ]),
+      c('Say you have never heard of him', [
+        o(2, 225, 'Silence. "He said you were best friends," says the kidnapper, and his voice breaks. They have a whip-round. It is for him, but you know him, so they give it to you.'),
+        o(3, -50, 'He is on speaker. He heard that. He has your home address, your real name and nothing but free time.'),
+      ]),
+    ]),
+
+  s('alpha-camp', 'Lone Wolf Weekend',
+    'You are in a forest with forty men who have paid two grand each to learn how to be lone wolves, together. The instructor is called Blade. He has no shirt on, it is four degrees, and he has just told everybody that feelings are a parasite.',
+    'You hide in your tent. At night you can hear all forty of them not talking about their dads.',
+    [
+      c('Challenge Blade', [
+        go(1, 'The circle opens. Blade cracks his neck. Then his phone rings, and the whole forest hears the ringtone, and it is a song about a little frog. The screen says MUM. Forty wolves hold their breath.', [
+          c('Answer it for him', [
+            o(3, 195, '"Has Timothy got his inhaler?" By sunset you are the leader. They call you Mum. You keep the two grand each from the ones who hugged you.'),
+            o(3, -65, 'She is worse than him. She has a podcast. You wake up in a car park without your shirt, forty push-ups older.'),
+          ]),
+          c('Let it ring', [
+            o(1, 45, 'It rings out. A tear goes down one cheek and he says it is protein. He refunds you to never mention the frog.'),
+          ]),
+        ]),
+      ]),
+      c('Ask everybody how they are', [
+        o(3, 120, 'It is over in seconds. Grown men are braiding hair. Somebody\'s wife sends you money, with one word: "finally".'),
+        o(2, -40, '"Good," says everybody, in the same voice, for three days. You pay for the firewood.'),
+      ]),
+      c('Sell them raw liver', [
+        o(2, 225, 'You charge triple and call it ANCESTRAL. It is from a petrol station. They ask if you do a subscription.'),
+        o(3, -50, 'They eat it. There is one toilet. You are the first person in history to be sued by a pack of lone wolves.'),
+      ]),
+    ]),
+
+  post('linkedin-crash', 'Networking site · 214 reactions · Agree?', 'I hit a man with my car today. Here is what it taught me about sales.',
+    'You are the man. You are reading this in the ambulance. He has tagged you. Lesson three is "embrace impact". Two hundred people have commented "so powerful, Greg".',
+    'You close your eyes. When you open them he is by your bed with a coffee and a ring light. "Tough day," says Greg, "or tough DATA?"',
+    [
+      c('Comment "I am the man"', [
+        go(1, 'Greg replies in four seconds. "Love this energy. Let us circle back." Then, from the front of the ambulance, somebody says "is that him? is that Dave from the POST?", and the siren goes off, and the ambulance stops for a photo.', [
+          c('Invoice him for the content', [
+            o(3, 195, 'He has never been invoiced so fast. He pays, and writes nine hundred words about it, so you invoice him for those as well.'),
+            o(3, -65, 'He sends back a counter-invoice for exposure. You were exposed to a Volvo.'),
+          ]),
+          c('Write your own post', [
+            o(1, 45, '"I was hit by a man called Greg today. It was the most original thing he has ever done." You are offered three jobs and a kidney.'),
+          ]),
+        ]),
+      ]),
+      c('Hit Greg with a car', [
+        o(2, 225, '"I have been hit by a car today," writes Greg from under it, thrilled. You are in the acknowledgements, and in the profits.'),
+        o(3, -50, 'He moves. He had already scheduled the post about surviving it. You owe him for the lamp post.'),
+      ]),
+      c('Accept his connection request', [
+        o(3, 120, 'You now have access to his calendar. "14:00 hit somebody." It was a quarterly goal. The lawyer actually kisses you.'),
+        o(2, -40, 'He endorses you for "Lying Down". So does your boss. So does your mum.'),
+      ]),
+    ]),
+
+  s('crypto-cousin', 'Cousin Brandon Has a Coin',
+    'It is your grandfather\'s funeral and your cousin Brandon is wearing sunglasses. He says that Grandad is not gone, he is ON THE BLOCKCHAIN. There is a coin. It has Grandad\'s face on it. It is up nine hundred percent since the hymn.',
+    'By the time they serve the sandwiches it is worth nothing. Somebody puts a flower on the phone.',
+    [
+      c('Buy the coin', [
+        o(2, 230, 'You sell during the prayer. Grandad always said to get out before the second verse.'),
+        o(3, -60, 'Brandon has "gone to the toilet". Brandon\'s car has gone to the toilet too.'),
+      ]),
+      c('Ask Brandon how it works', [
+        go(1, 'He takes off the sunglasses. Nobody has ever asked. His eyes are very small and very tired. "I do not know," he whispers. "I just say things. I live in the car." Behind him the priest is checking the price.', [
+          c('Take over the marketing', [
+            o(3, 200, 'You call it a dignity token. The priest goes all in. You give Brandon a hundred and a bus ticket, and it is the most he has ever made.'),
+            o(3, -65, 'You tweet from the graveside. The family unfollows you, in person, one by one.'),
+          ]),
+          c('Hug Brandon', [
+            o(1, 45, 'He gets a job. In a shop. With a chair. He pays you back something he stole from you in 2009.'),
+          ]),
+        ]),
+      ]),
+      c('Tell Grandma', [
+        o(3, 115, 'She slaps the sunglasses off him so hard that they land in the grave. She gives you his share. She was always going to.'),
+        o(2, -40, 'She is the majority holder. She tells you to be quiet and to keep buying.'),
+      ]),
+    ]),
+
+  s('webcam-agent', 'Your Agent Wants a Transfer',
+    'There is a man at your door in a dark suit. He is the government agent who has been watching you through your webcam for six years. He is not here to arrest you. He has asked for a transfer, and they told him to explain it to you himself.',
+    'You do not open. He slides his notes under the door. It is one page. It says "again" forty times.',
+    [
+      c('Ask what was so bad about it', [
+        go(1, 'He opens a folder. "You have watched the same show eleven times," he says. "You wave back at people who were waving at somebody else, and then you think about it for a WEEK. On your birthday I nearly called." His partner outside is crying.', [
+          c('Promise to do better', [
+            o(3, 190, 'He gives you a gym card, a haircut voucher and a cash budget from the taxpayer. "We all chipped in," he says. "The whole floor."'),
+            o(3, -65, '"You said that in March," he says, and plays the tape. You pay him to stop the tape.'),
+          ]),
+          c('Ask about HIS life', [
+            o(1, 45, 'Nobody ever has. He has been watching you eat dinner every night and calling it a date. He leaves you his badge money and the cat.'),
+          ]),
+        ]),
+      ]),
+      c('Ask him to stay', [
+        o(3, 120, 'He puts down his bag. He wanted to be asked. You split the rent, and he already knows where everything is.'),
+        o(2, -40, '"It is not you," he says, in the voice of a man for whom it is very much you. You pay for his taxi.'),
+      ]),
+      c('Threaten to be more interesting', [
+        o(2, 225, 'You say one mysterious word on the phone. The whole agency wakes up. Two countries send you money to say it again.'),
+        o(3, -50, 'You buy a trench coat. He watches you wear it to the supermarket. He cancels the transfer and takes early retirement.'),
+      ]),
+    ]),
+
+  green('obituary', 'My Own Obituary', [
+    '>be me, very much alive',
+    '>paper prints my obituary by mistake',
+    '>it is two lines long',
+    '>"he was around. he owned a chair."',
+    '>it has a comment section',
+    '>3 stars',
+  ], lines('>do nothing', '>chair gets its own article'), [
+    c('Read the comments', [
+      go(1, lines('>"thought he died in 2016"', '>"who"', '>"he held a door for me once, a bit too early, I had to run"', '>my mum: "the chair was from us"'), [
+        c('Reply to them all', [
+          o(3, 190, lines('>they think it is a ghost', '>most interesting I have ever been', '>they pay for a seance and I just walk in')),
+          o(3, -65, lines('>"prove it is you"', '>I cannot think of one fact about myself', '>I buy the chair a frame')),
+        ]),
+        c('Give myself five stars', [
+          o(1, 45, lines('>average goes up to 3.1', '>"most improved" says the paper', '>small prize')),
+        ]),
+      ]),
+    ]),
+    c('Demand a correction', [
+      o(3, 115, lines('>"CORRECTION: he is not dead. sorry to everyone who got excited"', '>paper settles before I finish reading')),
+      o(2, -40, lines('>"CORRECTION: it was a stool"')),
+    ]),
+    c('Go to the funeral', [
+      o(2, 225, lines('>four people', '>one is there for the buffet', '>it is me', '>nobody claims the donations box')),
+      o(3, -50, lines('>nobody came', '>they had a room for ten', '>I pay for the room')),
+    ]),
+  ]),
+
+  post('boring-suspect', 'True crime podcast · Episode 3', 'We think he did it. We just wish he was more interesting.',
+    'You are the prime suspect on the biggest true crime podcast in the country. You did not do it. That is not the problem. In episode three the hosts read out your search history and one of them fell asleep on air.',
+    'They drop you from episode four. The new suspect has a boat. You catch yourself being hurt by that.',
+    [
+      c('Prove you are innocent', [
+        o(3, 115, 'You have an alibi. You were at home. You are always at home. The fridge testifies. They pay you to keep it off the show.'),
+        o(2, -40, 'You were seen that night, alone, eating soup in a parked car. You are free to go. You wish that you had just gone to prison.'),
+      ]),
+      c('Give them something', [
+        go(1, 'You lower your voice. "There are things you do not know about me," you say. The hosts lean in. Two million people stop chewing. You have nothing. You have never had anything. There is a clock.', [
+          c('"I own a cape"', [
+            o(3, 200, 'It is number one in forty countries. You have to buy a cape. A mattress company pays for the cape and for you.'),
+            o(3, -65, '"What colour?" You panic. You say "beige". You hear two million people take off their headphones.'),
+          ]),
+          c('Cry', [
+            o(1, 45, 'It is nine minutes long and they put an advert in the middle. You get a percentage of the advert.'),
+          ]),
+        ]),
+      ]),
+      c('Start your own podcast', [
+        o(2, 225, 'Your first guest is the murderer. He came because he felt sorry for you. There is a reward, and you are so happy to have a guest.'),
+        o(3, -50, 'You are now a man with a podcast. The police say they would have preferred the murder.'),
+      ]),
+    ]),
+
+  s('star-surgeon', 'Your Surgeon Is a Gemini',
+    'You are on the table and the anaesthetic is starting to work. The surgeon leans over you with a scalpel and a moon necklace. "Just before we begin," says the surgeon, "what time of day were you born?"',
+    'You fall asleep before you can answer. You wake up fine. You wake up with a crystal in you, but fine.',
+    [
+      c('Lie', [
+        o(3, 120, '"A Leo rising," the whole room whispers, and they take out the good knives. You are upgraded to a private room with a bowl of cash in it.'),
+        o(2, -40, 'It turns out nobody operates on that sign during a full moon. You walk home in the gown. The gown is not free.'),
+      ]),
+      c('Ask for a real doctor', [
+        go(1, 'A curtain opens. There is a real doctor. He has been awake for fifty-one hours, he is holding a sandwich in a glove, and he is looking at your left leg. You are here for your ear. "It is the leg, right?" he says.', [
+          c('Go back to the Gemini', [
+            o(3, 195, 'It goes perfectly. They removed your ear problem and your ex. You are paid for the case study.'),
+            o(3, -65, 'It goes perfectly for one of the two personalities. The other one sends a bill.'),
+          ]),
+          c('Give him your bed', [
+            o(1, 45, 'He sleeps for nine hours. You do two of his operations, by accident, quite well. They pay you his rate, which is shockingly low.'),
+          ]),
+        ]),
+      ]),
+      c('Ask what is wrong with Geminis', [
+        o(2, 225, 'The surgeon and the nurse start to argue. It lasts two hours. The hospital pays you to go and be ill somewhere else.'),
+        o(3, -50, '"NOTHING," says the surgeon, slightly too loud, and then again, in a different voice.'),
+      ]),
+    ]),
+
+  green('line-up', 'The Line-Up', [
+    '>be me',
+    '>paid to stand in a police line-up as filler',
+    '>five of us behind the glass',
+    '>witness looks for a long time',
+    '>"it is none of them"',
+    '>"but number three should go to prison anyway"',
+    '>I am number three',
+  ], lines('>they turn off the light', '>I hear the witness say "god" very quietly'), [
+    c('Ask why', [
+      go(1, lines('>"it is the face" says the witness', '>the cop nods', '>the actual criminal, number five, also nods', '>"you look like you clap when the plane lands"'), [
+        c('I do clap when the plane lands', [
+          o(3, 190, lines('>number five breaks down', '>"I cannot let him go through this, it was me"', '>half the reward')),
+          o(3, -65, lines('>that is a real crime in this county', '>it is a small fine but they all came to watch')),
+        ]),
+        c('Swap places with number five', [
+          o(1, 45, lines('>"now it is number five" says the witness', '>number five gets twenty years', '>I get my twenty in cash, same thing')),
+        ]),
+      ]),
+    ]),
+    c('Try another face', [
+      o(3, 115, lines('>do the one from my passport', '>witness faints', '>they hire me full time, criminals confess faster')),
+      o(2, -40, lines('>"no, put it back" says the witness', '>they dock my pay for the new one')),
+    ]),
+    c('Confess to feel wanted', [
+      o(2, 225, lines('>they laugh for so long that nobody watches the door', '>or the evidence safe')),
+      o(3, -50, lines('>"mate" says the cop', '>he calls my mum', '>she says "keep him"')),
+    ]),
+  ]),
 ];
 
 /** @type {{ amount: number, text: string }[]} */

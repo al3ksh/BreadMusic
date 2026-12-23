@@ -6,6 +6,7 @@ const defaultEconomy = require('./economy');
 const {
   ROLES, TARGETS, HIDING, HIDE_INTROS, TOGETHER, TEMPTATIONS, ROUTES, CODE, WIRES, PETS, frontPage,
 } = require('./heistStories');
+const { getCrime, helperOf } = require('./crime');
 
 const HOUR = 60 * 60 * 1000;
 
@@ -28,7 +29,7 @@ const RULES = {
   routes: 4,
   // The alarm, in percent.
   noise: { found: 8, apart: 24, wrongCode: 10, wrongWire: 16, blown: 18, touched: 20, bags: 28, tip: 25, person: 3 },
-  calm: { distract: 6, talk: 22 },
+  calm: { distract: 6, talk: 22, badge: 10 },
   /** Below this much alarm the police block two ways out of four, above it three. */
   policeAt: 55,
   // The loot, in BREAD per person: for getting it open, and for each bag.
@@ -39,6 +40,8 @@ const RULES = {
   touchedPrize: 20,
   /** Going back for the others costs everybody who does it this share of the loot. */
   rescueCost: 0.25,
+  /** What the duck keeps of the loot for one phone call. */
+  duckCut: 1 / 3,
   moleCrew: 3,
   moleBounty: 120,
 };
@@ -51,7 +54,7 @@ function createHeist({
   economy = defaultEconomy,
   now = Date.now,
   random = Math.random,
-  petsOf = (userId) => require('./crime').getCrime().carrying(userId).map((mark) => (mark === 'plan' ? 'raccoon' : mark)),
+  petsOf = (userId) => getCrime().carrying(userId).map(helperOf),
 } = {}) {
   const crewKey = (guildId) => `crew:${guildId}`;
   const getCrew = (guildId) => store.get(crewKey(guildId)) || null;
@@ -150,6 +153,7 @@ function createHeist({
 
   const free = (game) => game.members.filter((member) => !member.jailed);
   const inside = (game) => free(game).filter((member) => !member.out);
+  const bringing = (members, pet) => members.filter(({ pets }) => pets.includes(pet));
   const nameIt = (members) => members.map(({ name }) => name);
   const note = (game, what, members = [], more = {}) => {
     const event = { what, who: nameIt(members), ...more };
@@ -184,14 +188,18 @@ function createHeist({
     tempt: () => ({ ...pick(TEMPTATIONS) }),
     greed(game) {
       game.round += 1;
-      if (game.round === 1) for (const member of inside(game).filter(({ pets }) => pets.includes('raccoon'))) {
+      if (game.round === 1) for (const member of bringing(inside(game), 'raccoon')) {
         member.bags += 1;
         note(game, 'raccoonBag', [member]);
       }
       return { round: game.round };
     },
     escape(game) {
-      const blocked = (game.alarm < RULES.policeAt ? 2 : 3) - (game.engine ? 1 : 0);
+      let blocked = (game.alarm < RULES.policeAt ? 2 : 3) - (game.engine ? 1 : 0);
+      if (blocked > 1 && bringing(game.members, 'mayor').length) {
+        blocked -= 1;
+        note(game, 'catCall');
+      }
       return { routes: shuffle(ROUTES).slice(0, RULES.routes), blocked: shuffle([0, 1, 2, 3]).slice(0, blocked) };
     },
     rescue: () => ({}),
@@ -236,6 +244,12 @@ function createHeist({
       note(game, 'gooseSaved', [member]);
       return;
     }
+    if (member.pets.includes('duck')) {
+      member.pets = member.pets.filter((pet) => pet !== 'duck');
+      member.owesDuck = true;
+      note(game, 'duckBail', [member]);
+      return;
+    }
     member.jailed = true;
     note(game, what, [member], more);
   }
@@ -244,9 +258,12 @@ function createHeist({
   const ENDINGS = {
     hide(game, { spots, checks }) {
       for (const member of free(game)) member.choice ??= below(RULES.spots);
-      const seen = shuffle(free(game).filter(({ choice }) => choice === checks));
+      const there = free(game).filter(({ choice }) => choice === checks);
+      const statues = bringing(there, 'robe');
+      const seen = shuffle(there.filter((member) => !statues.includes(member)));
       const { at } = spots[checks];
-      if (!seen.length) note(game, 'hidden', [], { at });
+      if (!seen.length && statues.length) note(game, 'statue', statues, { at });
+      else if (!seen.length) note(game, 'hidden', [], { at });
       else {
         jail(game, seen[0], 'found', { at });
         raise(game, RULES.noise.found);
@@ -452,10 +469,11 @@ function createHeist({
     const withMole = mole && members.length >= RULES.moleCrew;
     if (withMole) pick(members).mole = 'asked';
     const lock = pick(['code', 'wires']);
+    const badge = bringing(members, 'lanyard')[0];
     return {
       target,
       members,
-      alarm: target.loud + RULES.noise.person * (members.length - RULES.minCrew),
+      alarm: Math.max(0, target.loud + RULES.noise.person * (members.length - RULES.minCrew) - (badge ? RULES.calm.badge : 0)),
       step: 0,
       round: 0,
       engine: false,
@@ -463,7 +481,7 @@ function createHeist({
       opened: false,
       withMole,
       plan: [pick(['hide', 'together']), ...shuffle([lock, 'tempt']), 'greed', 'escape', ...(withMole ? ['vote'] : [])],
-      said: [],
+      said: badge ? [{ what: 'badge', who: [badge.name] }] : [],
       events: [],
     };
   }
@@ -484,6 +502,8 @@ function createHeist({
       return no('too-few');
     }
     crew.game = deal(crew, mole);
+    crew.game.last = crew.game.said;
+    crew.game.said = [];
     proceed(crew.game);
     store.set(crewKey(guildId), crew);
     return { ok: true, crew };
@@ -517,7 +537,7 @@ function createHeist({
       const loot = (RULES.loot * (game.opened ? 1 : 0.5) + RULES.bag * member.bags) * game.target.rich * crowd * luck;
       const isMole = member.mole === 'yes';
       if (member.rescued) member.payout = RULES.stake;
-      else if (!member.jailed) member.payout = RULES.stake + Math.round(loot * (member.paidRescue ? 1 - RULES.rescueCost : 1)) + member.prize;
+      else if (!member.jailed) member.payout = RULES.stake + Math.round(loot * (member.paidRescue ? 1 - RULES.rescueCost : 1) * (member.owesDuck ? 1 - RULES.duckCut : 1)) + member.prize;
       else member.payout = 0;
       // The bank pays for a crew that was mostly caught, and only as long as nobody works out who sold it.
       if (isMole && member.named) member.payout = 0;

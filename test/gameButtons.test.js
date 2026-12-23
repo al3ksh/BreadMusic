@@ -270,19 +270,16 @@ test('a second challenge to the same player waits for the first', async () => {
   }
 });
 
-test('two fast replay clicks take one blackjack stake', async () => {
+test('two fast replay clicks take one blackjack stake', async (t) => {
+  // One fixed deck without a natural: a hand that ends at once would rightly let the second click deal again.
+  t.mock.method(Math, 'random', () => 0.7);
   const userId = newUserId();
   addBalance(userId, 1000);
   const click = () => createInteraction({ customId: `bj:replay:${userId}:100`, userId });
   await Promise.all([handleBlackjackButton(click()), handleBlackjackButton(click())]);
-  const live = getGame(userId);
-  if (live) {
-    assert.equal(getBalance(userId), 900);
-    expireGame(userId);
-  } else {
-    // Dealt a natural: one hand or two can have finished, but neither may leave a stake behind.
-    assert.ok(getBalance(userId) >= 900);
-  }
+  assert.ok(getGame(userId), 'the fixed deck has to leave the hand open');
+  assert.equal(getBalance(userId), 900);
+  expireGame(userId);
   assert.equal(refundOpenStakes(), 0);
 });
 
