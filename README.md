@@ -104,7 +104,8 @@ flowchart LR
     B <-->|playback| L[Lavalink :2333<br/>YouTube · LavaSrc]
     B <-->|OAuth · SSE| W[Next.js :3000<br/>landing · dashboard · Activity]
     B --- S[(SQLite<br/>data/bread.sqlite)]
-    B -.->|optional| X[Gemini · Last.fm<br/>Spotify · LRCLIB]
+    B -.->|similar music| Z[Deezer]
+    B -.->|optional| X[Gemini<br/>Spotify · LRCLIB]
 ```
 
 | Component | What it does |
@@ -192,7 +193,7 @@ production, `WEB_URL` is the public HTTPS origin; it is passed to both the bot a
 the web container. [`.env.example`](.env.example) lists every option.
 
 <details>
-<summary><b>Spotify, Gemini and Last.fm</b></summary>
+<summary><b>Spotify and Gemini</b></summary>
 
 ```ini
 SPOTIFY_CLIENT_ID=spotify_client_id
@@ -202,13 +203,11 @@ SPOTIFY_CLIENT_SECRET=spotify_client_secret
 GEMINI_AUTOPLAY_ENABLED=true
 GEMINI_API_KEY=
 GEMINI_AUTOPLAY_MODEL=gemini-3.5-flash-lite
-
-# Optional similar-tracks source for autoplay
-LASTFM_API_KEY=
 ```
 
-Without these keys autoplay still works on its own local algorithm. Only music
-metadata is sent to Gemini and Last.fm, never Discord IDs or usernames.
+Without these keys autoplay still works. It gets similar music from Deezer,
+which needs no key. Only music metadata is sent to Gemini and Deezer, never
+Discord IDs or usernames.
 
 </details>
 
@@ -217,7 +216,7 @@ metadata is sent to Gemini and Last.fm, never Discord IDs or usernames.
 
 - The next pick is prepared before the queue ends, so skipping an autoplay track
   starts the next one right away. It never jumps ahead of tracks people queued.
-- Candidates come from several sources at once: YouTube Radio mixes, Last.fm
+- Candidates come from several sources at once: YouTube Radio mixes, Deezer
   similar tracks, searches seeded from recent manual requests and, when enabled,
   Gemini discovery. A local scorer ranks them, optionally re-ranked by Gemini.
 - Each server keeps a taste profile in SQLite. 👍 and 👎, quick skips and recent

@@ -111,10 +111,10 @@ export default function PrivacyPage() {
             <h2 className="text-base font-semibold text-text-primary">Third-party services</h2>
             <p className="mt-2">
               Bread communicates with Discord for authentication and bot functionality, LRCLIB for lyrics,
-              Google Gemini for optional autoplay discovery and ranking, and configured providers such as YouTube,
+              Deezer for similar music in autoplay, Google Gemini for optional autoplay discovery and ranking, and configured providers such as YouTube,
               Spotify, SoundCloud, and Bandcamp for search and playback.
-              For Gemini autoplay, Bread sends music metadata such as the title, artist and source context, not
-              Discord IDs or usernames. These providers receive the requests and connection data needed to answer
+              Deezer receives only an artist and a title. For Gemini autoplay, Bread sends music metadata such as
+              the title, artist and source context. Neither receives Discord IDs or usernames. These providers receive the requests and connection data needed to answer
               them and process data under their own privacy terms. Hosting and reverse-proxy providers may also
               process network and operational data.
             </p>

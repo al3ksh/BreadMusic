@@ -181,10 +181,10 @@ function scoreCandidate(candidate, context) {
   score += sourceBonus;
   if (candidate.source === 'radio') {
     reasons.push('radio');
-  } else if (candidate.source === 'lastfm') {
-    // Stronger Last.fm similarity earns more: +10 for a weak match up to +22 for an exact one.
-    score += 10 + Math.round((candidate.lastfmMatch ?? 0) * 12);
-    reasons.push('lastfm');
+  } else if (candidate.source === 'deezer') {
+    // Stronger Deezer similarity earns more: +10 for a weak match up to +22 for an exact one.
+    score += 10 + Math.round((candidate.similarMatch ?? 0) * 12);
+    reasons.push('deezer');
   } else if (candidate.source === 'discovery') {
     reasons.push(`ai-discovery:${candidate.discoveryDistance || 'unknown'}`);
   }

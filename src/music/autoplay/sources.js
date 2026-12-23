@@ -6,17 +6,17 @@ const {
   isYouTubeIdentifier,
   tokenOverlap,
 } = require('./normalize');
-const { getLastfmClient } = require('./lastfm');
+const { getDeezerClient } = require('./deezer');
 
 const SEARCH_TIMEOUT = 8000;
 const RETRIEVAL_BUDGET_MS = 9000;
 const MAX_SEARCH_QUERIES = 6;
 const MAX_SEARCH_TRACKS_PER_QUERY = 12;
 const MAX_DISCOVERY_TRACKS_PER_ARTIST = 4;
-const LASTFM_SEEDS = 2;
-const LASTFM_SUGGESTIONS = 8;
-const LASTFM_PER_ARTIST = 2;
-const LASTFM_FALLBACK_ARTISTS = 4;
+const SIMILAR_SEEDS = 2;
+const SIMILAR_SUGGESTIONS = 8;
+const SIMILAR_PER_ARTIST = 2;
+const SIMILAR_FALLBACK_ARTISTS = 4;
 
 async function searchWithTimeout(node, query, requester, timeoutMs = SEARCH_TIMEOUT) {
   let timeout;
@@ -269,9 +269,9 @@ function discoverySource({ node, requester, context, planPromise }) {
 
 const squash = (value) => normalizeComparable(value).replace(/ /g, '');
 
-// Last.fm wants the real names: the normalized artist drops letters like "ł", and uploads often
-// carry "Artist - Title" in the title with a "VEVO" or "- Topic" channel as the author.
-function lastfmSeedQuery(seed) {
+// The similar-music lookup wants the real names: the normalized artist drops letters like "ł", and
+// uploads often carry "Artist - Title" in the title with a "VEVO" or "- Topic" channel as the author.
+function similarSeedQuery(seed) {
   const title = cleanTitle(seed.title || '');
   const author = String(seed.author || '')
     .replace(/\s*-\s*topic$/i, '')
@@ -290,51 +290,61 @@ function lastfmSeedQuery(seed) {
   return { artist: author || seed.artist, title };
 }
 
-// Similar tracks for up to two active seeds, interleaved so both seeds get a share. A seed Last.fm
-// does not know falls back to its similar artists. Seed artists, disliked artists and recent tracks
-// are left out before spending a search on them.
-async function buildLastfmSuggestions(client, context) {
-  const seeds = context.activeSeeds.slice(0, LASTFM_SEEDS);
+// Similar tracks for up to two active seeds, interleaved so both seeds get a share. A seed with no
+// radio list falls back to its similar artists, and they also fill up a short result. Seed artists,
+// disliked artists and recent tracks are left out before spending a search on them.
+async function buildSimilarSuggestions(client, context) {
+  const seeds = context.activeSeeds.slice(0, SIMILAR_SEEDS);
   const recentKeys = new Set(context.recent.map((entry) => `${entry.artistKey}|${normalizeComparable(entry.cleanTitle || entry.title)}`));
   const dislikedArtists = context.taste?.dislikedArtistCounts ?? new Map();
-  const queries = seeds.map(lastfmSeedQuery);
-  // Radio and search already cover the seed artists; Last.fm is there for the neighbours.
+  const queries = seeds.map(similarSeedQuery);
+  // Radio and search already cover the seed artists; this source is there for the neighbours.
   const seedArtists = new Set(seeds.flatMap((seed, index) => [seed.artistKey, normalizeComparable(queries[index].artist)]).filter(Boolean));
-
-  const perSeed = await Promise.all(seeds.map(async (seed, anchorRank) => {
-    const { artist, title } = queries[anchorRank];
-    let suggestions = await client.getSimilarTracks({ artist, title });
-    if (!suggestions.length) {
-      const artists = await client.getSimilarArtists(artist);
-      suggestions = artists.slice(0, LASTFM_FALLBACK_ARTISTS).map((entry) => ({
-        artist: entry.name,
-        title: null,
-        match: entry.match * 0.8,
-      }));
-    }
-    return suggestions.map((entry) => ({ ...entry, anchorKey: seed.key || null, anchorRank }));
-  }));
 
   const picked = [];
   const seen = new Set();
   const perArtist = new Map();
-  const queues = perSeed.map((list) => [...list]);
-  while (picked.length < LASTFM_SUGGESTIONS && queues.some((queue) => queue.length)) {
-    for (const queue of queues) {
-      while (queue.length) {
-        const entry = queue.shift();
-        const artistKey = normalizeComparable(entry.artist);
-        const key = `${artistKey}|${normalizeComparable(entry.title || '')}`;
-        if (seen.has(key) || recentKeys.has(key)) continue;
-        if (seedArtists.has(artistKey) || dislikedArtists.has(artistKey) || (perArtist.get(artistKey) || 0) >= LASTFM_PER_ARTIST) continue;
-        seen.add(key);
-        perArtist.set(artistKey, (perArtist.get(artistKey) || 0) + 1);
-        picked.push(entry);
-        break;
+  const pick = (lists) => {
+    const queues = lists.map((list) => [...list]);
+    while (picked.length < SIMILAR_SUGGESTIONS && queues.some((queue) => queue.length)) {
+      for (const queue of queues) {
+        while (queue.length) {
+          const entry = queue.shift();
+          const artistKey = normalizeComparable(entry.artist);
+          const key = `${artistKey}|${normalizeComparable(entry.title || '')}`;
+          if (seen.has(key) || recentKeys.has(key)) continue;
+          if (seedArtists.has(artistKey) || dislikedArtists.has(artistKey) || (perArtist.get(artistKey) || 0) >= SIMILAR_PER_ARTIST) continue;
+          // An artist-only entry adds nothing when that artist is already in.
+          if (!entry.title && perArtist.has(artistKey)) continue;
+          seen.add(key);
+          perArtist.set(artistKey, (perArtist.get(artistKey) || 0) + 1);
+          picked.push(entry);
+          break;
+        }
+        if (picked.length >= SIMILAR_SUGGESTIONS) break;
       }
-      if (picked.length >= LASTFM_SUGGESTIONS) break;
     }
-  }
+  };
+
+  const similarArtists = async (seed, anchorRank) => {
+    const artists = await client.getSimilarArtists(queries[anchorRank].artist);
+    return artists.map((entry) => ({
+      artist: entry.name,
+      title: null,
+      match: entry.match * 0.8,
+      anchorKey: seed.key || null,
+      anchorRank,
+    }));
+  };
+
+  const perSeed = await Promise.all(seeds.map(async (seed, anchorRank) => {
+    const tracks = await client.getSimilarTracks(queries[anchorRank]);
+    if (!tracks.length) return (await similarArtists(seed, anchorRank)).slice(0, SIMILAR_FALLBACK_ARTISTS);
+    return tracks.map((entry) => ({ ...entry, anchorKey: seed.key || null, anchorRank }));
+  }));
+  pick(perSeed);
+
+  if (picked.length < SIMILAR_SUGGESTIONS) pick(await Promise.all(seeds.map(similarArtists)));
   return picked;
 }
 
@@ -345,14 +355,13 @@ function matchesSuggestion(track, suggestion) {
   return tokenOverlap(cleanTitle(track?.info?.title || ''), suggestion.title) >= 0.5;
 }
 
-function lastfmSource({ node, requester, context, client = getLastfmClient() }) {
+function deezerSource({ node, requester, context, client = getDeezerClient() }) {
   return {
-    name: 'lastfm',
+    name: 'deezer',
     run: async () => {
-      if (!client.isEnabled()) return [];
-      const suggestions = await buildLastfmSuggestions(client, context);
+      const suggestions = await buildSimilarSuggestions(client, context);
       if (!suggestions.length) return [];
-      logAutoplay('debug', `Last.fm suggestions: ${suggestions.map((entry) => `${entry.artist} - ${entry.title || '*'} (${entry.match.toFixed(2)})`).join(' | ')}`);
+      logAutoplay('debug', `Deezer suggestions: ${suggestions.map((entry) => `${entry.artist} - ${entry.title || '*'} (${entry.match.toFixed(2)})`).join(' | ')}`);
 
       const results = await Promise.all(suggestions.map(async (suggestion) => {
         const query = suggestion.title ? `${suggestion.artist} ${suggestion.title}` : suggestion.artist;
@@ -361,11 +370,11 @@ function lastfmSource({ node, requester, context, client = getLastfmClient() }) 
           .filter((track) => matchesSuggestion(track, suggestion))
           .map((track, index) => ({
             track,
-            source: 'lastfm',
+            source: 'deezer',
             sourceIndex: index,
             anchorKey: suggestion.anchorKey,
             anchorRank: suggestion.anchorRank,
-            lastfmMatch: suggestion.match,
+            similarMatch: suggestion.match,
           }));
       }));
       return results.flat();
@@ -385,7 +394,7 @@ module.exports = {
   radioSource,
   searchSource,
   discoverySource,
-  lastfmSource,
-  buildLastfmSuggestions,
-  lastfmSeedQuery,
+  deezerSource,
+  buildSimilarSuggestions,
+  similarSeedQuery,
 };

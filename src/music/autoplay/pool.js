@@ -7,7 +7,7 @@ const MIN_ELIGIBLE = 6;
 const MAX_PICKS_PER_BUILD = 3;
 const SOURCE_PRIORITY = {
   radio: 3,
-  lastfm: 3,
+  deezer: 3,
   search: 2,
   discovery: 1,
 };
@@ -74,7 +74,7 @@ function mergeCandidates(guildId, candidates, { profileKey = null, now = Date.no
         anchorKeys,
         anchorRank,
         discoveryDistance: raw.discoveryDistance || existing?.discoveryDistance || null,
-        lastfmMatch: raw.lastfmMatch ?? existing?.lastfmMatch ?? null,
+        similarMatch: raw.similarMatch ?? existing?.similarMatch ?? null,
         addedAt: now,
       });
     } else {

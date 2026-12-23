@@ -91,7 +91,7 @@ async function withApp({ guilds = [], discordApi = 'http://127.0.0.1:9', session
     rebuildProfileFromHistory: () => ({ seeds: 3 }),
     scheduleAutoplayPrefetch: () => { calls.push(['prefetch']); },
     setAutoplay: (guildId, enabled) => setConfig(guildId, { autoplay: enabled }),
-    getLastfmStatus: () => ({ configured: false }),
+    getDeezerStatus: () => ({ available: true, retryAt: null }),
     ...overrides,
   }));
   const { server, url } = await listen(app);
@@ -221,7 +221,7 @@ test('the config view names the configured roles and channels', async () => {
     assert.equal(config.modRoleName, null, 'a deleted role shows no name');
     assert.equal(config.twentyFourSevenChannelName, 'Lounge');
     assert.equal(config.playerTextChannelName, 'music-bot');
-    assert.deepEqual(config.lastfm, { configured: false });
+    assert.deepEqual(config.deezer, { available: true, retryAt: null });
   });
 });
 

@@ -14,7 +14,7 @@ const current = {
 };
 
 const candidates = [
-  { title: 'Midnight City', author: 'M83', uri: 'https://www.youtube.com/watch?v=m83', duration: 243_000, source: 'lastfm' },
+  { title: 'Midnight City', author: 'M83', uri: 'https://www.youtube.com/watch?v=m83', duration: 243_000, source: 'deezer' },
   { title: 'Kids', author: 'MGMT', uri: 'https://www.youtube.com/watch?v=mgmt', duration: 302_000, source: 'radio' },
 ];
 
@@ -118,7 +118,7 @@ test('dashboard listeners can like, reroll and dislike autoplay picks', async ({
   await expect(page.getByRole('button', { name: 'Remove like' })).toHaveAttribute('aria-pressed', 'true');
 
   await expect(page.getByText('Midnight City')).toBeVisible();
-  await expect(page.getByText(/Last\.fm • M83/)).toBeVisible();
+  await expect(page.getByText(/Deezer • M83/)).toBeVisible();
   await expect(page.getByText('Queue is empty')).toHaveCount(0);
   await page.getByRole('button', { name: 'Pick a different next track' }).click();
   await expect(page.getByText('Kids', { exact: true })).toBeVisible();

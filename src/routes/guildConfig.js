@@ -27,7 +27,7 @@ function createGuildConfigRouter({
   rebuildProfileFromHistory,
   scheduleAutoplayPrefetch,
   setAutoplay,
-  getLastfmStatus,
+  getDeezerStatus,
 }) {
   const router = express.Router();
 
@@ -192,7 +192,7 @@ function createGuildConfigRouter({
       recapChannelName,
       defaultVolume: config.defaultVolume,
       autoplay: config.autoplay,
-      lastfm: getLastfmStatus(),
+      deezer: getDeezerStatus(),
       activityControl: config.activityControl,
       voiceChannelStatus: config.voiceChannelStatus,
       openWithoutDJ: config.openWithoutDJ,

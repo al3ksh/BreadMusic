@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { apiFetch, type GuildConfig, type LastfmStatus } from '@/lib/api';
+import { apiFetch, type GuildConfig, type DeezerStatus } from '@/lib/api';
 import { useToast } from '@/components/ui/ToastProvider';
 import { Row, Section, SectionSkeleton, ToggleSwitch } from '@/components/dashboard/DashboardPrimitives';
 import { Select } from '@/components/dashboard/DashboardSelect';
@@ -76,19 +76,15 @@ function NumberInput({
   );
 }
 
-function LastfmBadge({ status }: { status?: LastfmStatus }) {
-  const state = !status?.enabled
-    ? { dot: 'bg-text-muted', label: 'Not configured', hint: 'Set LASTFM_API_KEY on the bot to enable it' }
-    : status.available
-      ? { dot: 'bg-success', label: 'Connected', hint: null }
-      : { dot: 'bg-warning', label: 'Paused', hint: 'Rate limited, retrying shortly' };
+function DeezerBadge({ status }: { status?: DeezerStatus }) {
+  const paused = status?.available === false;
+  const until = paused && status.retryAt
+    ? ` until ${new Date(status.retryAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+    : '';
   return (
-    <div className="text-sm sm:w-48">
-      <div className="flex items-center gap-2">
-        <span className={`w-2 h-2 rounded-full shrink-0 ${state.dot}`} />
-        <span className="text-text-primary">{state.label}</span>
-      </div>
-      {state.hint && <p className="mt-0.5 text-xs text-text-muted">{state.hint}</p>}
+    <div className="flex items-center gap-2 text-sm sm:w-48">
+      <span className={`w-2 h-2 rounded-full shrink-0 ${paused ? 'bg-warning' : 'bg-success'}`} />
+      <span className="text-text-primary">{paused ? `Paused${until}` : 'Available'}</span>
     </div>
   );
 }
@@ -333,8 +329,8 @@ export function DashboardSettings({ guildId }: { guildId: string }) {
             {rebuilding ? 'Rebuilding...' : 'Rebuild from history'}
           </button>
         </Row>
-        <Row label="Last.fm" desc="Similar-track suggestions from Last.fm listening data">
-          <LastfmBadge status={config.lastfm} />
+        <Row label="Deezer" desc="Similar artists and tracks for autoplay">
+          <DeezerBadge status={config.deezer} />
         </Row>
         <Row label="Stay in Channel (24/7)" desc="Bot stays connected even when idle">
           <ToggleSwitch label="Stay in Channel (24/7)" checked={config.stayInChannel} onChange={(v) => setConfig({ ...config, stayInChannel: v })} />

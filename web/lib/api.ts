@@ -83,7 +83,7 @@ export interface GuildConfig {
   twentyFourSevenChannelName: string | null;
   defaultVolume: number;
   autoplay: boolean;
-  lastfm?: LastfmStatus;
+  deezer?: DeezerStatus;
   activityControl: 'inherit' | 'admin' | 'mod' | 'dj' | 'members';
   voiceChannelStatus: boolean;
   openWithoutDJ: boolean;
@@ -94,8 +94,7 @@ export interface GuildConfig {
   dashboardAccess: 'admin' | 'mod' | 'members';
 }
 
-export interface LastfmStatus {
-  enabled: boolean;
+export interface DeezerStatus {
   available: boolean;
   retryAt: number | null;
 }

@@ -22,7 +22,7 @@ const {
   getListenerIds,
 } = require('./music/autoplay');
 const { SOUND_PRESET_CHOICES } = require('./music/sound');
-const { getLastfmClient } = require('./music/autoplay/lastfm');
+const { getDeezerClient } = require('./music/autoplay/deezer');
 const { applyPreferredSource } = require('./music/searchUtils');
 const { classifyPlaybackError, describeSearchFailure } = require('./music/playbackErrors');
 const { clearVoiceTrackStatus, setVoiceTrackStatus } = require('./music/voiceStatus');
@@ -499,7 +499,7 @@ function createApiServer(client) {
     ),
     scheduleAutoplayPrefetch,
     setAutoplay,
-    getLastfmStatus: () => getLastfmClient().getStatus(),
+    getDeezerStatus: () => getDeezerClient().getStatus(),
   }));
 
   app.use(createPlayerRouter({

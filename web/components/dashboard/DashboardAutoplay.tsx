@@ -71,7 +71,7 @@ export function LibraryHeart({ liked, station, onAction }: { liked: boolean; sta
 
 // Candidate sources from src/music/autoplay/sources.js.
 const SOURCE_LABELS: Record<string, string> = {
-  lastfm: 'Last.fm',
+  deezer: 'Deezer',
   radio: 'Radio mix',
   search: 'Similar',
   discovery: 'Discovery',
