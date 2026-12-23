@@ -115,7 +115,8 @@ test('a crew that does nothing at all still gets through it, is paid once, and t
   let result;
   for (let turn = 0; turn < 12 && !result?.done; turn += 1) result = wait(id);
   assert.equal(result.done, true);
-  assert.ok(clock.at - before < 4 * 60_000);
+  // Discord takes edits for fifteen minutes after the command, and gathering the crew is part of that.
+  assert.ok(clock.at - before + RULES.joinWindow < 11 * 60_000);
   assert.equal(game(), undefined);
   for (const { userId, payout } of result.crew.game.members) assert.equal(economy.getBalance(userId), 900 + payout);
   assert.equal(heist.tick(guild, id, result.crew.game.step).ok, false);
@@ -494,8 +495,10 @@ test('random crews press everything they see, and every heist ends with a paper 
         for (const reply of replies) {
           assert.equal(reply.flags, discord.MessageFlags.Ephemeral);
           assert.doesNotMatch(reply.content, /undefined|NaN|\[object|\u2014/);
-          const [offer] = buttonsOf(reply);
-          if (offer) await t.click(offer.custom_id, user);
+          const offers = buttonsOf(reply);
+          if (!offers.length) continue;
+          const { updates } = await t.click(offers[Math.floor(random() * offers.length)].custom_id, user);
+          for (const update of updates) assert.doesNotMatch(update.content, /undefined|NaN|\[object|\u2014/);
         }
       }
     }
@@ -519,6 +522,95 @@ test('it plays on and pays even when Discord takes no edits and the paper will n
   for (let turn = 0; turn < 20 && t.timers.size; turn += 1) await t.ring();
   assert.equal(t.heist.getCrew(t.guild), null);
   assert.equal(t.heist.open(t.guild, rich(), 'x').reason, 'guild-cooldown');
+});
+
+test('walking past ends the scene for everybody, and a red button still works after somebody walked', () => {
+  const { reach, game, press } = world();
+  const calm = reach('tempt');
+  const { step, alarm } = game();
+  for (const user of calm.ids) if (!game().members.find(({ userId }) => userId === user).jailed) press(calm.id, user, 'walk');
+  assert.equal(game().step, step + 1);
+  assert.equal(game().alarm, alarm);
+  assert.ok(game().last.some(({ what }) => what === 'resisted'));
+
+  const other = world();
+  const loud = other.reach('tempt');
+  const [one] = other.game().members.filter(({ jailed }) => !jailed);
+  other.press(loud.id, one.userId, 'walk');
+  other.press(loud.id, one.userId, 'touch');
+  assert.ok(other.game().last.some(({ what }) => what === 'touched'));
+});
+
+test('a clue is shared with one press, and only once', () => {
+  for (const kind of ['code', 'wires']) {
+    const { guild, heist, reach, game, press } = world();
+    const { ids, id } = reach(kind);
+    for (const user of ids) {
+      const { pieces } = heist.secret(guild, id, user);
+      if (!pieces?.length) continue;
+      press(id, user, 'share');
+      assert.ok(pieces.every((piece) => game().scene.known.includes(piece)));
+      assert.equal(press(id, user, 'share').reason, 'ignored');
+    }
+    const { known, right } = game().scene;
+    assert.equal(known.length, kind === 'code' ? RULES.codeLength : 5, 'together they know all of it');
+    if (kind === 'wires') assert.ok(!known.includes(right));
+  }
+});
+
+test('nobody is hurried, except when only people who slept through the last scenes are missing', () => {
+  const { clock, reach, game, press } = world();
+  const { ids, id } = reach('greed');
+  const people = game().members.filter(({ jailed }) => !jailed);
+  assert.ok(people.length > 1);
+  for (const member of people) member.missed = 0;
+  press(id, people[0].userId, 'bag');
+  assert.equal(game().scene.endsAt, clock.at + RULES.seconds.greed * 1000);
+  assert.ok(ids.length);
+
+  const other = world();
+  const crew = other.reach('greed');
+  const [first, ...rest] = other.game().members.filter(({ jailed }) => !jailed);
+  const saved = other.heist.getCrew(other.guild);
+  for (const member of saved.game.members) if (rest.some(({ userId }) => userId === member.userId)) member.missed = RULES.asleepAfter;
+  other.press(crew.id, first.userId, 'bag');
+  assert.equal(other.game().scene.endsAt, other.clock.at + RULES.asleepWindow);
+  const { step } = other.game();
+  other.press(crew.id, first.userId, 'out');
+  assert.equal(other.game().step, step, 'they still get their ten seconds');
+});
+
+test('the card always says what to do, who is missing, and who could help', async () => {
+  const t = table({ mole: false });
+  const ids = [rich(), rich(), rich(), rich()];
+  await t.command.execute(t.slash(ids[0]));
+  const { id } = t.heist.getCrew(t.guild);
+  const roles = ['driver', 'locksmith', 'lookout', 'talker'];
+  for (const [index, user] of ids.entries()) await t.click(`heist:join:${id}:${roles[index]}`, user);
+  await t.click(`heist:go:${id}`, ids[0]);
+  const seen = new Set();
+  while (t.game()) {
+    await new Promise((done) => setImmediate(done));
+    const { scene, members, parts } = t.game();
+    const text = t.sent.at(-1).embeds[0].toJSON().description;
+    assert.match(text, new RegExp(`### Part [1-${parts}] of ${parts}: `));
+    assert.equal(text.split('👉').length, 2, 'one thing to do');
+    if (scene.kind === 'greed') assert.match(text, /waiting for /);
+    const locksmith = members[1];
+    if (scene.pieces && !locksmith.jailed && !locksmith.used) {
+      assert.match(text, /the locksmith can help now/);
+      const { replies } = await t.click(`heist:eyes:${id}:${t.game().step}`, ids[1]);
+      assert.match(replies[0].content, /Your clue.*You are the locksmith.*You can do it now/s);
+      const { updates } = await t.click(`heist:power:${id}`, ids[1]);
+      assert.match(updates[0].content, /hairpin/);
+      assert.equal(t.game().members[1].used, true);
+      const again = await t.click(`heist:power:${id}`, ids[1]);
+      assert.equal(again.replies.length, 1);
+    }
+    seen.add(scene.kind);
+    await t.ring();
+  }
+  assert.ok(seen.has('greed'));
 });
 
 test('a card that was talked under moves down with the next scene', async () => {

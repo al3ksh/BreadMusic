@@ -53,7 +53,7 @@ const createHeistCommands = (context) => {
     outsider: () => 'You are not in this crew. Watch, and say nothing to the police.',
     jailed: () => 'You are in a cell. From here you can only distract the guard.',
     used: () => 'You have done your big thing already. It was very good.',
-    'no-driver': () => 'The engine is already running. Any more and it is just noise.',
+    'no-driver': () => 'The engine is running already, or it is too late for it. Any more and it is just noise.',
     'no-talker': () => 'It is quiet. There is nobody to talk down yet.',
     'no-locksmith': () => 'There is no lock here. Keep the hairpin for when there is.',
     'no-lookout': () => 'You look around and see the crew. Use this when the guard comes, or when you all run.',
@@ -66,6 +66,9 @@ const createHeistCommands = (context) => {
     vote: (name) => `You look at **${escapeMarkdown(name)}** and say nothing. Yet.`,
     guard: (label) => `The guard is going to look here: **${label}**. Only you know this.`,
     police: (label) => `There are police here: **${label}**. There may be more of them somewhere else. Only you know this.`,
+    engine: () => 'The engine is running. The police block one way out less.',
+    talked: () => 'They believed every word. The alarm went down.',
+    picked: () => 'The hairpin worked. Look at the card: more of the lock is known now.',
     distract: () => `You ask the guard about the family. That takes a while. (Alarm -${RULES.calm.distract}%)`,
   };
 
@@ -92,40 +95,50 @@ const createHeistCommands = (context) => {
   function lobby(crew) {
     const roster = crew.members.map(({ name, role, pets }) => `${role ? ROLES[role].emoji : '▫️'} ${bold(name)}${pets.map((pet) => ` ${PETS[pet].emoji}`).join('')}`).join('\n');
     return message('A heist is being planned', [
-      `The crew leaves ${stamp(crew.closesAt)}, two to eight people, about two minutes. **Pick a job to join.** It costs ${RULES.stake} 🍞, and you only see them again if you get away.`,
+      `The crew leaves ${stamp(crew.closesAt)}, two to eight people, four or five minutes. **Pick a job to join.** It costs ${RULES.stake} 🍞, and you only see them again if you get away.`,
       Object.values(ROLES).map(({ emoji, label, does }) => `${emoji} **${label}** ${does}`).join('\n'),
       `Crew (${crew.members.length}/${RULES.maxCrew})\n${roster}`,
       Object.values(PETS).filter((pet) => crew.members.some(({ pets }) => pets.some((id) => PETS[id] === pet)))
         .map(({ emoji, does }) => `-# ${emoji} from \`/crime\` ${does}.`).join('\n'),
-      '-# It goes best on voice, or with fast fingers.',
+      '-# A few short parts. Each one says what to do next to 👉, and waits until everybody has chosen. No fast fingers needed.',
     ], [
       row(...Object.entries(ROLES).map(([role, { label, emoji }]) => make(`join:${crew.id}:${role}`, label, ButtonStyle.Primary, emoji))),
-      row(make(`go:${crew.id}`, 'Go now', ButtonStyle.Success)),
+      row(make(`go:${crew.id}`, 'Start now', ButtonStyle.Success)),
     ]);
   }
 
   // ---- The scenes -------------------------------------------------------------------------
 
-  const count = (people, what) => `${people.filter(({ choice }) => choice !== null).length} of ${people.length} ${what}`;
-  const freeOf = (game) => game.members.filter(({ jailed }) => !jailed);
+  const NUMBERS = ['none', 'one', 'two', 'three', 'four'];
 
-  /** What a scene says and which buttons it has. `press(action, value)` names a button for this step. */
+  /**
+   * What a scene is called, what happens (`story`), the one thing to do (`todo`), and what is known so far.
+   * `press(action, value)` names a button for this step.
+   */
   const SCENES = {
-    hide: ({ scene, game }, press) => ({
-      lines: [`**${scene.intro}**\nHide. The guard looks in one place, and takes one person.`, count(freeOf(game), 'hidden')],
+    hide: ({ scene }, press) => ({
+      title: 'Hide from the guard',
+      story: scene.intro,
+      todo: 'Pick a hiding place. The guard looks in **one** of them and takes one person.',
       buttons: scene.spots.map(({ label, emoji }, index) => make(press('hide', index), label, ButtonStyle.Secondary, emoji)),
       width: 2,
     }),
-    together: ({ scene, game }, press) => ({
-      lines: [`**${scene.intro}**\nOnce the first one goes, the rest have ${RULES.togetherWindow / 1000} seconds. Count to three first.`, count(freeOf(game), 'in')],
+    together: ({ scene }, press) => ({
+      title: 'All at the same time',
+      story: scene.intro,
+      todo: `Everybody presses the button, **together**. After the first press the others have ${RULES.togetherWindow / 1000} seconds, so say when.`,
       buttons: [make(press('go', 0), scene.label, ButtonStyle.Primary, scene.emoji)],
     }),
     code: ({ scene }, press) => ({
-      lines: [
-        '**The lock wants four symbols in the right order.** Each of you has seen a piece of it. Look at yours, tell the others, and type it in together.',
-        scene.known.length ? `Known by now: ${scene.secret.map((key, place) => (scene.known.includes(place) ? key : '❔')).join(' ')}` : '',
-        scene.tries.map(({ typed, right }) => `${typed.join(' ')} · ${right} in the right place`).join('\n'),
-        `▶️ ${Array.from({ length: RULES.codeLength }, (_, place) => scene.typed[place] || '▫️').join(' ')}`,
+      title: 'Open the lock',
+      story: 'The lock wants four symbols in the right order. Each of you has seen a piece of it.',
+      todo: scene.known.length < RULES.codeLength
+        ? 'Press **See my clue** and share it. Then tap the four symbols in order.'
+        : 'You have all of it. Tap the four symbols **in this order**.',
+      facts: [
+        `The code: ${scene.secret.map((key, place) => (scene.known.includes(place) ? key : '❔')).join(' ')}`,
+        `You typed: ${Array.from({ length: RULES.codeLength }, (_, place) => scene.typed[place] || '▫️').join(' ')}`,
+        ...scene.tries.map(({ typed, right }) => `-# Wrong: ${typed.join(' ')} (${right} in the right place)`),
       ],
       buttons: [
         ...scene.keys.map((key, index) => make(press('key', index), '', ButtonStyle.Secondary, key).setDisabled(scene.typed.includes(key))),
@@ -133,42 +146,50 @@ const createHeistCommands = (context) => {
       ],
       width: 4,
     }),
-    wires: ({ scene }, press) => ({
-      lines: [
-        '**Six wires. One opens the door, five ring the bell.** Each of you knows some that are wrong. Tell the others, then cut the one that is left.',
-        scene.known.length ? `Certainly not: ${scene.known.map((index) => WIRES[index].emoji).join(' ')}` : '',
-      ],
-      buttons: WIRES.map(({ label, emoji }, index) => make(press('cut', index), label, ButtonStyle.Secondary, emoji).setDisabled(scene.cut.includes(index))),
-      width: 3,
-    }),
+    wires: ({ scene }, press) => {
+      const wrong = new Set([...scene.known, ...scene.cut]);
+      return {
+        title: 'Cut the right wire',
+        story: 'Six wires. One opens the door, five ring the bell. Each of you knows some of the wrong ones.',
+        todo: wrong.size < WIRES.length - 1 ? 'Press **See my clue** and share it. Then cut a wire that is not crossed out.' : 'Only one is left. **Cut it.**',
+        facts: [WIRES.map(({ emoji }, index) => (wrong.has(index) ? '❌' : emoji)).join(' ')],
+        buttons: WIRES.map(({ label, emoji }, index) => make(press('cut', index), label, ButtonStyle.Secondary, emoji).setDisabled(wrong.has(index))),
+        width: 3,
+      };
+    },
     tempt: ({ scene }, press) => ({
-      lines: [scene.intro, 'Just wait. That is all. Do nothing and it goes well.'],
-      buttons: [make(press('touch', 0), scene.label, ButtonStyle.Danger, scene.emoji)],
+      title: 'Do not touch anything',
+      story: scene.intro,
+      todo: 'Walk past it. If even **one** of you touches it, the alarm jumps for everybody.',
+      buttons: [make(press('walk', 0), 'Walk past', ButtonStyle.Success, '🚶'), make(press('touch', 0), scene.label, ButtonStyle.Danger, scene.emoji)],
     }),
     greed: ({ scene, game }, press) => ({
-      lines: [
-        `**${game.opened ? 'You are in' : 'You are in, through the wall'}.** Round ${scene.round} of ${RULES.greedRounds}: take ${game.target.bag} and wake up half the street, or wait by the door and get a head start?`,
-        count(freeOf(game).filter(({ out }) => !out), 'decided'),
-      ],
-      buttons: [make(press('bag', 0), 'One more bag', ButtonStyle.Primary, '💰'), make(press('out', 0), 'I\'m out', ButtonStyle.Secondary, '🚪')],
+      title: `Grab the money, round ${scene.round} of ${RULES.greedRounds}`,
+      story: `${game.opened ? 'You are in' : 'You are in, through the wall'}. The bags are heavy and they jingle.`,
+      todo: 'Take **one more bag**: more money, more alarm. Or go **to the door**: no more bags, but a head start when you all run.',
+      facts: [`-# From ${RULES.policeAt}% alarm the police block one more way out. At 100% you all have to run at once.`],
+      buttons: [make(press('bag', 0), 'One more bag', ButtonStyle.Primary, '💰'), make(press('out', 0), 'To the door', ButtonStyle.Secondary, '🚪')],
     }),
     escape: ({ scene, game }, press) => ({
-      lines: [
-        `**Run.** The police wait at **${scene.blocked.length === 1 ? 'one' : scene.blocked.length === 2 ? 'two' : 'three'}** of these. ${game.police ? 'All of the police.' : 'A lookout can see one of them. Whoever was out early has a head start.'}`,
-        count(freeOf(game), 'running'),
-      ],
+      title: 'Run',
+      story: game.police ? 'All of the police came. Nobody has a head start.' : 'You can hear the sirens. Whoever waited by the door has a head start.',
+      todo: `Pick a way out. The police wait at **${NUMBERS[scene.blocked.length]} of the ${NUMBERS[scene.routes.length]}**, and whoever runs into them is caught.`,
       buttons: scene.routes.map(({ label, emoji }, index) => make(press('run', index), label, ButtonStyle.Secondary, emoji)),
       width: 2,
     }),
-    rescue: ({ game }, press) => ({
-      lines: [
-        `**You are out. ${list(game.members.filter(({ jailed }) => jailed).map(({ name }) => bold(name)))} ${game.members.filter(({ jailed }) => jailed).length > 1 ? 'are' : 'is'} not.**\nGoing back costs you ${RULES.rescueCost * 100}% of your loot and gets them their stake back. It takes half of you.`,
-        count(freeOf(game), 'decided'),
-      ],
-      buttons: [make(press('back', 0), 'Go back', ButtonStyle.Success, '🎂'), make(press('leave', 0), 'Drive', ButtonStyle.Secondary, '🛞')],
-    }),
+    rescue: ({ game }, press) => {
+      const caught = game.members.filter(({ jailed }) => jailed);
+      return {
+        title: 'Go back for them?',
+        story: `You are out. ${list(caught.map(({ name }) => bold(name)))} ${caught.length > 1 ? 'are' : 'is'} not.`,
+        todo: `**Go back** costs you ${RULES.rescueCost * 100}% of your loot, and they get their stake back. It works if at least half of you go.`,
+        buttons: [make(press('back', 0), 'Go back', ButtonStyle.Success, '🎂'), make(press('leave', 0), 'Drive away', ButtonStyle.Secondary, '🛞')],
+      };
+    },
     vote: ({ game }, press) => ({
-      lines: ['**It is quiet in the car.** The bank made one of you an offer tonight. Maybe they said yes. So, who was it?', count(game.members, 'have pointed at somebody')],
+      title: 'Was there a mole?',
+      story: 'It is quiet in the car. The bank made one of you an offer tonight. Maybe they said yes.',
+      todo: 'Point at somebody, or at nobody. Two votes for the same person count.',
       buttons: [...game.members.map(({ name }, index) => make(press('name', index), name)), make(press('name', -1), 'Nobody', ButtonStyle.Primary)],
       width: 5,
     }),
@@ -179,28 +200,44 @@ const createHeistCommands = (context) => {
     return `🚨 ${(alarm >= 75 ? '🟥' : alarm >= 45 ? '🟧' : '🟨').repeat(lit)}${'⬛'.repeat(10 - lit)} ${alarm}%`;
   };
 
-  const crewLine = (game) => game.members.map(({ name, role, jailed, bags, out, used, pets }) => [
-    jailed ? '🔒' : ROLES[role].emoji, bold(name), ...pets.map((pet) => PETS[pet].emoji), bags ? `💰${bags}` : '', out && !jailed ? '🚪' : '', used ? '' : '✨',
+  const crewLine = (game) => game.members.map(({ name, role, jailed, bags, out }) => [
+    jailed ? '🔒' : ROLES[role].emoji, bold(name), bags ? `💰${bags}` : '', out && !jailed ? '🚪' : '',
   ].filter(Boolean).join(' ')).join('  ·  ');
 
+  const secretLabel = (scene) => (scene.pieces ? 'See my clue' : 'My role');
+
+  /** Points at whoever has a big move that would help right here. The talker can wait until it gets loud. */
+  function hint(game) {
+    const worth = { hide: 'lookout', escape: 'lookout', code: 'locksmith', wires: 'locksmith', greed: 'driver' }[game.scene.kind];
+    const loud = game.alarm >= RULES.policeAt ? 'talker' : '';
+    const able = game.members.filter((member) => [worth, loud].includes(member.role) && heist.canMove(game, member));
+    return able.length ? `-# ✨ ${list(able.map(({ name, role }) => `${bold(name)} the ${ROLES[role].label.toLowerCase()}`))} can help now, under **${secretLabel(game.scene)}**.` : '';
+  }
+
+  /** The same places on every card: what just happened, the part, what to do, who is missing, the alarm, the crew. */
   function card(crew) {
     const { game } = crew;
     const { scene } = game;
     const press = (action, value) => `do:${crew.id}:${game.step}:${action}:${value}`;
-    const { lines, buttons, width = 5 } = SCENES[scene.kind]({ scene, game }, press);
+    const { title, story, todo, facts = [], buttons, width = 5 } = SCENES[scene.kind]({ scene, game }, press);
     const running = !['rescue', 'vote'].includes(scene.kind);
     const extras = [
-      running && game.members.some(({ used, jailed }) => !used && !jailed) && make(press('move', 0), 'My big move', ButtonStyle.Primary, '✨'),
-      (scene.pieces || game.withMole) && make(`eyes:${crew.id}:${game.step}`, 'For your eyes only', ButtonStyle.Success, '🤫'),
+      (running || game.withMole) && make(`eyes:${crew.id}:${game.step}`, secretLabel(scene), scene.pieces ? ButtonStyle.Success : ButtonStyle.Primary, '🤫'),
       running && game.members.some(({ jailed }) => jailed) && make(press('distract', 0), 'Distract the guard', ButtonStyle.Secondary, '🔒'),
     ].filter(Boolean);
-    const first = game.step === 1 ? [`*${game.target.intro[crew.closesAt % game.target.intro.length]}*`] : [];
+    const before = [
+      ...(game.step === 1 ? [`*${game.target.intro[crew.closesAt % game.target.intro.length]}*`] : []),
+      ...(game.last || []).map((event) => tell(event, bold)),
+    ];
+    const missing = heist.waitingFor(game);
+    const waiting = missing.length ? ` · waiting for ${list(missing.map(({ name }) => bold(name)))}` : '';
     return message(`The heist · ${game.target.name}`, [
-      [...first, ...(game.last || []).map((event) => tell(event, bold))].join('\n'),
-      ...lines,
-      game.said.map((event) => `-# ${tell(event, bold)}`).join('\n'),
+      before.length ? `> ${before.join('\n> ')}` : '',
+      `### Part ${heist.partOf(game)} of ${game.parts}: ${title}\n${story}`,
+      `👉 ${todo}`,
+      facts.join('\n'),
+      [`⏳ ${stamp(scene.endsAt)}${waiting}`, ...game.said.map((event) => `-# ${tell(event, bold)}`), hint(game)].filter(Boolean).join('\n'),
       `${alarmBar(game.alarm)}\n${crewLine(game)}`,
-      `-# This ends ${stamp(scene.endsAt)}, or as soon as everybody is done. ✨ is a big move nobody has used yet.`,
     ], [...rowsOf(buttons, width), ...(extras.length ? [row(...extras)] : [])]);
   }
 
@@ -314,13 +351,20 @@ const createHeistCommands = (context) => {
 
   // ---- For your eyes only -----------------------------------------------------------------
 
-  function eyesOnly(heistId, { member, scene, pieces, offer, withMole: moleNight, canTip }) {
+  /** Everything about the person who asks: their clue, what their job can do and whether now is the time, the offer. */
+  function eyesOnly(heistId, { member, scene, step, pieces, canMove, offer, withMole: moleNight, canTip }) {
     const lines = [];
+    const first = [];
     if (scene.kind === 'code') {
-      lines.push(pieces?.length ? `You saw this: ${pieces.map((place) => `the **${PLACES[place]}** symbol is ${scene.secret[place]}`).join(', and ')}. Tell the others.` : 'You were looking the other way. Ask the others.');
+      lines.push(pieces?.length ? `**Your clue:** the ${pieces.map((place) => `**${PLACES[place]}** symbol is ${scene.secret[place]}`).join(', and the ')}.` : 'You have no clue about this one. Ask the others.');
     } else if (scene.kind === 'wires') {
-      lines.push(pieces?.length ? `It is certainly **not** ${pieces.map((index) => `${WIRES[index].emoji} ${WIRES[index].label}`).join(' and not ')}. Tell the others.` : 'You know nothing about wires. Ask the others.');
+      lines.push(pieces?.length ? `**Your clue:** it is certainly not ${pieces.map((index) => `${WIRES[index].emoji} ${WIRES[index].label}`).join(' and not ')}.` : 'You have no clue about this one. Ask the others.');
     }
+    if (pieces?.some((piece) => !scene.known.includes(piece))) first.push(make(`do:${heistId}:${step}:share:0`, 'Share it with the crew', ButtonStyle.Success, '📣'));
+    const { emoji, label, does, when } = ROLES[member.role];
+    const now = member.jailed ? 'You are in a cell, so not tonight.' : member.used ? 'You have done that already. It was very good.' : canMove ? `**You can do it now**, once tonight. ${when}` : `Not right now. ${when}`;
+    lines.push(`${emoji} **You are the ${label.toLowerCase()}.** The ${label.toLowerCase()} ${does}.\n${now}`);
+    if (canMove) first.push(make(`power:${heistId}`, 'Do it now', ButtonStyle.Primary, '✨'));
     const buttons = [];
     if (offer) {
       lines.push(`A note in your pocket, on the bank's paper. **${RULES.moleBounty} 🍞 for you if at least half of the others get caught.** You keep whatever you steal as well. If the crew works out it was you, you get nothing.`);
@@ -329,7 +373,7 @@ const createHeistCommands = (context) => {
       lines.push('You work for the bank tonight. Look normal.');
       if (canTip) buttons.push(make(`mole:${heistId}:tip`, 'Leave a door open', ButtonStyle.Danger));
     } else if (moleNight) lines.push('Nobody has made you an offer. The mole is reading exactly this kind of message too, so do not look relieved.');
-    return { content: lines.join('\n\n') || 'Nothing here is secret right now.', components: buttons.length ? [row(...buttons)] : [] };
+    return { content: lines.join('\n\n'), components: [first, buttons].filter(({ length }) => length).map((some) => row(...some)) };
   }
 
   const MOLE_SAID = {
@@ -360,7 +404,27 @@ const createHeistCommands = (context) => {
         return;
       }
       const shown = follow(heistId, result);
+      if (action === 'share') {
+        // Stays open, because the same message also holds the big move.
+        const seen = heist.secret(interaction.guildId, heistId, interaction.user.id);
+        await interaction.update(seen.ok ? eyesOnly(heistId, seen) : { content: 'Shared.', components: [] });
+        await shown;
+        return;
+      }
       await (result.whisper ? whisper(interaction, WHISPERS[result.whisper[0]](result.whisper[1])) : interaction.deferUpdate());
+      await shown;
+    },
+    /** The big move, from the private message. That message may be older than the scene, so it counts for whatever is on now. */
+    async power(interaction, heistId) {
+      const crew = heist.getCrew(interaction.guildId);
+      const step = crew?.id === heistId ? crew.game?.step : undefined;
+      const result = heist.press(interaction.guildId, heistId, interaction.user.id, step, 'move');
+      if (!result.ok) {
+        await refuse(interaction, result);
+        return;
+      }
+      const shown = follow(heistId, result);
+      await interaction.update({ content: `✨ ${WHISPERS[result.whisper[0]](result.whisper[1])}`, components: [], ...quiet });
       await shown;
     },
     async eyes(interaction, heistId) {

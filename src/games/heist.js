@@ -14,15 +14,19 @@ const RULES = {
   stake: 100,
   minCrew: 2,
   maxCrew: 8,
-  joinWindow: 60_000,
+  joinWindow: 90_000,
   guildCooldown: 3 * HOUR,
   playerCooldown: 6 * HOUR,
   /** A crew this old lost its timers with the process, so the next one may take its place. */
   lostAfter: 15 * 60_000,
-  // How long each scene stays open. All of them end early once everybody has done their part.
-  seconds: { hide: 20, together: 20, code: 55, wires: 45, tempt: 12, greed: 14, escape: 22, rescue: 15, vote: 25 },
+  // How long each scene stays open: enough to read it for the first time and talk about it.
+  // All of them end early once everybody has done their part, so a crew that knows the job is not kept waiting.
+  seconds: { hide: 45, together: 45, code: 110, wires: 90, tempt: 30, greed: 40, escape: 50, rescue: 40, vote: 60 },
+  /** Once only people who let this many scenes in a row run out are missing, they get this long and no more. */
+  asleepAfter: 2,
+  asleepWindow: 10_000,
   /** From the first press, this is how long the others have to join in. */
-  togetherWindow: 5_000,
+  togetherWindow: 10_000,
   greedRounds: 4,
   codeLength: 4,
   spots: 4,
@@ -208,9 +212,18 @@ function createHeist({
 
   /** Who the scene waits for. Once they have all chosen it moves on by itself. */
   const WAITS = {
-    hide: free, together: free, greed: inside, escape: free, rescue: free, vote: (game) => game.members,
-    code: () => null, wires: () => null, tempt: () => null,
+    hide: free, together: free, tempt: free, greed: inside, escape: free, rescue: free, vote: (game) => game.members,
+    code: () => null, wires: () => null,
   };
+
+  /** Everybody the scene still wants something from. */
+  const waitingFor = (game) => (WAITS[game.scene.kind](game) || []).filter(({ choice }) => choice === null);
+
+  /** Nobody waits the whole scene, every scene, for somebody who has gone to make tea. */
+  function hurry(game) {
+    const missing = waitingFor(game);
+    if (missing.length && missing.every(({ missed }) => missed >= RULES.asleepAfter)) game.scene.endsAt = Math.min(game.scene.endsAt, now() + RULES.asleepWindow);
+  }
 
   function enter(game, kind) {
     game.step += 1;
@@ -348,6 +361,14 @@ function createHeist({
   };
   ENDINGS.wires = ENDINGS.code;
 
+  /** Puts somebody's piece of the secret on the card for the whole crew. */
+  function share(scene, { userId }) {
+    const fresh = (scene.pieces[userId] || []).filter((item) => !scene.known.includes(item));
+    if (!fresh.length) return null;
+    scene.known.push(...fresh);
+    return {};
+  }
+
   /** What a press does in each scene. Returns null when it means nothing, or what to tell the person who pressed. */
   const PRESSES = {
     hide(game, member, action, value) {
@@ -363,6 +384,7 @@ function createHeist({
     },
     code(game, member, action, value) {
       const { scene } = game;
+      if (action === 'share') return share(scene, member);
       if (action === 'clear') {
         if (!scene.typed.length) return null;
         scene.typed = [];
@@ -384,6 +406,7 @@ function createHeist({
     },
     wires(game, member, action, value) {
       const { scene } = game;
+      if (action === 'share') return share(scene, member);
       if (action !== 'cut' || !WIRES[value] || scene.cut.includes(value)) return null;
       scene.cut.push(value);
       if (value === scene.right) {
@@ -394,6 +417,10 @@ function createHeist({
     },
     tempt(game, member, action) {
       const { scene } = game;
+      if (action === 'walk' && member.choice === null) {
+        member.choice = 'walk';
+        return {};
+      }
       if (action !== 'touch' || scene.touched) return null;
       scene.touched = true;
       member.prize = RULES.touchedPrize;
@@ -402,7 +429,7 @@ function createHeist({
       return { whisper: ['touched', RULES.touchedPrize] };
     },
     greed(game, member, action) {
-      if (!['bag', 'out'].includes(action) || member.out || member.choice !== null) return null;
+      if (!['bag', 'out'].includes(action) || member.out) return null;
       member.choice = action;
       return {};
     },
@@ -423,36 +450,43 @@ function createHeist({
     },
   };
 
-  /** The one strong move of each role. Returns null when there is nothing to use it on yet. */
+  /** What the locksmith could still find out about this lock. */
+  function hiddenIn(scene) {
+    if (!scene.pieces) return [];
+    const all = scene.kind === 'code' ? scene.secret.map((_, place) => place) : WIRES.map((_, index) => index).filter((index) => index !== scene.right && !scene.cut.includes(index));
+    return all.filter((one) => !scene.known.includes(one));
+  }
+
+  /** Whether the one strong move of a role would do anything right now. */
+  const READY = {
+    driver: (game) => !game.engine && game.plan.includes('escape'),
+    talker: (game) => game.alarm >= 1,
+    locksmith: (game) => hiddenIn(game.scene).length > 0,
+    lookout: (game) => ['hide', 'escape'].includes(game.scene.kind),
+  };
+  const canMove = (game, member) => !member.used && !member.jailed && READY[member.role](game);
+
   const MOVES = {
     driver(game, member) {
-      if (game.engine || !game.plan.includes('escape')) return null;
       game.engine = true;
       note(game, 'engine', [member]);
-      return {};
+      return { whisper: ['engine'] };
     },
     talker(game, member) {
-      if (game.alarm < 1) return null;
       // The second story about the same party is only half as good.
       game.talks += 1;
       raise(game, -RULES.calm.talk / game.talks);
       note(game, 'talked', [member]);
-      return {};
+      return { whisper: ['talked'] };
     },
     locksmith(game, member) {
-      const { scene } = game;
-      if (!scene.pieces) return null;
-      const all = scene.kind === 'code' ? scene.secret.map((_, place) => place) : WIRES.map((_, index) => index).filter((index) => index !== scene.right && !scene.cut.includes(index));
-      const hidden = all.filter((one) => !scene.known.includes(one));
-      if (!hidden.length) return null;
-      scene.known.push(...shuffle(hidden).slice(0, 2));
+      game.scene.known.push(...shuffle(hiddenIn(game.scene)).slice(0, 2));
       note(game, 'picked', [member]);
-      return {};
+      return { whisper: ['picked'] };
     },
     lookout(game) {
       const { scene } = game;
       if (scene.kind === 'hide') return { whisper: ['guard', scene.spots[scene.checks].label] };
-      if (scene.kind !== 'escape') return null;
       return { whisper: ['police', scene.routes[pick(scene.blocked)].label] };
     },
   };
@@ -461,7 +495,7 @@ function createHeist({
 
   function deal(crew, mole) {
     const target = pick(TARGETS);
-    const members = crew.members.map((member) => ({ ...member, bags: 0, prize: 0, jailed: false, out: false, used: false, choice: null, mole: null }));
+    const members = crew.members.map((member) => ({ ...member, bags: 0, prize: 0, jailed: false, out: false, used: false, choice: null, missed: 0, mole: null }));
     for (const member of members) {
       const taken = (role) => members.filter((one) => one.role === role).length;
       member.role ??= shuffle(Object.keys(ROLES)).sort((a, b) => taken(a) - taken(b))[0];
@@ -470,6 +504,7 @@ function createHeist({
     if (withMole) pick(members).mole = 'asked';
     const lock = pick(['code', 'wires']);
     const badge = bringing(members, 'lanyard')[0];
+    const plan = [pick(['hide', 'together']), ...shuffle([lock, 'tempt']), 'greed', 'escape', ...(withMole ? ['vote'] : [])];
     return {
       target,
       members,
@@ -480,7 +515,8 @@ function createHeist({
       talks: 0,
       opened: false,
       withMole,
-      plan: [pick(['hide', 'together']), ...shuffle([lock, 'tempt']), 'greed', 'escape', ...(withMole ? ['vote'] : [])],
+      plan,
+      parts: plan.length,
       said: badge ? [{ what: 'badge', who: [badge.name] }] : [],
       events: [],
     };
@@ -509,10 +545,7 @@ function createHeist({
     return { ok: true, crew };
   }
 
-  const everybodyChose = (game) => {
-    const waited = WAITS[game.scene.kind](game);
-    return waited ? waited.every(({ choice }) => choice !== null) : Boolean(game.scene.done || game.scene.touched);
-  };
+  const everybodyChose = (game) => Boolean(game.scene.done || game.scene.touched) || (!game.scene.pieces && !waitingFor(game).length);
 
   function finishScene(game) {
     const { scene } = game;
@@ -557,6 +590,8 @@ function createHeist({
   /** Saves what a press or the clock changed, and moves on when the scene is over. */
   function advance(guildId, crew, over) {
     const { game } = crew;
+    // Standing still in front of a red button is a fair way to play that one.
+    if (over && game.scene.kind !== 'tempt') for (const member of waitingFor(game)) member.missed += 1;
     if (over || everybodyChose(game) || (game.alarm >= 100 && !game.police)) finishScene(game);
     if (!game.scene) return { ok: true, crew, done: true, ...settle(guildId, crew) };
     store.set(crewKey(guildId), crew);
@@ -609,18 +644,23 @@ function createHeist({
     } else if (action === 'move') {
       if (member.jailed) return no('jailed');
       if (member.used) return no('used');
+      if (!canMove(game, member)) return no(`no-${member.role}`);
       done = MOVES[member.role](game, member);
-      if (!done) return no(`no-${member.role}`);
       member.used = true;
     } else {
       if (member.jailed && game.scene.kind !== 'vote') return no('jailed');
       done = PRESSES[game.scene.kind](game, member, action, value);
       if (!done) return no('ignored');
     }
+    member.missed = 0;
+    hurry(game);
     return { ...advance(guildId, crew, false), whisper: done.whisper };
   }
 
-  /** What only this person may see: their piece of the lock, and the offer if they are the one who got it. */
+  /** Which part of the job this is, for the card. Going back for somebody is not a part of its own. */
+  const partOf = (game) => game.parts - new Set(game.plan.filter((kind) => kind !== 'rescue')).size;
+
+  /** What only this person may see: their job, their piece of the lock, and the offer if they are the one who got it. */
   function secret(guildId, heistId, userId) {
     const crew = playing(guildId, heistId);
     if (!crew) return no('over');
@@ -633,7 +673,7 @@ function createHeist({
       scene.read.push(userId);
       store.set(crewKey(guildId), crew);
     }
-    return { ok: true, member, scene, pieces, step: game.step, withMole: game.withMole, offer: member.mole === 'asked' && game.plan.includes('escape'), canTip: member.mole === 'yes' && !member.tipped && game.plan.includes('escape') };
+    return { ok: true, member, scene, pieces, step: game.step, canMove: canMove(game, member), withMole: game.withMole, offer: member.mole === 'asked' && game.plan.includes('escape'), canTip: member.mole === 'yes' && !member.tipped && game.plan.includes('escape') };
   }
 
   /** The mole's side of it: taking the offer, turning it down, and the one tip to the bank. */
@@ -657,7 +697,7 @@ function createHeist({
   }
 
   return {
-    open, join, cancel, begin, press, tick, secret, betray, wakeAt, getCrew, refundOpenHeists, clearPlayerCooldown, clearGuildCooldown,
+    open, join, cancel, begin, press, tick, secret, betray, wakeAt, waitingFor, canMove, partOf, getCrew, refundOpenHeists, clearPlayerCooldown, clearGuildCooldown,
   };
 }
 

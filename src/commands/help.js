@@ -81,7 +81,7 @@ const HELP_CATEGORIES = [
       { name: '/bank', value: 'Put BREAD away where no robbery or crime can touch it.' },
       { name: '/crime', value: 'A strange situation with bad options. Sometimes you leave with something a heist crew could use.' },
       { name: '/rob', value: 'Join, leave, rob someone who joined, or buy a padlock.' },
-      { name: '/heist', value: 'Two minutes, a crew, a job for everybody and one red button nobody may press.' },
+      { name: '/heist', value: 'A few minutes, a crew, a job for everybody and one red button nobody may press.' },
       { name: '/market', value: 'Trade shares in five bakery companies.' },
       { name: '/lottery', value: 'Buy tickets for the Sunday draw.' },
     ],

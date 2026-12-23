@@ -2,10 +2,10 @@
 // Everything /heist can say: the places, the scenes, what people did, and what the paper makes of it.
 
 const ROLES = {
-  driver: { label: 'Driver', emoji: '🛞', does: 'gets the engine running, so the police block one way out less' },
-  locksmith: { label: 'Locksmith', emoji: '🗝️', does: 'opens half of any lock with a hairpin' },
-  lookout: { label: 'Lookout', emoji: '🔭', does: 'knows where the guard or the police will be, and nobody else does' },
-  talker: { label: 'Talker', emoji: '💬', does: 'talks a big piece of the alarm down' },
+  driver: { label: 'Driver', emoji: '🛞', does: 'gets the engine running, so the police block one way out less', when: 'Any time before you all run is fine.' },
+  locksmith: { label: 'Locksmith', emoji: '🗝️', does: 'opens half of any lock with a hairpin', when: 'Use it when there is a lock in front of you.' },
+  lookout: { label: 'Lookout', emoji: '🔭', does: 'knows where the guard or the police will be, and nobody else does', when: 'Use it when you hide, or when you all run.' },
+  talker: { label: 'Talker', emoji: '💬', does: 'talks a big piece of the alarm down', when: 'Best when the alarm is high.' },
 };
 
 // `at` is how the place reads in the middle of a sentence, `loud` is where the alarm starts.
