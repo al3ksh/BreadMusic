@@ -11,6 +11,8 @@ const OPEN_MS = 3 * 60 * 1000;
 const STREAK_MS = 30 * 60 * 1000;
 const STREAK_BONUS = 0.1;
 const STREAK_MAX = 3;
+/** Shifts further apart than this belong to different days at work. */
+const DAY_GAP_MS = 6 * 60 * 60 * 1000;
 const COFFEE = { price: 40, energy: 2, everyMs: 20 * 60 * 60 * 1000 };
 /** Now and then the shop is packed, and that shift pays double. */
 const RUSH_CHANCE = 0.08;
@@ -171,7 +173,7 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     const record = store.get(userId) || {};
     return {
       tired: record.tired || 0, tiredAt: record.tiredAt || 0, coffeeAt: record.coffeeAt || 0, streak: record.streak || 0, streakAt: record.streakAt || 0,
-      shifts: record.shifts || 0, good: record.good || 0, last: record.last || null, open: record.open || null,
+      shifts: record.shifts || 0, good: record.good || 0, last: record.last || null, open: record.open || null, today: record.today || null,
     };
   }
 
@@ -322,6 +324,8 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     record.streak = score >= GOOD_SCORE ? streak + 1 : 0;
     record.streakAt = now();
     record.open = null;
+    const today = record.today && now() - record.today.at <= DAY_GAP_MS ? record.today : { shifts: 0, good: 0, earned: 0 };
+    record.today = { shifts: today.shifts + 1, good: today.good + (score >= GOOD_SCORE ? 1 : 0), earned: today.earned + pay, at: now() };
     store.set(userId, record);
     const after = rankIndex(record.good);
     return {
@@ -350,6 +354,24 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     const record = read(userId);
     if (!record.open || record.open.id !== shiftId) return { ok: false, reason: 'gone' };
     return finish(userId, record, true);
+  }
+
+  /**
+   * Hangs up the apron: what the day at work came to, once.
+   * @param {string} userId
+   * @param {number} after the shift the button was shown under
+   */
+  function clockOut(userId, after) {
+    const record = read(userId);
+    if (record.open || record.shifts !== after || !record.today) return { ok: false, reason: 'ignored' };
+    const { shifts, good, earned } = record.today;
+    record.today = null;
+    store.set(userId, record);
+    const rank = rankIndex(record.good);
+    return {
+      ok: true, shifts, good, earned, balance: economy.getBalance(userId), rank: RANKS[rank], energy: energyOf(record),
+      left: RANKS[rank + 1] ? RANKS[rank + 1].at - record.good : 0, nextTitle: RANKS[rank + 1]?.title ?? null,
+    };
   }
 
   /** What each press does. Returns whether the shift is over, or null when the press means nothing now. */
@@ -435,7 +457,7 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     return { ok: true, done: false, view: view(record) };
   }
 
-  return { start, act, expire, coffee, clearCooldown, energy: (userId) => energyOf(read(userId)) };
+  return { start, act, expire, coffee, clockOut, clearCooldown, energy: (userId) => energyOf(read(userId)) };
 }
 
 /** @type {ReturnType<typeof createWork> | undefined} */

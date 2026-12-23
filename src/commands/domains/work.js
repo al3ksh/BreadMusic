@@ -168,10 +168,11 @@ const createWorkCommands = (context) => {
   };
 
   /** Underneath a finished shift: how tired you are, and the way on. */
-  function after(userId, { energy, shifts }) {
+  function after(userId, { energy, shifts }, home = true) {
     const buttons = [];
     if (energy.left) buttons.push(new ButtonBuilder().setCustomId(`${PREFIX}${userId}:next:${shifts}`).setLabel('Next shift').setStyle(ButtonStyle.Primary));
     if (energy.coffee) buttons.push(new ButtonBuilder().setCustomId(`${PREFIX}${userId}:coffee:${shifts}`).setLabel(`Coffee, ${COFFEE.price} BREAD`).setEmoji('☕').setStyle(ButtonStyle.Secondary));
+    if (home) buttons.push(new ButtonBuilder().setCustomId(`${PREFIX}${userId}:home:${shifts}`).setLabel('Clock out').setStyle(ButtonStyle.Secondary));
     const line = energy.left
       ? `${battery(energy)}`
       : `${battery(energy)} You are dead on your feet. One more shift ${soon(energy.nextAt)}${energy.coffee ? ', or after a coffee' : ''}.`;
@@ -187,6 +188,24 @@ const createWorkCommands = (context) => {
       : counted && nextTitle && `That was a good shift. ${left} more and you are a ${nextTitle}.`;
     const extra = [rush && 'double for the rush', bonus > 1 && `${Math.round((bonus - 1) * 100)}% extra for ${streak} good shifts in a row`].filter(Boolean).join(', ');
     return message(game.kind, [ENDINGS[game.kind](game), `**+${pay} 🍞**${extra ? ` (${extra})` : ''} You have ${balance} 🍞.`, career, line], rank.title, rows);
+  }
+
+  /** The last card of the day, with nothing left to press. */
+  function goodbye({ shifts, good, earned, balance, rank, left, nextTitle, energy }) {
+    const mood = good === shifts
+      ? 'Not one bad shift. The boss counts the spoons anyway.'
+      : good * 2 >= shifts ? 'You hang up the apron. It stands on its own by now.' : 'You leave through the back door, so nobody asks about today.';
+    const embed = new EmbedBuilder()
+      .setColor(BRAND_COLORS.primary)
+      .setTitle('Day over')
+      .setDescription([
+        mood,
+        `**${shifts} ${shifts === 1 ? 'shift' : 'shifts'}**, ${good} of them good. **+${earned} 🍞** in total, and you have ${balance} 🍞.`,
+        nextTitle && `${left} more good ${left === 1 ? 'shift' : 'shifts'} and you are a ${nextTitle}.`,
+        battery(energy),
+      ].filter(Boolean).join('\n\n'))
+      .setFooter({ text: rank.title });
+    return { embeds: [embed], components: [], allowedMentions: NOTHING };
   }
 
   const show = (userId, result) => (result.done ? ending(userId, result) : screen(userId, result.view));
@@ -211,7 +230,7 @@ const createWorkCommands = (context) => {
     if (result.reason === 'open') await whisper(interaction, `You are in the middle of a shift already. It ends ${soon(result.until)} if you leave it.`);
     else if (result.reason !== 'tired') await interaction.deferUpdate();
     else {
-      const { line, rows } = after(userId, { energy: result.energy, shifts: result.shifts });
+      const { line, rows } = after(userId, { energy: result.energy, shifts: result.shifts }, false);
       // The refusal keeps the coffee button, so it can be answered right there.
       await interaction.reply({ content: line, components: rows, flags: MessageFlags.Ephemeral, allowedMentions: NOTHING });
     }
@@ -243,12 +262,18 @@ const createWorkCommands = (context) => {
           const drunk = work().coffee(ownerId);
           if (!drunk.ok) await whisper(interaction, COFFEE_NO[drunk.reason](drunk));
           else {
-            const { line, rows } = after(ownerId, drunk);
+            const { line, rows } = after(ownerId, drunk, Boolean(interaction.message?.embeds?.length));
             const said = `The coffee is terrible and it works. ${line}`;
             // Under a finished shift there is a card to rewrite, under a refusal only the line.
             const [embed] = interaction.message?.embeds || [];
             await interaction.update(embed ? { embeds: [EmbedBuilder.from(embed).setDescription(said)], components: rows } : { content: said, components: rows });
           }
+          return;
+        }
+        if (shiftId === 'home') {
+          const day = work().clockOut(ownerId, Number(action));
+          if (day.ok) await interaction.update(goodbye(day));
+          else await interaction.deferUpdate();
           return;
         }
         if (shiftId === 'next') {

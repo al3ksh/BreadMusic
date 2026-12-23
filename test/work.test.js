@@ -364,7 +364,7 @@ test('the note goes away by itself, and an abandoned shift closes', async (t) =>
   t.mock.timers.tick(OPEN_MS);
   assert.equal(slash.updates.length, 2);
   assert.match(textOf(slash.updates[1]), /wandered off/);
-  assert.deepEqual(buttonsOf(slash.updates[1]).map(({ label }) => label), ['Next shift']);
+  assert.deepEqual(buttonsOf(slash.updates[1]).map(({ label }) => label), ['Next shift', 'Clock out']);
 });
 
 test('nobody can work somebody else\'s shift, and a second /work says one is open', async (t) => {
@@ -410,6 +410,46 @@ test('one message carries shift after shift, and being tired says until when and
   const twice = press(coffee.customId, USER);
   await command.handleComponent(twice);
   assert.match(twice.replies[0].content, /machine is resting/);
+});
+
+test('clocking out sums the day up once, and leaves nothing to press', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const game = fakes();
+  const command = commandFor(game);
+  const slash = press('', USER);
+  await command.execute(slash);
+  t.mock.timers.tick(OPEN_MS);
+  const find = (card, label) => buttonsOf(card).find((one) => one.label === label).custom_id;
+  const early = find(slash.updates.at(-1), 'Clock out');
+  const next = press(find(slash.updates.at(-1), 'Next shift'), USER);
+  await command.handleComponent(next);
+  const tooSoon = press(early, USER);
+  await command.handleComponent(tooSoon);
+  assert.deepEqual(tooSoon.updates, [], 'not in the middle of a shift, and not from an old card');
+  t.mock.timers.tick(OPEN_MS);
+
+  const home = find(next.updates.at(-1), 'Clock out');
+  const out = press(home, USER);
+  await command.handleComponent(out);
+  assert.match(textOf(out.updates[0]), /\*\*2 shifts\*\*, 0 of them good\. \*\*\+0 🍞\*\*/);
+  assert.deepEqual(out.updates[0].components, []);
+  const twice = press(home, USER);
+  await command.handleComponent(twice);
+  assert.deepEqual(twice.updates, []);
+});
+
+test('the day at work adds up what was paid, and a long night starts a new one', () => {
+  const game = fakes();
+  const play = () => perfect(game, game.work.start(USER).view);
+  const first = play();
+  game.clock.time += REST_MS;
+  const second = play();
+  const { shifts, good, earned } = game.work.clockOut(USER, second.shifts);
+  assert.deepEqual([shifts, good, earned], [2, 2, first.pay + second.pay]);
+  play();
+  game.clock.time += 7 * REST_MS;
+  const late = play();
+  assert.equal(game.work.clockOut(USER, late.shifts).shifts, 1);
 });
 
 test('someone who follows the smell earns well at the oven, and guessing earns less', () => {

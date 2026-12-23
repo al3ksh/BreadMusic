@@ -1,17 +1,29 @@
 // @ts-check
+const { AttachmentBuilder } = require('discord.js');
+const defaultShop = require('../../games/shop');
+const { renderPingImage: defaultRender, tierOf } = require('../../games/pingRenderer');
+
 const createSystemCommands = (context) => {
-  const {
-    SlashCommandBuilder,
-  } = context;
+  const { SlashCommandBuilder, renderPingImage = defaultRender, outfitOf = defaultShop.outfit } = context;
   return [
-  {
-    data: new SlashCommandBuilder().setName('ping').setDescription('Check latency.'),
-    async execute(interaction) {
-      const { resource } = await interaction.reply({ content: 'Ping...', withResponse: true });
-      const latency = resource.message.createdTimestamp - interaction.createdTimestamp;
-      await interaction.editReply(`Pong! Websocket: ${interaction.client.ws.ping}ms | RTT: ${latency}ms`);
+    {
+      data: new SlashCommandBuilder().setName('ping').setDescription('See how fast Bread answers, and who carried it.'),
+      async execute(interaction) {
+        const { resource } = await interaction.reply({ content: 'A letter is on its way...', withResponse: true });
+        const latency = Math.max(0, resource.message.createdTimestamp - interaction.createdTimestamp);
+        const gateway = interaction.client.ws.ping;
+        const said = `Pong! ${latency} ms there and back${gateway >= 0 ? `, heartbeat ${Math.round(gateway)} ms` : ''}.`;
+        try {
+          const { lines } = tierOf(latency);
+          const line = lines[Math.floor(Math.random() * lines.length)];
+          const image = await renderPingImage({ latency, gateway, bread: outfitOf(interaction.user.id), line });
+          await interaction.editReply({ content: '', files: [new AttachmentBuilder(image, { name: 'ping.png', description: `${said} ${line}` })] });
+        } catch (error) {
+          console.warn('Ping card failed:', error.message);
+          await interaction.editReply(said);
+        }
+      },
     },
-  },
   ];
 };
 
