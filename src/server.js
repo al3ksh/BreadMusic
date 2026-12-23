@@ -618,6 +618,8 @@ function createApiServer(client) {
     addBalance,
     removeBalance,
     getLeaderboard,
+    getRequestUser,
+    getOwnerId: () => fetchApplicationOwnerId(client),
   }));
 
   app.use(createControlRouter({

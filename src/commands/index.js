@@ -205,11 +205,12 @@ const HELP_CATEGORIES = [
     description: `Listening with Bread earns BREAD every minute, and the running game in the Activity pays 1 for every ${RUN_POINTS_PER_BREAD} points. Each has its own daily limit.`,
     commands: [
       { name: '/hourly', value: 'Claim hourly reward.' },
+      { name: '/work', value: 'A short shift at the bakery, once an hour. Good ones get you promoted.' },
       { name: '/balance', value: 'See your balance and what listening and playing earned today.' },
       { name: '/leaderboard', value: 'See who has the most BREAD here.' },
       { name: '/shop', value: 'New breads for the running game, for you or as a gift.' },
       { name: '/bakery', value: 'A bakery that makes BREAD while you are away.' },
-      { name: '/bank', value: 'Put BREAD away where it cannot be robbed.' },
+      { name: '/bank', value: 'Put BREAD away where no robbery or crime can touch it.' },
       { name: '/crime', value: 'A tiny story with a choice. It may not go well.' },
       { name: '/rob', value: 'Join, leave, rob someone who joined, or buy a padlock.' },
       { name: '/heist', value: 'Gather a crew against the bank.' },
@@ -303,6 +304,7 @@ const { createArcadeCommands } = require('./domains/arcade');
 const { createShopCommands } = require('./domains/shop');
 const { createBakeryCommands } = require('./domains/bakery');
 const { createBankCommands } = require('./domains/bank');
+const { createWorkCommands } = require('./domains/work');
 const { createCrimeCommands } = require('./domains/crime');
 const { createRobberyCommands } = require('./domains/robbery');
 const { createHeistCommands } = require('./domains/heist');
@@ -434,6 +436,7 @@ const commands = [
   ...createShopCommands(commandContext),
   ...createBakeryCommands(commandContext),
   ...createBankCommands(commandContext),
+  ...createWorkCommands(commandContext),
   ...createCrimeCommands(commandContext),
   ...createRobberyCommands(commandContext),
   ...createHeistCommands(commandContext),

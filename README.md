@@ -70,7 +70,7 @@ the arcade leaderboard. A menu under the image switches between the views.
 
 Slots, roulette, blackjack, rock-paper-scissors duels, dice and coin flips,
 rendered as animated cards and paid in **BREAD**, a play currency earned by
-listening, hourly rewards and runs in the Activity's game. Spend it on new
+listening, hourly rewards, shifts at the bakery and runs in the Activity's game. Spend it on new
 breads, a bakery, tiny crimes or a very silly stock market. It is never sold and
 never worth money.
 
@@ -333,7 +333,7 @@ every member counts as a DJ.
 | `/lyrics [query]` | Lyrics for the current track or `artist - title` |
 | `/stats` | Overview, top, monthly recap, sources, rhythm and arcade views as an image |
 | `/slots` · `/roulette` · `/blackjack` · `/rps` · `/dice` · `/coinflip` | The Arcade |
-| `/balance` · `/hourly` · `/leaderboard` · `/bank` | Your BREAD |
+| `/work` · `/hourly` · `/balance` · `/leaderboard` · `/bank` | Your BREAD |
 | `/shop` · `/bakery` · `/market` · `/lottery` | Ways to spend it, grow it or lose it slowly |
 | `/crime` · `/heist` · `/rob` | Ways to lose it faster; `/rob` only touches people who joined it |
 | `/dashboard` · `/config` · `/help` | Open the dashboard, change settings, list every command |

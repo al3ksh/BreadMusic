@@ -13,6 +13,8 @@ export function DashboardEconomy({ guildId }: { guildId: string }) {
   const toast = useToast();
   const [leaderboard, setLeaderboard] = useState<EconomyLeaderboardEntry[]>([]);
   const [members, setMembers] = useState<EconomyMember[]>([]);
+  // BREAD is shared by every server, so only the bot's owner may hand it out.
+  const [canAdjust, setCanAdjust] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState('');
@@ -20,22 +22,17 @@ export function DashboardEconomy({ guildId }: { guildId: string }) {
   const [amount, setAmount] = useState(100);
 
   const fetchEconomy = useCallback(() => {
-    Promise.allSettled([
-      apiFetch<{ entries: EconomyLeaderboardEntry[] }>(`/guilds/${guildId}/economy/leaderboard?limit=20`),
-      apiFetch<{ members: EconomyMember[] }>(`/guilds/${guildId}/economy/members?limit=120`),
-    ])
-      .then(([leaderboardRes, membersRes]) => {
-        if (leaderboardRes.status === 'fulfilled') {
-          setLeaderboard(leaderboardRes.value.entries || []);
-        }
-        if (membersRes.status === 'fulfilled') {
-          const list = membersRes.value.members || [];
-          setMembers(list);
-          if (!selectedUserId && list.length > 0) {
-            setSelectedUserId(list[0].userId);
-          }
-        }
+    apiFetch<{ entries: EconomyLeaderboardEntry[]; canAdjust?: boolean }>(`/guilds/${guildId}/economy/leaderboard?limit=20`)
+      .then(async (board) => {
+        setLeaderboard(board.entries || []);
+        setCanAdjust(Boolean(board.canAdjust));
+        if (!board.canAdjust) return;
+        const { members: list = [] } = await apiFetch<{ members: EconomyMember[] }>(`/guilds/${guildId}/economy/members?limit=120`);
+        setMembers(list);
+        if (!selectedUserId && list.length > 0) setSelectedUserId(list[0].userId);
       })
+      // The next round of fetching tries again.
+      .catch(() => undefined)
       .finally(() => setLoading(false));
   }, [guildId, selectedUserId]);
 
@@ -110,7 +107,7 @@ export function DashboardEconomy({ guildId }: { guildId: string }) {
         )}
       </Section>
 
-      <Section title="Manage Balance">
+      {canAdjust && <Section title="Manage Balance">
         <div className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-text-secondary mb-1.5">Member</label>
@@ -164,7 +161,7 @@ export function DashboardEconomy({ guildId }: { guildId: string }) {
             </p>
           )}
         </div>
-      </Section>
+      </Section>}
     </div>
   );
 }

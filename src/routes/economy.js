@@ -13,8 +13,29 @@ function createEconomyRouter({
   addBalance,
   removeBalance,
   getLeaderboard,
+  getRequestUser,
+  getOwnerId,
 }) {
   const router = express.Router();
+
+  // BREAD is one currency across every server, so running a server does not make anybody its bank.
+  let ownerId = null;
+  async function isBotOwner(req) {
+    // Asked of Discord once.
+    ownerId ??= await getOwnerId();
+    const userId = getRequestUser(req)?.id;
+    return Boolean(userId) && userId === ownerId;
+  }
+
+  async function requireBotOwner(req, res, next) {
+    try {
+      if (await isBotOwner(req)) return next();
+      return res.status(403).json({ error: 'Only the bot owner can change balances' });
+    } catch (err) {
+      console.error('Could not look up the bot owner:', err);
+      return res.status(503).json({ error: 'Discord is not answering, try again in a moment' });
+    }
+  }
 
   router.get('/api/guilds/:guildId/economy/leaderboard', requireAuth, requireGuildAccess, async (req, res) => {
     try {
@@ -41,14 +62,15 @@ function createEconomyRouter({
           };
         });
 
-      res.json({ entries });
+      const canAdjust = Boolean(req.dashboardCapabilities?.canManageConfig) && await isBotOwner(req).catch(() => false);
+      res.json({ entries, canAdjust });
     } catch (err) {
       console.error('Economy leaderboard error:', err);
       res.status(500).json({ error: 'Failed to load leaderboard' });
     }
   });
 
-  router.get('/api/guilds/:guildId/economy/members', requireAuth, requireGuildAdmin, async (req, res) => {
+  router.get('/api/guilds/:guildId/economy/members', requireAuth, requireGuildAdmin, requireBotOwner, async (req, res) => {
     try {
       const guild = client.guilds.cache.get(req.params.guildId);
       if (!guild) return res.status(404).json({ error: 'Guild not found' });
@@ -76,7 +98,7 @@ function createEconomyRouter({
     }
   });
 
-  router.post('/api/guilds/:guildId/economy/adjust', requireAuth, requireGuildAdmin, requireTrustedOrigin, requireDashboardActionRateLimit, async (req, res) => {
+  router.post('/api/guilds/:guildId/economy/adjust', requireAuth, requireGuildAdmin, requireBotOwner, requireTrustedOrigin, requireDashboardActionRateLimit, async (req, res) => {
     try {
       const guild = client.guilds.cache.get(req.params.guildId);
       if (!guild) return res.status(404).json({ error: 'Guild not found' });

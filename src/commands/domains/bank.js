@@ -31,7 +31,7 @@ const createBankCommands = (context) => {
     const embed = new EmbedBuilder()
       .setTitle('Your bank')
       .setColor(BRAND_COLORS.primary)
-      .setDescription(note || 'What is in the bank cannot be robbed.')
+      .setDescription(note || 'What is in the bank is safe from robbers, and from your own crimes. Only what is in hand can be lost or spent.')
       .addFields(
         { name: 'In hand', value: `**${hand}** 🍞`, inline: true },
         { name: 'In the bank', value: `**${saved}** 🍞`, inline: true },

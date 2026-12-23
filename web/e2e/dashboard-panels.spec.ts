@@ -92,3 +92,23 @@ test('the heart in the player saves the song to the library', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Remove from your library' })).toHaveAttribute('aria-pressed', 'true');
   expect(sent[0].path).toBe('library_like');
 });
+
+for (const canAdjust of [true, false]) {
+  test(canAdjust ? 'the bot owner can change balances' : 'other admins see the leaderboard and no way to change balances', async ({ page }) => {
+    await mockPanels(page);
+    let asked = 0;
+    await page.route('**/economy/leaderboard?*', (route) => json(route, {
+      canAdjust,
+      entries: [{ rank: 1, userId: '1', username: 'ada', displayName: 'Ada', avatar: null, balance: 1200 }],
+    }));
+    await page.route('**/economy/members?*', (route) => {
+      asked += 1;
+      return json(route, { members: [{ userId: '1', username: 'ada', displayName: 'Ada', avatar: null, balance: 1200 }] });
+    });
+    await page.goto(`/dashboard/${guildId}?view=economy`);
+    await expect(page.getByText('Ada', { exact: true })).toBeVisible();
+    await expect(page.getByText('Manage Balance')).toHaveCount(canAdjust ? 1 : 0);
+    if (canAdjust) await expect(page.getByText('Current balance for Ada')).toBeVisible();
+    else expect(asked).toBe(0);
+  });
+}
