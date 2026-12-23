@@ -352,6 +352,9 @@ export function DashboardSettings({ guildId }: { guildId: string }) {
             className={compactValueInputClass}
           />
         </Row>
+        <Row label="A Mole in the Heist" desc="In a /heist of three or more, the bank secretly makes one person an offer, and the crew votes on who took it">
+          <ToggleSwitch label="A Mole in the Heist" checked={Boolean(config.heistMole)} onChange={(v) => setConfig({ ...config, heistMole: v })} />
+        </Row>
         <Row label="Voice Channel Status" desc="Show the current track below the voice channel name">
           <ToggleSwitch label="Voice Channel Status" checked={config.voiceChannelStatus} onChange={(v) => setConfig({ ...config, voiceChannelStatus: v })} />
         </Row>

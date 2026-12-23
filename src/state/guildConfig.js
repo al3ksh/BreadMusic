@@ -22,6 +22,7 @@ const { CommandError } = require('../utils/commandError');
  * @property {boolean} openWithoutDJ
  * @property {boolean} fairQueue
  * @property {number} maxQueuedPerUser
+ * @property {boolean} heistMole
  * @property {string | null} recapChannelId
  */
 
@@ -49,6 +50,8 @@ const DEFAULT_CONFIG = {
   fairQueue: false,
   // How many tracks one person may have waiting in the queue at once. 0 means no limit; DJs are never limited.
   maxQueuedPerUser: 0,
+  // In a /heist of three or more, one person may secretly be working for the bank.
+  heistMole: false,
   // Where the monthly recap card is posted; null keeps it off.
   recapChannelId: null,
 };
@@ -177,6 +180,7 @@ function formatConfig(config) {
     `openWithoutDJ: ${config.openWithoutDJ === false ? 'no' : 'yes'}`,
     `fairQueue: ${config.fairQueue ? 'yes' : 'no'}`,
     `maxQueuedPerUser: ${config.maxQueuedPerUser ? config.maxQueuedPerUser : 'no limit'}`,
+    `heistMole: ${config.heistMole ? 'yes' : 'no'}`,
     `stayInChannel (24/7): ${config.stayInChannel ? 'yes' : 'no'}`,
     `afkTimeout: ${(config.afkTimeout / 60000).toFixed(1)} min`,
     `persistentQueue: ${config.persistentQueue ? 'yes' : 'no'}`,

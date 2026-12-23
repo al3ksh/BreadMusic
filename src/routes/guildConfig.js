@@ -198,6 +198,7 @@ function createGuildConfigRouter({
       openWithoutDJ: config.openWithoutDJ,
       fairQueue: config.fairQueue,
       maxQueuedPerUser: config.maxQueuedPerUser,
+      heistMole: config.heistMole,
       dashboardAccess: config.dashboardAccess,
     });
   });
@@ -247,6 +248,7 @@ function createGuildConfigRouter({
     if (typeof body.voiceChannelStatus === 'boolean') updates.voiceChannelStatus = body.voiceChannelStatus;
     if (typeof body.openWithoutDJ === 'boolean') updates.openWithoutDJ = body.openWithoutDJ;
     if (typeof body.fairQueue === 'boolean') updates.fairQueue = body.fairQueue;
+    if (typeof body.heistMole === 'boolean') updates.heistMole = body.heistMole;
     if (Number.isFinite(body.maxQueuedPerUser)) updates.maxQueuedPerUser = body.maxQueuedPerUser;
     if (typeof body.defaultVolume === 'number') updates.defaultVolume = Math.max(0, Math.min(100, body.defaultVolume));
 

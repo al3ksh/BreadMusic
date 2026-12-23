@@ -67,6 +67,9 @@ const createConfigCommands = (context) => {
           .addBooleanOption((option) =>
             option.setName('fair_queue').setDescription('Alternate queued tracks between the people who asked for them?'),
           )
+          .addBooleanOption((option) =>
+            option.setName('heist_mole').setDescription('Let one person in a /heist secretly work for the bank?'),
+          )
           .addIntegerOption((option) =>
             option
               .setName('max_queued_per_user')
@@ -177,6 +180,8 @@ const createConfigCommands = (context) => {
       if (openWithoutDJ !== null) updates.openWithoutDJ = openWithoutDJ;
       const fairQueue = interaction.options.getBoolean('fair_queue');
       if (fairQueue !== null) updates.fairQueue = fairQueue;
+      const heistMole = interaction.options.getBoolean('heist_mole');
+      if (heistMole !== null) updates.heistMole = heistMole;
       const maxQueued = interaction.options.getInteger('max_queued_per_user');
       if (maxQueued !== null) updates.maxQueuedPerUser = maxQueued;
       const recapChannel = interaction.options.getChannel('recap_channel');

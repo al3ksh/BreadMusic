@@ -8,6 +8,10 @@ const discord = require('discord.js');
 const originalCwd = process.cwd();
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bread-bets-'));
 process.chdir(tempDir);
+// A heist takes minutes, so this clock can jump ahead.
+const realNow = Date.now;
+let ahead = 0;
+Date.now = () => realNow() + ahead;
 const economy = require('../src/games/economy');
 const robbery = require('../src/games/robbery');
 const heist = require('../src/games/heist');
@@ -20,6 +24,7 @@ const { createBlackjackCommands } = require('../src/commands/domains/games');
 const { closeDatabases } = require('../src/state/sqliteStore');
 
 after(() => {
+  Date.now = realNow;
   closeDatabases();
   process.chdir(originalCwd);
   fs.rmSync(tempDir, { recursive: true, force: true });
@@ -83,19 +88,26 @@ test('/slots all puts everything in hand on the machine', async () => {
 
 test('the owner can end every wait of a player, and nobody else\'s', () => {
   const [ada, bob] = ['w1', 'w2'];
+  for (const id of [ada, bob]) economy.addBalance(id, 5000);
+  const { crew } = heist.open('g1', ada, 'Ada');
+  heist.join('g1', crew.id, bob, 'Bob');
+  let scene = heist.begin('g1', crew.id, { by: ada });
+  while (!scene.done) {
+    assert.equal(scene.ok, true);
+    const { game } = heist.getCrew('g1');
+    ahead = heist.wakeAt(game) - realNow();
+    scene = heist.tick('g1', crew.id, game.step);
+  }
+  assert.equal(heist.open('g1', ada, 'Ada').reason, 'guild-cooldown');
   for (const id of [ada, bob]) {
-    economy.addBalance(id, 5000);
     robbery.join('g1', id);
     robbery.seen(id);
     assert.equal(economy.claimHourly(id).success, true);
-    assert.equal(getWork().start(id).ok, true);
+    for (let shift = getWork().start(id); shift.ok; shift = getWork().start(id)) getWork().expire(id, shift.view.id);
+    assert.equal(getWork().start(id).reason, 'tired');
     assert.equal(getCrime().deal(id).ok, true);
   }
   assert.equal(robbery.rob('g1', ada, bob).ok, true);
-  const crew = heist.open('g1', ada, 'Ada').crew;
-  heist.join('g1', crew.id, bob, 'Bob');
-  assert.equal(heist.resolve('g1', crew.id).ok, true);
-  assert.equal(heist.open('g1', ada, 'Ada').reason, 'guild-cooldown');
 
   clearPlayerCooldowns(ada);
   clearGuildCooldown('g1');
@@ -106,6 +118,6 @@ test('the owner can end every wait of a player, and nobody else\'s', () => {
   assert.equal(heist.open('g1', bob, 'Bob').reason, 'player-cooldown');
   assert.equal(heist.open('g1', ada, 'Ada').ok, true);
   assert.equal(economy.claimHourly(bob).success, false);
-  assert.equal(getWork().start(bob).reason, 'cooldown');
+  assert.equal(getWork().start(bob).reason, 'tired');
   clearPlayerCooldowns('nobody');
 });

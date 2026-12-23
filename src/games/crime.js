@@ -130,7 +130,10 @@ function createCrime({
     };
   }
 
-  return { deal, choose, expire, clearCooldown };
+  /** The ids of what this player has with them right now, for the other games to notice. */
+  const carrying = (userId) => Object.keys(read(userId).marks);
+
+  return { deal, choose, expire, clearCooldown, carrying };
 }
 
 /** @type {ReturnType<typeof createCrime> | undefined} */

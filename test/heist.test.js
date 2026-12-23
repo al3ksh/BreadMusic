@@ -9,7 +9,9 @@ const originalCwd = process.cwd();
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bread-heist-'));
 process.chdir(tempDir);
 const economy = require('../src/games/economy');
-const { createHeist, oddsFor, RULES, TARGETS } = require('../src/games/heist');
+const { createHeist, RULES } = require('../src/games/heist');
+const { EVENTS, TARGETS, tell, frontPage } = require('../src/games/heistStories');
+const { buildHeistPaperSvg, renderHeistPaper } = require('../src/games/heistPaperRenderer');
 const { createHeistCommands } = require('../src/commands/domains/heist');
 const { closeDatabases, flushPendingSaves } = require('../src/state/sqliteStore');
 
@@ -26,127 +28,436 @@ const rich = (amount = 1000) => {
   return `h${next}`;
 };
 
-function world(random = () => 0.9) {
-  const clock = { at: Date.parse('2026-06-10T12:00:00Z') };
-  next += 1;
-  return { clock, guild: `g${next}`, heist: createHeist({ now: () => clock.at, random }) };
+function seeded(seed) {
+  let state = seed;
+  return () => (state = (state * 48271) % 2147483647) / 2147483647;
 }
 
-test('joining costs 100 once, and a lonely host gets it back', () => {
+function world({ random = seeded(5), pets = {} } = {}) {
+  const clock = { at: Date.parse('2026-06-10T12:00:00Z') };
+  next += 1;
+  const guild = `g${next}`;
+  const heist = createHeist({ now: () => clock.at, random, petsOf: (id) => pets[id] || [] });
+  /** A crew of this size, ready to go. */
+  const gather = (size, roles = []) => {
+    const ids = Array.from({ length: size }, () => rich());
+    const { crew } = heist.open(guild, ids[0], 'n0');
+    if (roles[0]) heist.join(guild, crew.id, ids[0], 'n0', roles[0]);
+    ids.slice(1).forEach((id, i) => assert.equal(heist.join(guild, crew.id, id, `n${i + 1}`, roles[i + 1] || 'driver').ok, true));
+    return { ids, id: crew.id };
+  };
+  const game = () => heist.getCrew(guild)?.game;
+  const press = (id, userId, action, value) => heist.press(guild, id, userId, game().step, action, value);
+  /** Lets the time run out on this scene. */
+  const wait = (id) => {
+    const { step } = game();
+    let result;
+    do {
+      clock.at = heist.wakeAt(game());
+      result = heist.tick(guild, id, step);
+    } while (result.ok && !result.done && result.crew.game.step === step);
+    return result;
+  };
+  /** Starts heists until the wanted scene comes up, and lets the ones before it pass. */
+  const reach = (kind, size = 3, roles = [], options = {}) => {
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      const crew = gather(size, roles);
+      heist.begin(guild, crew.id, options);
+      while (game() && game().scene.kind !== kind) wait(crew.id);
+      if (game()) return crew;
+      heist.clearGuildCooldown(guild);
+    }
+    throw new Error(`no ${kind}`);
+  };
+  return { clock, guild, heist, gather, game, press, wait, reach };
+}
+
+test('joining costs 100 once, picks a job, and a lonely host gets it back', () => {
   const { guild, heist } = world();
   const host = rich();
   const { crew } = heist.open(guild, host, 'Host');
   assert.equal(economy.getBalance(host), 900);
-  assert.equal(heist.join(guild, crew.id, host, 'Host').reason, 'in');
+  assert.equal(heist.join(guild, crew.id, host, 'Host', 'talker').crew.members[0].role, 'talker');
+  assert.equal(heist.join(guild, crew.id, host, 'Host', 'talker').reason, 'in');
+  assert.equal(heist.join(guild, crew.id, host, 'Host', 'king').reason, 'in');
+  assert.equal(economy.getBalance(host), 900);
   assert.equal(heist.open(guild, rich(), 'x').reason, 'running');
-  assert.equal(heist.join(guild, crew.id, rich(99), 'x').reason, 'short');
-  assert.equal(heist.resolve(guild, crew.id).reason, 'too-few');
+  assert.equal(heist.join(guild, crew.id, rich(99), 'x', 'driver').reason, 'short');
+  assert.equal(heist.begin(guild, crew.id, { by: 'somebody' }).reason, 'not-host');
+  assert.equal(heist.begin(guild, crew.id, { by: host }).reason, 'alone');
+  assert.equal(heist.begin(guild, crew.id).reason, 'too-few');
   assert.equal(economy.getBalance(host), 1000);
-  assert.equal(heist.resolve(guild, crew.id).reason, 'closed');
+  assert.equal(heist.begin(guild, crew.id).reason, 'closed');
   assert.equal(heist.open(guild, host, 'Host').ok, true, 'no cooldown for a called off job');
 });
 
-test('it pays once, then server and players cool down', () => {
-  const { clock, guild, heist } = world();
-  const ids = [rich(), rich()];
+test('one crew per person, eight at most, and nobody joins late', () => {
+  const { clock, guild, heist, gather } = world();
+  const { ids, id } = gather(8);
+  assert.equal(heist.join(guild, id, rich(), 'n8', 'driver').reason, 'full');
+  assert.equal(heist.open('another-server', ids[0], 'A').reason, 'busy');
+  assert.equal(heist.join('another', id, ids[0], 'n0', 'driver').reason, 'closed');
+  heist.cancel(guild, id);
+  for (const user of ids) assert.equal(economy.getBalance(user), 1000);
   const { crew } = heist.open(guild, ids[0], 'A');
-  heist.join(guild, crew.id, ids[1], 'B');
-  const result = heist.resolve(guild, crew.id);
-  assert.equal(result.steps.length, 3);
-  assert.ok(result.steps[0].includes('**A**, **B**'));
-  for (const id of ids) assert.equal(economy.getBalance(id), 900 + RULES.stake + result.share);
-  assert.equal(heist.resolve(guild, crew.id).reason, 'closed');
+  clock.at = crew.closesAt;
+  assert.equal(heist.join(guild, crew.id, ids[1], 'B', 'driver').reason, 'closed');
+});
+
+test('a crew that does nothing at all still gets through it, is paid once, and then lies low', () => {
+  const { clock, guild, heist, gather, game, wait } = world();
+  const { ids, id } = gather(4);
+  heist.begin(guild, id);
+  assert.equal(heist.begin(guild, id).reason, 'closed');
+  const before = clock.at;
+  let result;
+  for (let turn = 0; turn < 12 && !result?.done; turn += 1) result = wait(id);
+  assert.equal(result.done, true);
+  assert.ok(clock.at - before < 4 * 60_000);
+  assert.equal(game(), undefined);
+  for (const { userId, payout } of result.crew.game.members) assert.equal(economy.getBalance(userId), 900 + payout);
+  assert.equal(heist.tick(guild, id, result.crew.game.step).ok, false);
+  assert.equal(heist.press(guild, id, ids[0], 1, 'move').reason, 'over');
   assert.equal(heist.open(guild, rich(), 'x').reason, 'guild-cooldown');
   assert.equal(heist.open('another', ids[0], 'A').reason, 'player-cooldown');
   clock.at += RULES.playerCooldown;
   assert.equal(heist.open(guild, ids[0], 'A').ok, true);
 });
 
-test('the caught lose their stake, nobody else pays, eight is the most', () => {
-  const { guild, heist } = world(() => 0);
-  const ids = Array.from({ length: 9 }, () => rich());
-  const { crew } = heist.open(guild, ids[0], 'n0');
-  ids.slice(1, 8).forEach((id, i) => assert.equal(heist.join(guild, crew.id, id, `n${i + 1}`).ok, true));
-  assert.equal(heist.join(guild, crew.id, ids[8], 'n8').reason, 'full');
-  assert.equal(heist.join('another', crew.id, ids[0], 'n0').reason, 'closed');
-  const result = heist.resolve(guild, crew.id);
-  assert.ok(result.results.every((member) => member.step && member.payout === 0));
-  for (const id of ids.slice(0, 8)) assert.equal(economy.getBalance(id), 900);
-  assert.equal(economy.getBalance(ids[8]), 1000);
-});
-
-test('one crew per person, and a late join is refused', () => {
-  const { clock, guild, heist } = world();
-  const host = rich();
-  const { crew } = heist.open(guild, host, 'A');
-  assert.equal(heist.open('another-server', host, 'A').reason, 'busy');
-  clock.at = crew.closesAt;
-  assert.equal(heist.join(guild, crew.id, rich(), 'B').reason, 'closed');
-  heist.cancel(guild, crew.id);
-  assert.equal(economy.getBalance(host), 1000);
-});
-
-test('a restart gives open stakes back once', () => {
-  const { guild, heist } = world();
-  const ids = [rich(), rich()];
-  const { crew } = heist.open(guild, ids[0], 'A');
-  heist.join(guild, crew.id, ids[1], 'B');
+test('a restart gives stakes back once, also in the middle of a heist', () => {
+  const { guild, heist, gather } = world();
+  const { ids, id } = gather(3);
+  heist.begin(guild, id);
   // What a new process would find: the database written out, then read again.
   flushPendingSaves();
   const restarted = createHeist();
-  assert.equal(restarted.refundOpenHeists(), 2);
+  assert.equal(restarted.refundOpenHeists(), 3);
   assert.equal(restarted.refundOpenHeists(), 0);
-  for (const id of ids) assert.equal(economy.getBalance(id), 1000);
+  for (const user of ids) assert.equal(economy.getBalance(user), 1000);
+  assert.equal(restarted.open(guild, ids[0], 'A').ok, true);
 });
 
-test('the average gain is between 50 and 100 and grows with the crew', () => {
-  assert.ok(TARGETS.length >= 5);
-  for (const target of TARGETS) {
-    let last = null;
-    for (let size = RULES.minCrew; size <= RULES.maxCrew; size += 1) {
-      const odds = oddsFor(target, size);
-      const average = (1 - odds.caughtChance) * odds.share - odds.caughtChance * RULES.stake;
-      assert.ok(Math.abs(average - odds.gain) < 1e-9);
-      assert.ok(average >= 50 && average <= 100);
-      if (last) assert.ok(odds.gain > last.gain && odds.caughtChance < last.caughtChance);
-      last = odds;
+test('the guard takes one person, and a goose does not let that happen', () => {
+  for (const pet of [[], ['goose']]) {
+    const w = world();
+    const all = {};
+    const heist = createHeist({ now: () => w.clock.at, random: seeded(3), petsOf: () => pet });
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const ids = [rich(), rich(), rich()];
+      const { crew } = heist.open(w.guild, ids[0], 'a');
+      ids.slice(1).forEach((id) => heist.join(w.guild, crew.id, id, 'b', 'driver'));
+      const { game } = heist.begin(w.guild, crew.id).crew;
+      if (game.scene.kind === 'hide') {
+        let last;
+        for (const id of ids) last = heist.press(w.guild, crew.id, id, 1, 'hide', game.scene.checks);
+        all.game = last.crew.game;
+        break;
+      }
+      heist.cancel(w.guild, crew.id);
     }
+    assert.equal(all.game.members.filter(({ jailed }) => jailed).length, pet.length ? 0 : 1);
+    assert.equal(all.game.last[0].what, pet.length ? 'gooseSaved' : 'found');
+    assert.equal(all.game.step, 2, 'everybody chose, so nobody waits for the clock');
   }
 });
 
-test('the command edits its one message, and settles even when Discord refuses', async () => {
-  const { guild, heist } = world();
-  const timers = [];
+test('all together: the first press starts a short count, and the missing ones are loud', () => {
+  const { clock, reach, game, press, wait } = world();
+  const { ids, id } = reach('together', 3);
+  const { alarm } = game();
+  press(id, ids[0], 'go');
+  assert.ok(game().scene.endsAt <= clock.at + RULES.togetherWindow);
+  assert.equal(press(id, ids[0], 'go').reason, 'ignored');
+  press(id, ids[1], 'go');
+  const { crew } = wait(id);
+  assert.deepEqual(crew.game.last[0].who, ['n2']);
+  assert.equal(crew.game.alarm, alarm + RULES.noise.apart / 3);
+});
+
+test('the code: every piece is with somebody, a wrong try is loud, and only the right one opens it', () => {
+  const { guild, heist, reach, game, press } = world();
+  const { ids, id } = reach('code', 3);
+  const free = game().members.filter(({ jailed }) => !jailed).map(({ userId }) => userId);
+  const { secret, keys, pieces } = game().scene;
+  assert.deepEqual([...new Set(Object.values(pieces).flat())].sort(), [0, 1, 2, 3]);
+  assert.deepEqual(Object.keys(pieces).sort(), [...free].sort());
+  assert.deepEqual(heist.secret(guild, id, free[0]).pieces, pieces[free[0]]);
+  assert.equal(heist.secret(guild, id, 'stranger').reason, 'outsider');
+  const { alarm, step } = game();
+  const type = (symbols) => symbols.map((key) => press(id, free[0], 'key', keys.indexOf(key))).at(-1);
+  type([secret[1], secret[0], secret[2], secret[3]]);
+  assert.deepEqual(game().scene.tries.map(({ right }) => right), [2]);
+  assert.equal(game().alarm, alarm + RULES.noise.wrongCode);
+  press(id, free[0], 'key', keys.indexOf(secret[0]));
+  assert.equal(press(id, free[0], 'key', keys.indexOf(secret[0])).reason, 'ignored');
+  press(id, free[0], 'clear');
+  const opened = type(secret);
+  assert.equal(opened.crew.game.opened, true);
+  assert.equal(opened.crew.game.step, step + 1);
+  assert.equal(heist.press(guild, id, ids[0], step, 'key', 0).reason, 'ignored', 'an old keypad does nothing');
+});
+
+test('a piece nobody looked at is said out loud halfway, so one sleeper cannot lock the door', () => {
+  const { clock, guild, heist, reach, game } = world();
+  const { id } = reach('wires', 3);
+  const { scene, step } = game();
+  const [reader, ...sleepers] = Object.keys(scene.pieces);
+  heist.secret(guild, id, reader);
+  assert.equal(heist.tick(guild, id, step).reason, 'early');
+  clock.at = scene.aloudAt;
+  heist.tick(guild, id, step);
+  const told = sleepers.flatMap((user) => scene.pieces[user]);
+  assert.deepEqual([...game().scene.known].sort(), [...new Set(told)].sort());
+  assert.ok(!game().scene.known.includes(scene.right));
+  assert.equal(game().step, step);
+});
+
+test('do not touch: one press is enough, the one who did it is named and paid', () => {
+  const { reach, game, press } = world();
+  const first = reach('tempt', 3);
+  const { alarm } = game();
+  const free = game().members.find(({ jailed }) => !jailed);
+  const { crew } = press(first.id, free.userId, 'touch');
+  assert.equal(crew.game.alarm, Math.min(100, alarm + RULES.noise.touched));
+  assert.deepEqual(crew.game.last[0].who, [free.name]);
+  assert.equal(crew.game.members.find(({ userId }) => userId === free.userId).prize, RULES.touchedPrize);
+  const other = world();
+  const second = other.reach('tempt', 3);
+  assert.equal(other.wait(second.id).crew.game.last[0].what, 'resisted');
+});
+
+test('bags are paid and loud, whoever leaves stays by the door, and 100% brings the police at once', () => {
+  const { reach, game, press } = world();
+  const { id } = reach('greed', 2);
+  const { round } = game().scene;
+  assert.equal(round, 1);
+  const two = game().members;
+  const [a, b] = two.filter(({ jailed }) => !jailed);
+  if (b) press(id, b.userId, 'out');
+  press(id, a.userId, 'bag');
+  assert.equal(game().members.find(({ userId }) => userId === a.userId).bags, 1);
+  if (b) assert.equal(press(id, b.userId, 'bag').reason, 'ignored');
+  const loud = world();
+  const crew = loud.reach('greed', 8);
+  let guard = 0;
+  while (loud.game().scene.kind === 'greed' && guard < 8) {
+    guard += 1;
+    for (const { userId, jailed } of loud.game().members) if (!jailed && loud.game().scene.kind === 'greed') loud.press(crew.id, userId, 'bag');
+  }
+  assert.equal(loud.game().scene.kind, 'escape');
+  if (loud.game().alarm >= 100) assert.equal(loud.game().police, true);
+});
+
+test('each big move works once: the lookout is right, the driver opens a way, the talker calms it down', () => {
+  const { reach, game, press } = world();
+  const { ids, id } = reach('greed', 4, ['lookout', 'driver', 'talker', 'talker']);
+  const free = (role) => game().members.find((member) => member.role === role && !member.jailed)?.userId;
+  assert.equal(press(id, 'stranger', 'move').reason, 'outsider');
+  if (free('lookout')) assert.equal(press(id, free('lookout'), 'move').reason, 'no-lookout');
+  const { alarm } = game();
+  if (free('talker')) {
+    press(id, free('talker'), 'move');
+    assert.equal(game().alarm, Math.max(0, alarm - RULES.calm.talk));
+  }
+  const driver = free('driver');
+  if (driver) {
+    assert.equal(press(id, driver, 'move').ok, true);
+    assert.equal(press(id, driver, 'move').reason, 'used');
+  }
+  for (const user of ids) if (game().scene.kind === 'greed') press(id, user, 'out');
+  const { scene } = game();
+  assert.equal(scene.kind, 'escape');
+  assert.equal(scene.blocked.length, (game().alarm < RULES.policeAt ? 2 : 3) - (driver ? 1 : 0));
+  if (free('lookout')) {
+    const { whisper } = press(id, free('lookout'), 'move');
+    assert.ok(scene.blocked.map((index) => scene.routes[index].label).includes(whisper[1]));
+  }
+});
+
+test('the caught can be bought out for a share of the loot, and only get their stake back', () => {
+  const { reach, game, press } = world({ random: seeded(21) });
+  const { id } = reach('rescue', 4);
+  const free = game().members.filter(({ jailed }) => !jailed);
+  const stuck = game().members.filter(({ jailed }) => jailed);
+  assert.ok(free.length && stuck.length);
+  assert.equal(press(id, stuck[0].userId, 'back').reason, 'jailed');
+  let result;
+  for (const { userId } of free) result = press(id, userId, 'back');
+  assert.equal(result.done, true);
+  for (const { userId } of stuck) assert.equal(economy.getBalance(userId), 1000);
+  for (const { userId } of free) assert.ok(economy.getBalance(userId) > 1000);
+});
+
+test('no mole unless it is switched on, and never in a crew of two', () => {
+  const { guild, heist, gather, game } = world();
+  for (const [size, mole] of [[4, false], [2, true]]) {
+    const { ids, id } = gather(size);
+    heist.begin(guild, id, { mole });
+    assert.ok(game().members.every((member) => member.mole === null));
+    assert.ok(!game().plan.includes('vote'));
+    assert.equal(heist.betray(guild, id, ids[0], 'yes').reason, 'ignored');
+    heist.cancel(guild, id);
+  }
+});
+
+test('a mole can tip the bank off once, loses everything when named, and is only told about it in private', () => {
+  const { guild, heist, gather, game, press, wait } = world({ random: seeded(8) });
+  const { ids, id } = gather(4);
+  heist.begin(guild, id, { mole: true });
+  const mole = game().members.find((member) => member.mole === 'asked').userId;
+  assert.deepEqual(ids.filter((user) => heist.secret(guild, id, user).offer), [mole]);
+  assert.equal(heist.betray(guild, id, mole, 'tip').reason, 'ignored');
+  assert.equal(heist.betray(guild, id, mole, 'yes').ok, true);
+  assert.equal(heist.secret(guild, id, mole).canTip, true);
+  const { alarm } = game();
+  heist.betray(guild, id, mole, 'tip');
+  assert.equal(game().alarm, alarm + RULES.noise.tip);
+  assert.deepEqual(game().events.at(-1), { what: 'tipped', who: [] });
+  assert.equal(heist.betray(guild, id, mole, 'tip').reason, 'ignored');
+  while (game().scene.kind !== 'vote') wait(id);
+  const at = game().members.findIndex(({ userId }) => userId === mole);
+  assert.equal(press(id, mole, 'name', at).reason, 'ignored', 'nobody points at themselves');
+  let result;
+  for (const user of ids) result = press(id, user, 'name', user === mole ? -1 : at);
+  assert.equal(result.done, true);
+  assert.equal(economy.getBalance(mole), 900);
+  assert.equal(result.crew.game.last.at(-1).what, 'named');
+});
+
+test('every event can be told and every heist makes a front page that fits', async () => {
+  const sample = { at: 'under the desk', did: 'ate it', win: 'w', fail: 'f', thing: 'gong', text: 't' };
+  for (const what of Object.keys(EVENTS)) {
+    for (const who of [['Ann'], ['Ann', 'Bo', 'Cy']]) assert.doesNotMatch(tell({ what, who, ...sample }), /undefined|\u2014/);
+  }
+  const members = Array.from({ length: 8 }, (_, index) => ({ name: `<b>&Somebody with a long name ${index}`, jailed: index % 2 === 0 }));
+  const paper = frontPage({ target: TARGETS[0], members, haul: 900, events: Object.keys(EVENTS).map((what) => ({ what, who: ['<Ann>'], ...sample })) }, (list) => list[0]);
+  const svg = buildHeistPaperSvg({ paper, members, now: 1_800_000_000_000 });
+  assert.ok(!svg.includes('<b>') && !svg.includes('<Ann>') && !svg.includes('undefined'));
+  const image = await renderHeistPaper({ paper, members });
+  assert.equal(image.subarray(1, 4).toString(), 'PNG');
+});
+
+function table({ broken = false, mole = true, random = seeded(4), renderHeistPaper: render = async () => Buffer.from('png') } = {}) {
+  const w = world({ random });
+  const timers = new Map();
+  let ids = 0;
+  const sent = [];
   const [command] = createHeistCommands({
     ...discord,
     BRAND_COLORS: { primary: '#5a5494' },
-    heist,
-    schedule: (run, ms) => { timers.push({ run, ms }); if (ms < RULES.joinWindow) run(); return timers.length; },
-    unschedule: () => {},
+    heist: w.heist,
+    renderHeistPaper: render,
+    outfitOf: () => 'toast',
+    withMole: () => mole,
+    schedule: (run) => { ids += 1; timers.set(ids, run); return ids; },
+    unschedule: (timer) => timers.delete(timer),
   });
-  const ids = [rich(), rich()];
-  const edits = [];
-  const host = {
-    guildId: guild,
-    user: { id: ids[0], username: 'a_b' },
-    reply: async () => {},
-    editReply: async (payload) => { edits.push(payload); throw new Error('Unknown Message'); },
+  const channel = { lastMessageId: 'm1' };
+  const show = async (payload) => {
+    if (broken) throw new Error('Unknown Message');
+    sent.push(payload);
+    return { id: 'm1' };
   };
-  await command.execute(host);
-  const { id } = heist.getCrew(guild);
-  const updates = [];
-  const join = () => command.handleComponent({
-    guildId: guild,
-    customId: `heist:join:${id}`,
-    user: { id: ids[1], username: 'b' },
-    update: async (payload) => { updates.push(payload); },
-    reply: async () => {},
+  const slash = (userId) => ({
+    guildId: w.guild, channel, user: { id: userId, username: `a_b${userId}` }, reply: async (payload) => { sent.push(payload); }, editReply: show, followUp: show, deleteReply: async () => {},
   });
-  await Promise.all([join(), join()]);
-  assert.equal(updates.length, 1);
+  const click = async (customId, userId) => {
+    const seen = { replies: [], updates: [], deferred: 0 };
+    await command.handleComponent({
+      guildId: w.guild, customId, user: { id: userId, username: `a_b${userId}` },
+      reply: async (payload) => { seen.replies.push(payload); },
+      update: async (payload) => { seen.updates.push(payload); },
+      deferUpdate: async () => { seen.deferred += 1; },
+    });
+    assert.equal(seen.replies.length + seen.updates.length + seen.deferred, 1, `${customId} is answered once`);
+    return seen;
+  };
+  const ring = async () => {
+    w.clock.at = w.game() ? w.heist.wakeAt(w.game()) : w.clock.at + RULES.joinWindow;
+    const [[key, run]] = timers;
+    timers.delete(key);
+    await run();
+    await new Promise((done) => setImmediate(done));
+  };
+  return { ...w, command, slash, click, ring, timers, sent };
+}
+
+const buttonsOf = (payload) => (payload.components || []).flatMap((row) => row.toJSON().components);
+const textOf = (payload) => JSON.stringify([payload.content ?? '', ...(payload.embeds || []).map((embed) => embed.toJSON())]);
+
+test('random crews press everything they see, and every heist ends with a paper and one settlement', async () => {
+  const random = seeded(99);
+  const kinds = new Set();
+  for (let round = 0; round < 40; round += 1) {
+    const t = table({ random, mole: round % 2 === 0 });
+    const ids = Array.from({ length: 2 + (round % 7) }, () => rich());
+    await t.command.execute(t.slash(ids[0]));
+    const { id } = t.heist.getCrew(t.guild);
+    const roles = ['driver', 'locksmith', 'lookout', 'talker'];
+    for (const user of ids.slice(1)) await t.click(`heist:join:${id}:${roles[Math.floor(random() * 4)]}`, user);
+    await t.click(`heist:go:${id}`, ids[0]);
+    let turns = 0;
+    while (t.heist.getCrew(t.guild)) {
+      turns += 1;
+      assert.ok(turns < 400, 'it ends');
+      await new Promise((done) => setImmediate(done));
+      const card = t.sent.at(-1);
+      if (t.game()) kinds.add(t.game().scene.kind);
+      const buttons = buttonsOf(card);
+      assert.ok(buttons.length && card.components.length <= 5);
+      assert.equal(new Set(buttons.map(({ custom_id }) => custom_id)).size, buttons.length);
+      assert.ok(buttons.every(({ custom_id, label, emoji }) => custom_id.length <= 100 && (label || emoji)));
+      assert.doesNotMatch(textOf(card), /undefined|NaN|null|\[object|\u2014/);
+      if (random() < 0.3) await t.ring();
+      else {
+        const user = ids[Math.floor(random() * ids.length)];
+        const { replies } = await t.click(buttons[Math.floor(random() * buttons.length)].custom_id, user);
+        for (const reply of replies) {
+          assert.equal(reply.flags, discord.MessageFlags.Ephemeral);
+          assert.doesNotMatch(reply.content, /undefined|NaN|\[object|\u2014/);
+          const [offer] = buttonsOf(reply);
+          if (offer) await t.click(offer.custom_id, user);
+        }
+      }
+    }
+    await new Promise((done) => setImmediate(done));
+    const last = t.sent.at(-1);
+    assert.equal(last.files.length, 1);
+    assert.deepEqual(last.components, []);
+    assert.doesNotMatch(textOf(last), /undefined|NaN/);
+    assert.equal(t.timers.size, 0, 'no timer is left behind');
+  }
+  assert.deepEqual([...kinds].sort(), ['code', 'escape', 'greed', 'hide', 'rescue', 'tempt', 'together', 'vote', 'wires']);
+});
+
+test('it plays on and pays even when Discord takes no edits and the paper will not print', async () => {
+  const t = table({ broken: true, mole: false, renderHeistPaper: async () => { throw new Error('no ink'); } });
+  const ids = [rich(), rich()];
+  await t.command.execute(t.slash(ids[0]));
+  const { id } = t.heist.getCrew(t.guild);
+  await Promise.all([t.click(`heist:join:${id}:driver`, ids[1]), t.click(`heist:join:${id}:driver`, ids[1])]);
   assert.equal(economy.getBalance(ids[1]), 900);
-  await timers[0].run();
-  assert.equal(edits.length, 3);
-  assert.ok(economy.getBalance(ids[0]) > 1000);
-  await join();
+  for (let turn = 0; turn < 20 && t.timers.size; turn += 1) await t.ring();
+  assert.equal(t.heist.getCrew(t.guild), null);
+  assert.equal(t.heist.open(t.guild, rich(), 'x').reason, 'guild-cooldown');
+});
+
+test('a card that was talked under moves down with the next scene', async () => {
+  const t = table({ mole: false });
+  const ids = [rich(), rich()];
+  const slash = t.slash(ids[0]);
+  const moved = [];
+  slash.followUp = async (payload) => { moved.push(payload); return { id: 'm2' }; };
+  slash.deleteReply = async (id) => { moved.push(id); };
+  await t.command.execute(slash);
+  const { id } = t.heist.getCrew(t.guild);
+  await t.click(`heist:join:${id}:driver`, ids[1]);
+  await t.click(`heist:go:${id}`, ids[0]);
+  await new Promise((done) => setImmediate(done));
+  assert.equal(moved.length, 0);
+  slash.channel.lastMessageId = 'chatter';
+  await t.ring();
+  if (t.game().step === 1) await t.ring();
+  assert.equal(moved.length, 2);
+  assert.equal(moved[1], 'm1');
 });

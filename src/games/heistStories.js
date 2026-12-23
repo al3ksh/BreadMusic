@@ -1,0 +1,189 @@
+// @ts-check
+// Everything /heist can say: the places, the scenes, what people did, and what the paper makes of it.
+
+const ROLES = {
+  driver: { label: 'Driver', emoji: '🛞', does: 'gets the engine running, so the police block one way out less' },
+  locksmith: { label: 'Locksmith', emoji: '🗝️', does: 'opens half of any lock with a hairpin' },
+  lookout: { label: 'Lookout', emoji: '🔭', does: 'knows where the guard or the police will be, and nobody else does' },
+  talker: { label: 'Talker', emoji: '💬', does: 'talks a big piece of the alarm down' },
+};
+
+// `at` is how the place reads in the middle of a sentence, `loud` is where the alarm starts.
+const TARGETS = [
+  {
+    name: 'The Bread Bank vault', at: 'the Bread Bank', loud: 12, rich: 1.1, bag: 'a bag of coins',
+    intro: ['The vault is older than the bot and smells of rye.', 'Blueprints on the table. Somebody drew a croissant on them.'],
+    caught: ['{name} leaned on the alarm to rest.', '{name} asked the guard for help with the dial.', '{name} stopped to count the money.'],
+  },
+  {
+    name: 'Crumbly & Sons, the rival bakery', at: 'Crumbly & Sons', loud: 6, rich: 1, bag: 'a tray out of the till',
+    intro: ['Crumbly & Sons close at six. The Sons are another matter.', 'The night baker is humming. The crew hums along to blend in.'],
+    caught: ['{name} stayed behind to eat a cinnamon bun.', '{name} was handed an apron and is now on the night shift.', '{name} left a review on the way through.'],
+  },
+  {
+    name: 'The old flour mill', at: 'the old flour mill', loud: 0, rich: 0.9, bag: 'a dusty sack',
+    intro: ['An old mill, one sleepy miller, a strongbox under the stairs.', 'Easy job, they said. The mill creaks in agreement.'],
+    caught: ['{name} sneezed like a cannon.', '{name} got a sleeve caught in the millstone.', '{name} left perfect floury footprints all the way home.'],
+  },
+  {
+    name: 'The night butter train', at: 'the night butter train', loud: 15, rich: 1.15, bag: 'a payroll bag',
+    intro: ['The butter train passes at midnight and slows down on the hill.', 'Running along a train roof is harder than the films said.'],
+    caught: ['{name} slipped on a warm crate and slid to the conductor.', '{name} got off at the next station by mistake.', '{name} bought a ticket with a very recognisable face.'],
+  },
+  {
+    name: 'The Sourdough Museum', at: 'the Sourdough Museum', loud: 18, rich: 1.2, bag: 'something off a plinth',
+    intro: ['The museum holds a starter from 1849 and a donation box from last week.', 'Every sensor blinks. The starter bubbles, disapprovingly.'],
+    caught: ['{name} read every plaque.', '{name} fed the ancient starter and was still explaining why at sunrise.', '{name} posed as a statue next to the wrong exhibit.'],
+  },
+  {
+    name: 'The mayor\'s pantry', at: 'the mayor\'s pantry', loud: 15, rich: 1.15, bag: 'a jar of jam money',
+    intro: ['The mayor hoards jam money behind the jam. Everybody knows.', 'A garden party upstairs, a locked pantry downstairs.'],
+    caught: ['{name} was asked to give a toast and could not say no.', '{name} opened the wrong jar and stuck to the shelf.', '{name} was followed home by the dog, and the dog by the police.'],
+  },
+  {
+    name: 'A cruise ship made of gingerbread', at: 'the gingerbread cruise ship', loud: 10, rich: 1.1, bag: 'a chest from the captain\'s cabin',
+    intro: ['It is a real ship. It is made of gingerbread. Nobody will explain how it floats.', 'The captain has invited everybody to dinner, which includes the crew.'],
+    caught: ['{name} ate a load-bearing wall.', '{name} joined the conga line and could not find the way out of it.', '{name} is now the captain. It is a long story.'],
+  },
+];
+
+const HIDING = [
+  { label: 'Under the desk', emoji: '🪑', at: 'under the desk' },
+  { label: 'Behind the curtain', emoji: '🪟', at: 'behind the curtain' },
+  { label: 'In a flour sack', emoji: '🌾', at: 'in a flour sack' },
+  { label: 'Be a statue', emoji: '🗿', at: 'among the statues' },
+  { label: 'In the laundry cart', emoji: '🧺', at: 'in the laundry cart' },
+  { label: 'Inside the big clock', emoji: '🕰️', at: 'inside the big clock' },
+];
+const HIDE_INTROS = ['Keys in the lock. The guard is back early, and there is a sandwich involved.', 'Footsteps. Somebody whistles, badly, and it is getting closer.', 'The lights come on. They were not supposed to do that until Tuesday.'];
+
+const TOGETHER = [
+  { intro: 'The gate weighs as much as a cow. Everybody lifts, or nobody gets in.', label: 'Lift', emoji: '💪', fail: 'The gate comes down on somebody\'s toe. Everybody hears about the toe.', win: 'The gate goes up without a squeak.' },
+  { intro: 'The guard dog only sleeps when it hears a choir. You are the choir.', label: 'Hum', emoji: '🎶', fail: 'That was not one song. That was several. The dog has notes.', win: 'The dog sighs, rolls over and dreams of ham.' },
+  { intro: 'The floor has a pressure plate. It will not notice you if everybody jumps at once.', label: 'Jump', emoji: '🦘', fail: 'It sounds like a drum kit falling down the stairs.', win: 'One single thump. The building thinks it was the pipes.' },
+];
+
+const TEMPTATIONS = [
+  { intro: 'In the middle of the room there is a big red button. The sign says **DO NOT PRESS**. The sign is underlined twice.', label: 'Press it', emoji: '🔴', did: 'pressed the big red button', headline: 'WHO PRESSED THE BUTTON?', thing: 'button' },
+  { intro: 'A donut, on a velvet cushion, under a small lamp. The card reads **Exhibit A. Please.**', label: 'Eat it', emoji: '🍩', did: 'ate the donut on display', headline: 'EXHIBIT A EATEN', thing: 'donut' },
+  { intro: 'The guard is asleep on a chair, right in the way. The nose is **right there**.', label: 'Boop the nose', emoji: '👃', did: 'booped the guard on the nose', headline: 'GUARD BOOPED ON DUTY', thing: 'nose' },
+  { intro: 'A gong. As tall as you are. The mallet is hanging next to it, **on a very short string**.', label: 'Hit the gong', emoji: '🔔', did: 'hit the gong', headline: 'GONG HEARD THREE TOWNS OVER', thing: 'gong' },
+  { intro: 'A phone rings in the dark. It is for the bank. **It is not for you.**', label: 'Answer it', emoji: '☎️', did: 'answered the phone', headline: 'THIEF TAKES MESSAGE', thing: 'phone' },
+];
+
+const ROUTES = [
+  { label: 'The sewer', emoji: '🕳️', at: 'in the sewer' },
+  { label: 'Over the roof', emoji: '🏠', at: 'on the roof' },
+  { label: 'The front door', emoji: '🚪', at: 'at the front door, in an apron' },
+  { label: 'By canoe', emoji: '🛶', at: 'in a canoe' },
+  { label: 'The wedding next door', emoji: '💒', at: 'at the wedding next door, dancing' },
+  { label: 'The bread van', emoji: '🚚', at: 'in the back of a bread van' },
+  { label: 'Tandem bicycle', emoji: '🚲', at: 'on a tandem bicycle' },
+  { label: 'The vents', emoji: '🌀', at: 'in the vents' },
+];
+
+const CODE = ['🥐', '🥨', '🥯', '🍞', '🧀', '🥖', '🍩', '🧇'];
+const WIRES = [
+  { label: 'Red', emoji: '🔴' }, { label: 'Blue', emoji: '🔵' }, { label: 'Green', emoji: '🟢' },
+  { label: 'Yellow', emoji: '🟡' }, { label: 'Purple', emoji: '🟣' }, { label: 'White', emoji: '⚪' },
+];
+
+const PETS = {
+  raccoon: { emoji: '🦝', name: 'a raccoon' },
+  goose: { emoji: '🪿', name: 'a goose' },
+};
+
+const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+
+/**
+ * What happened, in words. `who` arrives as finished text, so the card can make it bold and the paper can leave it plain.
+ * @type {Record<string, (event: any, who: string, plural: boolean) => string>}
+ */
+const EVENTS = {
+  hidden: (event) => `The guard looks ${event.at}. Nobody. The guard blames the wind and goes back to the sandwich.`,
+  found: (event, who) => `The guard looks ${event.at} and finds ${who}. The guard can only carry one, so everybody else is fine.`,
+  gooseSaved: (event, who) => `The guard reaches for ${who}, and the goose reaches for the guard. The guard is not coming back.`,
+  together: (event) => event.win,
+  apart: (event, who) => `${event.fail} (${who} missed it.)`,
+  opened: (event, who) => `${who} did the last bit, and the lock gives up with a polite ding.`,
+  blown: () => 'Nobody got it open in time. The hole in the wall works too, but half the loot is confetti now.',
+  touched: (event, who) => `${who} **${event.did}**. It was explained very clearly.`,
+  resisted: (event) => `Nobody touched the ${event.thing}. Nobody has ever been this proud of anybody.`,
+  raccoonBag: (event, who) => `The raccoon comes out of a vent with a bag of its own and hands it to ${who}. It does not say where it was.`,
+  bags: (event, who, plural) => `${who} ${plural ? 'go' : 'goes'} back for more.`,
+  left: (event, who, plural) => `${who} ${plural ? 'are' : 'is'} out and waiting by the door.`,
+  police: () => '**The alarm is at 100%.** Blue lights in every window. Everybody out, now.',
+  tipped: () => 'Somewhere a door that was shut is open. Funny. The alarm goes up on its own.',
+  distracted: (event, who) => `From the cell, ${who} starts telling the guard about sourdough. The guard is losing the will to listen.`,
+  talked: (event, who) => `${who} tells the alarm company it is a birthday party. They sing.`,
+  engine: (event, who) => `${who} has the engine running.`,
+  picked: (event, who) => `${who} has a hairpin and no doubts. Half the lock is done.`,
+  caught: (event) => event.text,
+  slipped: (event, who, plural) => `${who} ${plural ? 'run' : 'runs'} straight into the police ${event.at}, and ${plural ? 'keep' : 'keeps'} running. A head start helps.`,
+  away: (event, who, plural) => `${who} ${plural ? 'are' : 'is'} away.`,
+  nobody: () => 'Nobody made it out. The loot stays where it was.',
+  rescued: (event, who) => `The crew came back with a cake. There was a file in the cake. ${who} walked out eating it.`,
+  abandoned: (event, who) => `Nobody came back for ${who}. They will remember that.`,
+  named: (event, who) => `The crew points at ${who}, and is **right**. The bank's money goes to the people who guessed it.`,
+  framed: (event, who) => `The crew points at ${who}, who did **nothing**. It will be a quiet ride home.`,
+  gotaway: (event, who) => `The bank had somebody inside. It was ${who}, and nobody noticed.`,
+  clean: () => 'There was never a mole. You did all of this to yourselves.',
+};
+
+/** @param {any} event @param {(name: string) => string} [dress] */
+function tell(event, dress = (name) => name) {
+  const names = event.who || [];
+  return EVENTS[event.what](event, list(names.map(dress)), names.length > 1);
+}
+
+/**
+ * The front page: the loudest thing that happened makes the headline, the rest is the article.
+ * @param {{ target: any, events: any[], members: any[], haul: number }} report
+ * @param {<T>(list: T[]) => T} pick
+ */
+function frontPage({ target, events, members, haul }, pick) {
+  const found = (what) => events.find((event) => event.what === what);
+  const caught = members.filter((member) => member.jailed);
+  const free = members.filter((member) => !member.jailed);
+  const first = (event) => (event?.who?.[0] || 'somebody').toUpperCase();
+  const touched = found('touched');
+  const options = [
+    found('named') && [`THE MOLE WAS ${first(found('named'))}`, 'Crew works it out in the car, then has to share the car'],
+    found('gotaway') && ['AN INSIDE JOB', `${found('gotaway').who[0]} thanks the crew for not asking`],
+    found('gooseSaved') && ['GOOSE ASSAULTS GUARD', 'Goose declines to comment, comments anyway'],
+    found('rescued') && ['JAILBREAK BY CAKE', `${list(found('rescued').who)} walked out through the kitchen, chewing`],
+    touched && [touched.headline, `Police are looking for ${touched.who[0]}, who "just wanted to see"`],
+    !free.length && ['EVERY SINGLE ONE CAUGHT', `Police call it "${pick(['the easiest night of our lives', 'embarrassing, honestly', 'a group booking'])}"`],
+    found('blown') && ['NEW WINDOW FOR A WALL', 'Lock "was not even difficult", says locksmith'],
+    !caught.length && haul >= members.length * 150 && ['CLEANED OUT TO THE LAST CRUMB', 'Witnesses describe the thieves as "very tired from carrying"'],
+    !caught.length && ['THIEVES VANISH, SO DOES MONEY', `Not one arrest at ${target.at}. The guard was "having a sandwich"`],
+    caught.length === 1 && [`${caught[0].name.toUpperCase()} TAKES THE FALL`, 'The rest of the crew "has never heard of them"'],
+    ['HALF THE CREW, ALL OF THE BLAME', `${list(caught.map(({ name }) => name))} helping police, not very well`],
+  ].filter(Boolean);
+  const [headline, sub] = /** @type {string[]} */ (options[0]);
+  const told = events.filter(({ what }) => !['away', 'left', 'bags', 'police'].includes(what)).map((event) => tell(event).replaceAll('**', ''));
+  return {
+    headline,
+    sub,
+    story: told,
+    haul: free.length ? `${haul} BREAD missing` : 'Nothing missing. Not even close.',
+    advert: pick(ADVERTS),
+    weather: pick(WEATHER),
+  };
+}
+
+const ADVERTS = [
+  'LOST: one raccoon. Answers to nothing. Do not feed. He has already eaten.',
+  'FOR SALE: getaway cart, one careful owner, several careless ones.',
+  'WANTED: night guard. Must dislike sandwiches.',
+  'SINGLE SLICE seeks other half. No crusts.',
+  'LEARN TO WHISTLE in ten days. Ask any guard.',
+  'FREE to a good home: a gong. Please. Tonight.',
+  'KEVIN THE STARTER thanks everybody for the birthday flour.',
+  'FOUND: a moustache. Clean. Owner may describe it at the desk.',
+];
+const WEATHER = ['Crumbs, clearing later', 'Light flour from the east', 'Warm, golden, a little crusty', 'Overcast with a chance of butter', 'Dense fog, or the oven'];
+
+module.exports = {
+  ROLES, TARGETS, HIDING, HIDE_INTROS, TOGETHER, TEMPTATIONS, ROUTES, CODE, WIRES, PETS, EVENTS, ADVERTS, list, tell, frontPage,
+};

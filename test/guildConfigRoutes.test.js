@@ -304,7 +304,7 @@ test('turning autoplay on prepares a pick for the playing track', async () => {
 
 test('reset restores defaults and caps the player volume to the default limit', async () => {
   const guildId = `config-guild-${++guildCounter}`;
-  setConfig(guildId, { maxVolume: 300, fairQueue: true });
+  setConfig(guildId, { maxVolume: 300, fairQueue: true, heistMole: true });
   await withApp({ guilds: [makeGuild(guildId)], session: makeSession().session }, async ({ url, client }) => {
     const player = { volume: 250, queue: { current: null }, async setVolume(volume) { this.volume = volume; } };
     client.lavalink.players.set(guildId, player);
@@ -312,6 +312,7 @@ test('reset restores defaults and caps the player volume to the default limit', 
     const { config } = await response.json();
     assert.equal(config.maxVolume, 100);
     assert.equal(config.fairQueue, false);
+    assert.equal(config.heistMole, false);
     assert.equal(player.volume, 100);
   });
 });
