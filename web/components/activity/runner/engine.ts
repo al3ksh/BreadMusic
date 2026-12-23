@@ -8,10 +8,11 @@
 // The run is shaped like a song. After a short intro the sections go verse, chorus, breakdown,
 // drop and round again: the breakdown trades obstacles for a run of notes and a build, and the
 // drop comes back harder; the back half of a breakdown slips obstacles in among the notes. Every
-// drop ends in a boss firing on the beat (see bosses.ts). Hits wear it down, and beating it gives
-// back a lost life and turns the rest of its shots into notes. The first three times round meet a new
-// boss each and are the song proper. After that the run is endless: busier phrases, furious bosses in
-// any order and a tempo that keeps climbing, up to a ceiling that can still be played.
+// drop ends in a boss firing on the beat (see bosses.ts). Hits wear it down, and beating it stops the
+// song to watch it go, gives back a lost life and turns the rest of its shots into notes. The first
+// three times round meet a new boss each and are the song proper. After that the run is endless:
+// busier phrases, furious bosses in any order and a tempo that keeps climbing, up to a ceiling that
+// can still be played.
 // Hits in a row charge fever, a few bars of double points. The first mistake only toasts the bread;
 // the second one burns it.
 //
@@ -102,8 +103,19 @@ const BOSS_POINTS = 500;
 const ROAD_POINTS = 250;
 /** Jam in hand for whoever starts at the door. The road is worth up to three. */
 const DOOR_JARS = 1;
-/** Beats after a boss goes down with nothing in them that can hurt: time to enjoy it. */
+/** What floating over a long one takes off it: they come one at a time, so each has to count for more. */
+const LONG_DAMAGE = 2;
+/** Until it turns furious a boss keeps this much of itself back, so nobody misses its last trick. */
+export const SECOND_WIND = 0.2;
+/** Beats after the band is back with nothing in them that can hurt: time to enjoy it. */
 export const REST_BEATS = 4;
+/** Beats a beaten boss is remembered for, even if the next road has begun. */
+export const ENCORE_BEATS = 8;
+/** How long a beaten boss's last scene takes, and how long everything stands still first. */
+export const SCENE_SECONDS = 3.6;
+export const HIT_STOP = 0.28;
+/** Beats laid out ahead in a fight, whatever fits on the screen: a boss shows some of it off beforehand. */
+const FIGHT_PLAN = 16;
 
 export type SectionKind = 'intro' | 'verse' | 'chorus' | 'bridge' | 'breakdown' | 'drop' | 'lair' | 'boss';
 // The road to a boss is there to get ready on: jars of jam to pick up along it, then the lair, where
@@ -133,6 +145,14 @@ export function fightPart(section: number) {
 /** Whether the boss is out of breath this many beats into a fight. */
 export function breather(into: number) {
   return into >= 0 && into % BEATS_PER_SECTION >= BEATS_PER_SECTION - PHRASE_BEATS;
+}
+
+/**
+ * The beat the band comes back on after a boss goes down on another: a half bar, and far enough off
+ * for the counter to coast to a stop on it.
+ */
+export function comeback(downAt: number) {
+  return Math.ceil((downAt + 0.75) / 2) * 2;
 }
 
 /** The lap from which there is no end to it: every boss has been met once. */
@@ -228,12 +248,30 @@ export type RunnerEvent = {
   lift?: number;
   /** One of several shots loaded together and sent one by one. */
   volley?: Volley;
+  /** How it comes over, when it is not simply thrown: see the signatures in bosses.ts. */
+  way?: 'rain' | 'dark' | 'leap';
   /** The beat a boss sends it on, once the screen has settled which. */
   sentBeat?: number;
 };
 
-/** Where in its volley a shot comes, and the beat the first of them is jumped on. */
-export type Volley = { first: number; index: number; count: number };
+/** Where in its volley a shot comes, the beat the first of them is jumped on, and whether the boss is in a hurry. */
+export type Volley = { first: number; index: number; count: number; quick: boolean };
+
+/**
+ * A beaten boss's last scene. Everything stands still for a moment, then the counter coasts on to the
+ * beat the band will come back on and waits there. Nothing in it can hurt or be missed.
+ */
+export type Scene = {
+  /** Seconds since the last hit. */
+  age: number;
+  /** Song time it began at, and the one it waits on. */
+  from: number;
+  to: number;
+  /** How many of the boss's moments have been called out. */
+  step: number;
+  points: number;
+  healed: boolean;
+};
 
 export type RunnerCue =
   | { type: 'beat'; beat: number }
@@ -252,7 +290,9 @@ export type RunnerCue =
   | { type: 'section'; section: number; kind: SectionKind }
   | { type: 'fever'; on: boolean }
   | { type: 'bossHit' }
-  | { type: 'bossDown'; points: number; healed: boolean };
+  | { type: 'bossDown' }
+  | { type: 'fall'; boss: Boss['id']; step: number }
+  | { type: 'bossGone'; boss: Boss['id']; points: number; healed: boolean };
 
 export type RunnerBoss = {
   boss: Boss;
@@ -313,6 +353,7 @@ export type RunnerWorld = {
   bestCombo: number;
   jars: number;
   boss: RunnerBoss | null;
+  scene: Scene | null;
   /** Who turns up, lap by lap, settled as far ahead as anyone has asked. */
   bossOrder: Boss[];
   bossesBeaten: number;
@@ -377,6 +418,7 @@ export function createWorld(seed = Math.floor(Math.random() * 2 ** 32), from: St
     bestCombo: 0,
     jars: from?.kind === 'door' ? DOOR_JARS : 0,
     boss: null,
+    scene: null,
     bossOrder: [...BOSSES],
     bossesBeaten: 0,
     flawless: 0,
@@ -432,7 +474,8 @@ function hitBoss(world: RunnerWorld, cues: RunnerCue[], damage = 1) {
   const boss = world.boss;
   if (!boss || boss.downAt !== null) return;
   if (world.songTime - boss.hitAt > FLURRY_SECONDS) boss.hitsBefore = boss.hits;
-  boss.hits = Math.min(boss.maxHits, boss.hits + damage);
+  const limit = boss.furious ? boss.maxHits : Math.max(1, Math.floor(boss.maxHits * (1 - SECOND_WIND)));
+  boss.hits = Math.max(boss.hits, Math.min(limit, boss.hits + damage));
   boss.hitAt = world.songTime;
   if (boss.hits < boss.maxHits) {
     cues.push({ type: 'bossHit' });
@@ -446,18 +489,23 @@ function hitBoss(world: RunnerWorld, cues: RunnerCue[], damage = 1) {
   world.score += points;
   const healed = world.spare < SPARE_HITS;
   if (healed) world.spare = SPARE_HITS;
-  // Whatever it had already thrown goes with it, or comes down as notes. So does the start of the
-  // next section when it went down late, so there is always a bar to breathe.
+  world.hurtUntil = -Infinity;
+  const back = comeback(world.beat);
+  world.scene = { age: 0, from: world.songTime, to: timeAtBeat(back), step: 0, points, healed };
+  // Whatever it had already thrown goes with it, or comes down as notes once the band is back. So does
+  // the start of the next section when it went down late, so there is always a bar to breathe.
   world.events = world.events.flatMap((event) => {
-    const thrown = isShot(event.kind) || event.kind === boss.boss.long;
-    if (event.resolved || event.type === 'note' || (!thrown && event.pressBeat >= world.beat + REST_BEATS)) return [event];
+    if (event.resolved) return [event];
+    const soon = event.pressBeat < back + 2;
+    const thrown = isShot(event.kind) || (fightPart(Math.floor(event.pressBeat / BEATS_PER_SECTION)) >= 0 && isLong(event.kind));
+    if (!soon && (event.type === 'note' || (!thrown && event.pressBeat >= back + REST_BEATS))) return [event];
     const note = { ...event, centerBeat: beatAtTime(timeAtBeat(event.pressBeat) + AIRTIME / 2) };
     // Out of the way at once, even for whoever is halfway through this frame's list.
     event.resolved = true;
-    if (event.type === 'overhead' || event.pressBeat < world.beat + 1) return [];
-    return [{ ...note, type: 'note' as const, kind: null, width: NOTE_WIDTH, speed: 1, profile: [], pressOffset: null }];
+    if (soon || event.type === 'overhead') return [];
+    return [{ ...note, type: 'note' as const, kind: null, width: NOTE_WIDTH, speed: 1, profile: [], pressOffset: null, way: undefined, volley: undefined }];
   });
-  cues.push({ type: 'bossDown', points, healed });
+  cues.push({ type: 'bossDown' });
 }
 
 function countHit(world: RunnerWorld, cues: RunnerCue[], damage = 1) {
@@ -624,32 +672,38 @@ function phrasesFor(world: RunnerWorld, section: number): Phrase[] {
   return [first, first, make(twist), make(fill)];
 }
 
-/** A fight from start to finish: it opens, plays, loads a volley or two, then turns furious. */
+/**
+ * A fight from start to finish: it opens, plays, does its signature, then turns furious and does it
+ * again. The first time a boss is met it always fights the same way, so it can be learned. An endless
+ * one makes the rest up as it goes along.
+ */
 function fightOf(world: RunnerWorld, round: number) {
   if (world.fight?.lap === round) return world.fight.phrases;
-  const { calm, volley, fury } = bossOf(world, round).attacks;
-  const usual = round >= ENDLESS_LAP ? fury : calm;
+  const { script, signature, volley, fury } = bossOf(world, round).attacks;
   const phrases: string[] = [];
-  // Never the same thing twice running.
-  const add = (pool: string[]) => phrases.push(choose(world.random, pool.filter((phrase) => phrase !== phrases[phrases.length - 1])));
-  phrases.push(OPENING);
-  add(usual);
-  add(usual);
-  phrases.push(RESTS[0]);
-  add(volley);
-  add(usual);
-  add(volley);
-  phrases.push(RESTS[1], TURN);
-  add(fury);
-  add(fury);
-  phrases.push(RESTS[2]);
+  if (round < ENDLESS_LAP) {
+    phrases.push(OPENING, script[0], script[1], RESTS[0], script[2], ...signature.calm, RESTS[1], TURN, ...signature.fury, RESTS[2]);
+  } else {
+    // Never the same thing twice running.
+    const add = (pool: string[]) => phrases.push(choose(world.random, pool.filter((phrase) => phrase !== phrases[phrases.length - 1])));
+    phrases.push(OPENING);
+    add(fury);
+    add(fury);
+    phrases.push(RESTS[0]);
+    add(volley);
+    phrases.push(...signature.fury, RESTS[1], TURN);
+    add(fury);
+    add(fury);
+    phrases.push(RESTS[2]);
+  }
   world.fight = { lap: round, phrases };
   return phrases;
 }
 
 /** All the damage there is to do in a fight, without any jam. */
 export function openings(phrases: string[]) {
-  return [...phrases.join('')].reduce((sum, step) => sum + (step === '.' || step === 'b' ? 0 : step === 'n' ? COUNTER_DAMAGE : 1), 0);
+  const worth: Record<string, number> = { '.': 0, b: 0, n: COUNTER_DAMAGE, v: LONG_DAMAGE, V: LONG_DAMAGE };
+  return [...phrases.join('')].reduce((sum, step) => sum + (worth[step] ?? 1), 0);
 }
 
 function enterBoss(world: RunnerWorld, section: number) {
@@ -681,7 +735,7 @@ function bossBeat(world: RunnerWorld, cues: RunnerCue[]) {
   }
 }
 
-function addEvent(world: RunnerWorld, type: RunnerEvent['type'], kind: ObstacleKind | null, pressBeat: number, extra: Pick<RunnerEvent, 'item' | 'volley' | 'lift'> = {}) {
+function addEvent(world: RunnerWorld, type: RunnerEvent['type'], kind: ObstacleKind | null, pressBeat: number, extra: Pick<RunnerEvent, 'item' | 'volley' | 'lift' | 'way'> = {}) {
   const pressTime = timeAtBeat(pressBeat);
   const image = kind ? OBSTACLE_SPRITES[kind] : null;
   const width = image ? image.width : NOTE_WIDTH;
@@ -719,12 +773,22 @@ function passing(beat: number, width: number, speed = 1) {
   return (HIT_HALF_WIDTH + width / 2) / ((PX_PER_BEAT * speed * bpmAt(beat)) / 60);
 }
 
+/** What the capitals and the signatures' own steps are underneath, and how they come over. */
+const FANCY: Record<string, { step: string; way?: RunnerEvent['way'] }> = {
+  S: { step: 's' },
+  F: { step: 'f' },
+  V: { step: 'v' },
+  r: { step: 's', way: 'rain' },
+  W: { step: 'w', way: 'leap' },
+  m: { step: 's', way: 'dark' },
+  M: { step: 'f', way: 'dark' },
+};
+
 /** Lays one phrase step if the toast can make it after what came before, otherwise skips it. */
 function placeStep(world: RunnerWorld, mark: string, kind: ObstacleKind | null, beat: number, volley?: Volley) {
   const time = timeAtBeat(beat);
   const boss = bossOf(world, lap(Math.floor(beat / BEATS_PER_SECTION)));
-  // Shots in capitals are loaded together, and otherwise like any other.
-  const step = mark === 'S' ? 's' : mark === 'F' ? 'f' : mark;
+  const { step, way } = FANCY[mark] ?? { step: mark };
   const sent = step === 's' || step === 'w' || step === 'v';
   // With the boss beaten the shots still to come are notes, and nothing flies overhead.
   const beaten = world.boss !== null && world.boss.downAt !== null && fightPart(Math.floor(beat / BEATS_PER_SECTION)) >= 0;
@@ -734,7 +798,7 @@ function placeStep(world: RunnerWorld, mark: string, kind: ObstacleKind | null, 
     const reach = passing(beat, OBSTACLE_SPRITES[overhead].width, step === 'h' ? 1 : SHOT_SPEED);
     // Back on the ground before the pan arrives, and no jump until it has gone.
     if (time - reach < world.lastPressTime + world.airtime + PAN_MARGIN) return;
-    addEvent(world, 'overhead', overhead, beat, { volley });
+    addEvent(world, 'overhead', overhead, beat, { volley, way });
     world.freeAt = Math.max(world.freeAt, time + reach + 0.04);
     return;
   }
@@ -743,9 +807,9 @@ function placeStep(world: RunnerWorld, mark: string, kind: ObstacleKind | null, 
   if (step === 'n' || (beaten && sent)) addEvent(world, 'note', null, beat);
   else if (step === 'j') addEvent(world, 'note', null, beat, { item: 'jam' });
   else if (step === 'b') addEvent(world, 'note', null, beat, { item: 'butter' });
-  else if (step === 's') addEvent(world, 'obstacle', boss.low, beat, { volley });
-  else if (step === 'w') addEvent(world, 'obstacle', 'wave', beat);
-  else if (step === 'v') addEvent(world, 'obstacle', boss.long, beat);
+  else if (step === 's') addEvent(world, 'obstacle', boss.low, beat, { volley, way });
+  else if (step === 'w') addEvent(world, 'obstacle', 'wave', beat, { way });
+  else if (step === 'v') addEvent(world, 'obstacle', mark === 'V' ? 'flood' : boss.long, beat, { volley });
   else if (long) addEvent(world, 'obstacle', step === 'G' ? 'grillLong' : 'grill', beat);
   else addEvent(world, 'obstacle', kind, beat);
   if (step === 't') addTrail(world, beat);
@@ -771,6 +835,21 @@ function planBreakdown(world: RunnerWorld, section: number) {
   world.nextPhraseBeat = start + BEATS_PER_SECTION;
 }
 
+/**
+ * Where a step comes among the ones it is shown off with, if any: a volley fills one phrase, and a
+ * signature runs over two, with only one of them to a part of the fight.
+ */
+function volleyOf(phrases: Phrase[], section: number, beat: number): Volley | undefined {
+  const start = section * BEATS_PER_SECTION;
+  const steps = phrases.map(({ pattern }) => pattern).join('');
+  const group = ['SF', 'r', 'V', 'mM'].find((marks) => marks.includes(steps[beat - start]));
+  if (!group) return undefined;
+  const from = group === 'SF' ? Math.floor((beat - start) / PHRASE_BEATS) * PHRASE_BEATS : 0;
+  const to = group === 'SF' ? from + PHRASE_BEATS : steps.length;
+  const beats = [...steps].flatMap((step, position) => (position >= from && position < to && group.includes(step) ? [start + position] : []));
+  return { first: beats[0], index: beats.indexOf(beat), count: beats.length, quick: endless(section) || fightPart(section) === BOSS_SECTIONS - 1 };
+}
+
 /** Lays out obstacles and notes ahead of the toast, far enough to fill the visible width. */
 function plan(world: RunnerWorld, untilBeat: number) {
   while (world.nextPhraseBeat < untilBeat) {
@@ -783,12 +862,10 @@ function plan(world: RunnerWorld, untilBeat: number) {
     if (world.phrases?.section !== section) world.phrases = { section, set: phrasesFor(world, section) };
     // The first beats of the run stay empty so there is time to find the beat.
     const phrase = world.phrases.set[Math.floor((start - section * BEATS_PER_SECTION) / PHRASE_BEATS)];
-    const loaded = [...phrase.pattern].flatMap((step, position) => (step === 'S' || step === 'F' ? [position] : []));
+    const { set } = world.phrases;
     [...phrase.pattern].forEach((step, position) => {
       const beat = start + position;
-      const index = loaded.indexOf(position);
-      const volley = index < 0 ? undefined : { first: start + loaded[0], index, count: loaded.length };
-      if (step !== '.' && beat >= world.startBeat + FIRST_PRESS_BEAT) placeStep(world, step, phrase.kinds[position], beat, volley);
+      if (step !== '.' && beat >= world.startBeat + FIRST_PRESS_BEAT) placeStep(world, step, phrase.kinds[position], beat, volleyOf(set, section, beat));
     });
     world.nextPhraseBeat = start + PHRASE_BEATS;
   }
@@ -858,7 +935,7 @@ function resolveObstacle(world: RunnerWorld, event: RunnerEvent, cues: RunnerCue
   }
   const grade: Grade = Math.abs(offset) <= PERFECT_WINDOW ? 'perfect' : 'good';
   world.onBeat += 1;
-  countHit(world, cues);
+  countHit(world, cues, isLong(event.kind) ? LONG_DAMAGE : 1);
   const points = award(world, grade === 'perfect' ? 10 : 5);
   cues.push({ type: 'judge', grade, points, event });
 }
@@ -917,17 +994,24 @@ function collides(world: RunnerWorld, event: RunnerEvent) {
   return false;
 }
 
-// A pan hangs with its bottom just above a standing toast: any jump under it hits.
+// A pan hangs with its bottom just above a standing toast, and its chain all the way up: any jump under it hits.
 const PAN_BOTTOM = TOAST_HEIGHT + 3;
+// A shot has nothing over it, so it flies where the top of a jump is: well clear of a standing toast,
+// and square in the way of a jumping one.
+const HIGH_SHOT_BOTTOM = 30;
 
-export function panBottom() {
-  return PAN_BOTTOM;
+/** How far off the counter the bottom of something overhead is. */
+export function overheadBottom(kind: ObstacleKind | null) {
+  return isShot(kind) ? HIGH_SHOT_BOTTOM : PAN_BOTTOM;
 }
 
 function hitsOverhead(world: RunnerWorld, event: RunnerEvent) {
   const offset = eventOffset(world, event);
   if (offset + event.width / 2 <= -HIT_HALF_WIDTH + 1 || offset - event.width / 2 >= HIT_HALF_WIDTH - 1) return false;
-  return world.lift + TOAST_HEIGHT - 1 > PAN_BOTTOM;
+  const bottom = overheadBottom(event.kind);
+  // Only what is really touched counts, and going over the top of a shot would not be touching it.
+  if (isShot(event.kind) && world.lift >= bottom + OBSTACLE_SPRITES[event.kind].height - 1) return false;
+  return world.lift + TOAST_HEIGHT - 1 > bottom;
 }
 
 function touchesNote(world: RunnerWorld, event: RunnerEvent) {
@@ -935,9 +1019,10 @@ function touchesNote(world: RunnerWorld, event: RunnerEvent) {
   return Math.abs(eventOffset(world, event)) <= 6 && Math.abs(centre - noteLift(event)) <= 8;
 }
 
-function substep(world: RunnerWorld, dt: number, cues: RunnerCue[]) {
+/** Moves the song, and the counter with it, and does whatever the beats it passes call for. */
+function playTo(world: RunnerWorld, songTime: number, cues: RunnerCue[]) {
   const previousBeat = world.beat;
-  world.songTime += dt;
+  world.songTime = songTime;
   world.beat = beatAtTime(world.songTime);
   if (Math.floor(world.beat) > Math.floor(previousBeat)) {
     world.score += 1;
@@ -945,7 +1030,7 @@ function substep(world: RunnerWorld, dt: number, cues: RunnerCue[]) {
     const section = Math.floor(world.beat / BEATS_PER_SECTION);
     if (section > Math.floor(previousBeat / BEATS_PER_SECTION)) {
       const part = fightPart(section);
-      if (part < 0) world.boss = null;
+      if (part < 0 && (!world.boss || world.boss.downAt === null)) world.boss = null;
       else if (part === 0) enterBoss(world, section);
       cues.push({ type: 'section', section, kind: sectionKind(section) });
       if (part === 0 && world.startBeat <= roadStart(lap(section))) {
@@ -955,24 +1040,60 @@ function substep(world: RunnerWorld, dt: number, cues: RunnerCue[]) {
       }
     }
     bossBeat(world, cues);
+    // One that went down late is remembered a little way into the next road.
+    const downAt = world.boss?.downAt ?? null;
+    if (downAt !== null && fightPart(section) < 0 && world.beat >= comeback(downAt) + ENCORE_BEATS) world.boss = null;
   }
   if (previousBeat < world.feverUntil && world.beat >= world.feverUntil) cues.push({ type: 'fever', on: false });
+}
 
-  if (!grounded(world)) {
-    world.velocity -= GRAVITY * dt;
-    if (world.holding && world.velocity < -GLIDE_FALL && world.glideTime < MAX_GLIDE) {
-      world.velocity = -GLIDE_FALL;
-      world.glideTime += dt;
-    }
-    world.lift += world.velocity * dt;
-    if (world.lift <= 0) {
-      world.lift = 0;
-      world.velocity = 0;
-      world.landedAt = world.songTime;
-      cues.push({ type: 'land' });
-      if (world.songTime <= world.bufferedUntil) takeOff(world, cues);
-    }
+function fly(world: RunnerWorld, dt: number, cues: RunnerCue[]) {
+  if (grounded(world)) return;
+  world.velocity -= GRAVITY * dt;
+  if (world.holding && world.velocity < -GLIDE_FALL && world.glideTime < MAX_GLIDE) {
+    world.velocity = -GLIDE_FALL;
+    world.glideTime += dt;
   }
+  world.lift += world.velocity * dt;
+  if (world.lift <= 0) {
+    world.lift = 0;
+    world.velocity = 0;
+    world.landedAt = world.songTime;
+    cues.push({ type: 'land' });
+    if (world.songTime <= world.bufferedUntil) takeOff(world, cues);
+  }
+}
+
+/** The song time of a scene, for the band to come in on. Its own clock, as the world's has stopped. */
+export function sceneSongTime({ age, to }: Scene) {
+  return to - (SCENE_SECONDS - age);
+}
+
+function playScene(world: RunnerWorld, scene: Scene, dt: number, cues: RunnerCue[]) {
+  const boss = world.boss!.boss;
+  scene.age += dt;
+  while (scene.step < boss.fall.length && scene.age >= boss.fall[scene.step]) {
+    cues.push({ type: 'fall', boss: boss.id, step: scene.step });
+    scene.step += 1;
+  }
+  const coasting = scene.age - HIT_STOP;
+  if (coasting <= 0) return;
+  // Slowing evenly from full speed covers half the ground, so it takes twice the time.
+  const way = scene.to - scene.from;
+  playTo(world, coasting >= 2 * way ? scene.to : scene.from + coasting - coasting ** 2 / (4 * way), cues);
+  fly(world, dt, cues);
+  if (scene.age < SCENE_SECONDS) return;
+  world.scene = null;
+  cues.push({ type: 'bossGone', boss: boss.id, points: scene.points, healed: scene.healed });
+}
+
+function substep(world: RunnerWorld, dt: number, cues: RunnerCue[]) {
+  if (world.scene) {
+    playScene(world, world.scene, dt, cues);
+    return;
+  }
+  playTo(world, world.songTime + dt, cues);
+  fly(world, dt, cues);
 
   for (const event of world.events) {
     if (event.resolved) continue;
@@ -1018,7 +1139,8 @@ function substep(world: RunnerWorld, dt: number, cues: RunnerCue[]) {
 export function step(world: RunnerWorld, frameSeconds: number, viewWidth: number): RunnerCue[] {
   const cues: RunnerCue[] = [];
   if (world.over) return cues;
-  plan(world, world.beat + (viewWidth - TOAST_X) / PX_PER_BEAT + 2);
+  const seen = (viewWidth - TOAST_X) / PX_PER_BEAT + 2;
+  plan(world, world.beat + (fightPart(Math.floor(world.beat / BEATS_PER_SECTION)) < 0 ? seen : Math.max(seen, FIGHT_PLAN)));
 
   let remaining = Math.min(MAX_FRAME, Math.max(0, frameSeconds));
   while (remaining > 1e-9 && !world.over) {

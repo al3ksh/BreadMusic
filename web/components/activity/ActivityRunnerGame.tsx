@@ -4,7 +4,7 @@ import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, us
 import { Volume2, VolumeX } from 'lucide-react';
 import { DEFAULT_VOLUME, RunnerAudio, type RunnerSound } from './runner/audio';
 import { breadOf, BREADS, breadShadow, breadSprite, DEFAULT_BREAD, owns, type Bread, type RunnerRecord } from './runner/breads';
-import { accuracy, BEATS_PER_SECTION, bpmAt, createWorld, gliding, inFever, lap, lastStop, multiplier, press, release, step, type RunnerCue, type RunnerWorld, type Stop } from './runner/engine';
+import { accuracy, BEATS_PER_SECTION, bpmAt, createWorld, gliding, HIT_STOP, inFever, lap, lastStop, multiplier, press, release, sceneSongTime, step, type RunnerCue, type RunnerWorld, type Stop } from './runner/engine';
 import { newGifts, readGifts, seeGifts } from './runner/gifts';
 import { applyCues, clearFx, createFx, drawScene, passedFurthest, shotCalls, smoulder, updateFx, type RunnerMode } from './runner/render';
 import { drawSprite, TOAST_HEIGHT, TOAST_WIDTH } from './runner/sprites';
@@ -68,10 +68,13 @@ function soundFor(cue: RunnerCue): RunnerSound | null {
   if (cue.type === 'dodge') return 'good';
   if (cue.type === 'road') return 'note';
   if (cue.type === 'note') return cue.event.item === 'butter' ? null : 'note';
-  if (cue.type === 'section' || cue.type === 'beat' || cue.type === 'land') return null;
+  if (cue.type === 'section' || cue.type === 'fall' || cue.type === 'beat' || cue.type === 'land') return null;
   if (cue.type !== 'fever') return cue.type;
   return cue.on ? 'fever' : 'feverEnd';
 }
+
+/** Seconds before the end of a boss's last scene that the band is woken, to be in on the beat. */
+const BAND_WAKES = 0.6;
 
 /** Where a tap picks the run up again after it burnt. */
 const RETRY: Record<Stop['kind'], string> = {
@@ -360,6 +363,9 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       if (!cues.length) return;
       applyCues(fx, cues, world, viewRef.current.width, viewRef.current.height, motionQuery.matches);
       for (const cue of cues) {
+        // The song stops for a beaten boss's last scene, and each moment of that has a sound of its own.
+        if (cue.type === 'bossDown') audioRef.current?.stopMusic();
+        if (cue.type === 'fall') audioRef.current?.fall(cue.boss, cue.step);
         const sound = soundFor(cue);
         if (sound) audioRef.current?.play(sound);
         if (cue.type === 'crash') finish();
@@ -375,9 +381,11 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
           furthest = true;
           passedFurthest(fx, world, viewRef.current.height);
         }
-        if (gameMode === 'running') {
-          const boss = world.bossOrder[lap(Math.floor(world.beat / BEATS_PER_SECTION))];
-          audioRef.current?.update(world.songTime, {
+        // Silent for a boss's last scene, until just before the band is due back.
+        const songTime = world.scene ? sceneSongTime(world.scene) : world.songTime;
+        if (gameMode === 'running' && (!world.scene || world.scene.to - songTime < BAND_WAKES)) {
+          const boss = world.boss?.boss ?? world.bossOrder[lap(Math.floor(world.beat / BEATS_PER_SECTION))];
+          audioRef.current?.update(songTime, {
             combo: world.combo,
             fever: inFever(world),
             fight: boss && { boss: boss.id, downAt: world.boss?.downAt ?? null },
@@ -407,7 +415,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
         fx.over += dt;
         if (!motionQuery.matches) smoulder(fx, world, viewRef.current.height, dt);
       }
-      if (gameMode !== 'resuming') updateFx(fx, dt);
+      if (gameMode !== 'resuming' && !(world.scene && world.scene.age < HIT_STOP)) updateFx(fx, dt);
       draw();
       frame = gameMode === 'paused' ? 0 : window.requestAnimationFrame(loop);
     };

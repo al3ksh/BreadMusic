@@ -27,9 +27,13 @@ const STEPS_PER_SECTION = BEATS_PER_SECTION * STEPS_PER_BEAT;
 const ECHO_BEATS = 0.75;
 const LAYER_LEVEL: Record<Layer, number> = { base: 1, groove: 0.9, lead: 1, full: 0.85, fever: 0.8 };
 
-export type RunnerSound = 'jump' | 'perfect' | 'good' | 'offbeat' | 'note' | 'hurt' | 'crash' | 'tick' | 'fever' | 'feverEnd' | 'bossHit' | 'bossDown' | 'butter' | 'throw' | 'splat' | 'furious';
-/** A boss's shot leaving it, on a beat, or one of a volley being loaded, `step` along. */
-export type ShotCall = { beat: number; shot: 'low' | 'high' | 'long' | 'slam' | 'load'; step?: number };
+export type RunnerSound = 'jump' | 'perfect' | 'good' | 'offbeat' | 'note' | 'hurt' | 'crash' | 'tick' | 'fever' | 'feverEnd' | 'bossHit' | 'bossDown' | 'bossGone' | 'butter' | 'throw' | 'splat' | 'furious';
+/** A boss's shot leaving it, on a beat, or one of a volley being loaded, `step` along. The rest belong to the signatures. */
+export type ShotCall = {
+  beat: number;
+  shot: 'low' | 'high' | 'long' | 'slam' | 'load' | 'pop' | 'drop' | 'leap' | 'whistle' | 'signHot' | 'signCold' | 'dark';
+  step?: number;
+};
 export type RunnerMix = { combo: number; fever: boolean; fight?: Fight; calls: ShotCall[] };
 
 function frequency(midi: number) {
@@ -257,7 +261,7 @@ export class RunnerAudio {
   play(sound: RunnerSound) {
     if (this.muted || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime + 0.002;
-    const chord = chordAt(this.beat, sound === 'bossDown' && this.fight ? { ...this.fight, downAt: this.beat } : this.fight);
+    const chord = chordAt(this.beat, this.fight);
     // Chord tones from the middle of the keyboard up, so every effect lands in key.
     const tone = (degree: number) => frequency(chordTone(chord, degree));
     const out = [this.effects];
@@ -322,6 +326,13 @@ export class RunnerAudio {
         this.noiseHit(now, 0.9, 0.34, 'bandpass', 900, out, { sweepTo: 260, q: 0.9, music: false });
         break;
       case 'bossDown':
+        // One great clank, and then nothing at all.
+        this.noiseHit(now, 0.12, 0.5, 'bandpass', 2600, out, { q: 0.8, music: false });
+        this.blip('square', 660, now, 0.3, 0.09, out, 622);
+        this.blip('triangle', 1746, now, 0.5, 0.1, out, 1720);
+        this.blip('sine', 110, now, 0.3, 0.4, out, 40);
+        break;
+      case 'bossGone':
         this.noiseHit(now, 0.7, 0.42, 'lowpass', 4200, out, { sweepTo: 140, music: false });
         this.blip('square', 220, now, 0.5, 0.1, out, 45);
         [6, 8, 9, 11, 12, 15].forEach((degree, index) => this.blip(this.pulse, tone(degree), now + 0.12 + index * 0.07, index === 5 ? 0.3 : 0.08, 0.07, out));
@@ -329,6 +340,60 @@ export class RunnerAudio {
       case 'feverEnd':
         [12, 10, 8, 6].forEach((degree, index) => this.blip('triangle', tone(degree), now + index * 0.06, 0.09, 0.09, out));
         break;
+    }
+  }
+
+  /** The sounds of a boss's last scene, one for each of its moments (`fall` in bosses.ts). */
+  fall(boss: BossId, step: number) {
+    if (this.muted || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime + 0.002;
+    const out = [this.effects];
+    const noise = { music: false };
+    if (boss === 'toaster') {
+      if (step < 3) {
+        // The lever, over and over, and nothing comes out.
+        for (let click = 0; click < 3 + step; click += 1) {
+          this.noiseHit(now + click * 0.06, 0.03, 0.2 + step * 0.05, 'highpass', 2600, out, noise);
+          this.blip('square', 196 + step * 40 + (click % 2) * 60, now + click * 0.06, 0.05, 0.06, out);
+        }
+      } else if (step === 3) {
+        this.blip('square', 220, now, 0.24, 0.12, out, 1760);
+        this.noiseHit(now, 0.4, 0.4, 'bandpass', 500, out, { ...noise, sweepTo: 4000 });
+      } else if (step === 4) {
+        this.noiseHit(now, 0.7, 0.55, 'lowpass', 2400, out, { ...noise, sweepTo: 140 });
+        this.blip('sine', 150, now, 0.4, 0.4, out, 38);
+        // Bits of ceiling.
+        for (let bit = 0; bit < 5; bit += 1) this.noiseHit(now + 0.3 + bit * 0.09 + Math.random() * 0.03, 0.03, 0.12, 'bandpass', 1800 + bit * 300, out, { ...noise, q: 2 });
+      } else if (step === 5) {
+        this.blip('triangle', 880, now + 0.55, 0.07, 0.1, out, 660);
+      } else {
+        // The long way down.
+        this.blip('sine', 1900, now, 0.88, 0.13, out, 260);
+      }
+    } else if (boss === 'kettle') {
+      if (step === 0) {
+        this.noiseHit(now, 0.4, 0.2, 'bandpass', 2400, out, { ...noise, sweepTo: 7000, q: 1 });
+        this.blip('sine', 1400, now, 0.38, 0.07, out, 2600);
+      } else if (step === 1) {
+        this.blip('sine', 320, now, 0.12, 0.35, out, 980);
+        this.blip('triangle', 1760, now + 0.03, 0.4, 0.08, out, 1700);
+      } else if (step < 5) {
+        // Air out of a balloon, lower and ruder each time round.
+        const length = [0.86, 0.72, 0.8][step - 2];
+        const hz = [620, 460, 330][step - 2];
+        this.blip('sawtooth', hz, now, length, 0.07, out, hz * 0.55);
+        for (let flap = 0; flap < length * 26; flap += 1) this.noiseHit(now + flap / 26, 0.024, 0.2, 'bandpass', hz * 1.6 - flap * 6, out, { ...noise, q: 1.4 });
+      } else {
+        this.blip('triangle', 240, now + 0.12, 0.34, 0.16, out, 90);
+      }
+    } else if (step < 3) {
+      // A click, a sigh, and one less burner.
+      this.noiseHit(now, 0.025, 0.24, 'highpass', 3000, out, noise);
+      this.noiseHit(now + 0.03, 0.3, 0.16, 'lowpass', 1400, out, { ...noise, sweepTo: 200 });
+      this.blip('triangle', [330, 262, 196][step], now, 0.3, 0.14, out, [220, 175, 110][step]);
+    } else {
+      this.blip('sawtooth', 48, now, 1.08, 0.2, out, 210);
+      this.noiseHit(now, 1.08, 0.3, 'lowpass', 120, out, { ...noise, sweepTo: 2400 });
     }
   }
 
@@ -374,6 +439,42 @@ export class RunnerAudio {
     if (shot === 'slam') {
       this.blip('sine', 130, at, 0.34, 0.42, out, 38, true);
       this.noiseHit(at, 0.3, 0.42, 'lowpass', 900, out, { sweepTo: 120 });
+      return;
+    }
+    if (shot === 'pop') {
+      this.noiseHit(at, 0.03, 0.13, 'highpass', 3000, out);
+      this.blip('square', frequency(chordTone(chord, 3 + step)), at, 0.1, 0.08, out, frequency(chordTone(chord, 6 + step)), true);
+      return;
+    }
+    if (shot === 'drop') {
+      this.blip('sine', 190, at, 0.13, 0.32, out, 62, true);
+      this.noiseHit(at, 0.06, 0.2, 'lowpass', 1600, out);
+      return;
+    }
+    if (shot === 'leap') {
+      this.blip('square', 110, at, 0.34, 0.12, out, 880, true);
+      this.noiseHit(at, 0.4, 0.22, 'bandpass', 500, out, { sweepTo: 3600 });
+      return;
+    }
+    if (shot === 'whistle') {
+      // Higher every time, until it goes over.
+      const pitch = frequency(chordTone(chord, 9 + step));
+      this.blip('sine', pitch, at, 0.2 + step * 0.04, 0.1 + step * 0.02, out, pitch * 1.12, true);
+      this.noiseHit(at, 0.2, 0.05 + step * 0.03, 'bandpass', 3000 + step * 900, out, { q: 1.4 });
+      return;
+    }
+    if (shot === 'signHot' || shot === 'signCold') {
+      // One goes up and the other stays down, so the order can be learned by ear as well.
+      const hot = shot === 'signHot';
+      const pitch = frequency(chordTone(chord, hot ? 9 : 5));
+      this.noiseHit(at, 0.05, 0.1, 'highpass', 3600, out);
+      this.blip(hot ? this.softPulse : 'triangle', pitch, at, 0.2, hot ? 0.09 : 0.2, out, hot ? pitch * 1.5 : pitch * 0.75, true);
+      return;
+    }
+    if (shot === 'dark') {
+      // Gives nothing away.
+      this.noiseHit(at, 0.18, 0.28, 'lowpass', 900, out, { sweepTo: 160 });
+      this.blip('triangle', frequency(chordTone(chord, 4)), at, 0.12, 0.14, out, undefined, true);
       return;
     }
     const hz = frequency(chordTone(chord, shot === 'high' ? 8 : 3));

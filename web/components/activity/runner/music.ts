@@ -8,15 +8,11 @@
 // the combo strips it back down. The tune comes in early, so even a short first run gets to hear it.
 
 import type { BossId } from './bosses';
-import { BEATS_PER_SECTION, BOSS_SECTIONS, fightPart, sectionKind, type SectionKind } from './engine';
+import { BEATS_PER_SECTION, BOSS_SECTIONS, comeback, ENCORE_BEATS, fightPart, sectionKind, type SectionKind } from './engine';
 
 export const STEPS_PER_BEAT = 4;
 const STEPS_PER_BAR = 16;
 const BARS_PER_SECTION = BEATS_PER_SECTION / 4;
-/** The fanfare starts on one of these: every half bar. */
-const WON_ENTRY = 8;
-/** Sixteenths the audio has already sent off when the boss goes down, at the fastest tempo. */
-const SCHEDULED_STEPS = 3;
 /** A boss is winded for the last bars of each part of its fight, and the band with it. */
 const BREATHER_BAR = 6;
 /** Semitones the whole song goes up by when a boss turns furious. */
@@ -280,7 +276,9 @@ export function positionAt(step: number, fight?: Fight): SongPosition {
   const whole = Math.max(0, Math.floor(step));
   const section = Math.floor(whole / (BEATS_PER_SECTION * STEPS_PER_BEAT));
   const down = fight?.downAt ?? null;
-  const kind = sectionKind(section) === 'boss' && down !== null && step >= down * STEPS_PER_BEAT ? 'won' : sectionKind(section);
+  // The fanfare runs on into the next section when the boss went down right at the end.
+  const won = down !== null && step >= down * STEPS_PER_BEAT && (sectionKind(section) === 'boss' || step < (comeback(down) + ENCORE_BEATS) * STEPS_PER_BEAT);
+  const kind = won ? 'won' : sectionKind(section);
   const bar = Math.floor(whole / STEPS_PER_BAR) % BARS_PER_SECTION;
   const chord = PROGRESSIONS[kind][bar];
   const fighting = kind === 'boss';
@@ -472,12 +470,9 @@ export function arrange(step: number, fight?: Fight): MusicEvent[] {
   const position = positionAt(step, fight);
   const out: MusicEvent[] = [];
   if (position.kind === 'won' && fight?.downAt) {
-    // The band stops dead when the boss goes down and comes back on the next half bar.
-    const back = Math.ceil((fight.downAt * STEPS_PER_BEAT + SCHEDULED_STEPS) / WON_ENTRY) * WON_ENTRY;
-    if (step < back) {
-      if (step % 2 === 0) out.push({ voice: 'hat', layer: 'base', velocity: step % 4 === 0 ? 0.35 : 0.6 });
-      return out;
-    }
+    // The band stops dead when the boss goes down, and is back with the end of its last scene.
+    const back = comeback(fight.downAt) * STEPS_PER_BEAT;
+    if (step < back) return out;
     if (step === back) out.push({ voice: 'crash', layer: 'base', velocity: 0.9 });
   }
   drums(position, out);

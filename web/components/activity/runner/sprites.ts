@@ -225,14 +225,115 @@ const FIREBALL = sprite([
   '..eeeee..',
 ]);
 
-/** The one that stays up: the same thing in cold colours, so it never looks like one to jump. */
-function cold(image: Sprite) {
-  const swap: Record<string, string> = { e: 'A', y: 'I', x: 'a', z: 'a', g: 'L', w: 'L', s: 'D', H: 'I', F: 'L', X: 'a' };
-  return recolored(image, swap);
-}
-const SLICE_HIGH = cold(SLICE);
-const PUFF_HIGH = cold(PUFF);
-const FIREBALL_HIGH = cold(FIREBALL);
+// The ones that stay up: the same things in cold colours, so they never look like ones to jump, and
+// bigger, so there is no telling yourself there was room over them.
+const SLICE_HIGH = sprite([
+  '..AAAAAAAAA..',
+  '.AIIIIIIIIaA.',
+  'AILLIIIIIIaaA',
+  'AILIIIIIIIaaA',
+  'AIIIIIIIIIaaA',
+  'AIILLIILLIaaA',
+  'AIILaIILaIaaA',
+  'AIIIIIIIIIaaA',
+  'AIIILLLLIIaaA',
+  'AIILaaaaLIaaA',
+  'AIIIIIIIIaaaA',
+  '.AaaaaaaaaaA.',
+  '..AAAAAAAAA..',
+]);
+const PUFF_HIGH = sprite([
+  '....AAAAA....',
+  '..AALLLLDAA..',
+  '.ALLLLLLLLDA.',
+  '.ALLLLLLLLDA.',
+  'ALLLaLLaLLDDA',
+  'ALLLaLLaLLDDA',
+  'ALLLaLLaLLDDA',
+  'ALLLLLLLLLDDA',
+  'ADLLLaaLLDDDA',
+  '.ALLLaaLLDDA.',
+  '.ADLLLLLDDDA.',
+  '..AADDDDDAA..',
+  '....AAAAA....',
+]);
+const FIREBALL_HIGH = sprite([
+  '....AAAAA....',
+  '..AAIIIIIAA..',
+  '.AIIIIIIIIIA.',
+  '.AIILLLLLIIA.',
+  'AIILLLLLLLIIA',
+  'AIaaLLLLLaaIA',
+  'AIILaLLLaLIIA',
+  'AIILLLLLLLIIA',
+  'AIILaaaaaLIIA',
+  '.AIIaLLLaIIA.',
+  '.AIIILLLIIIA.',
+  '..AAIIIIIAA..',
+  '....AAAAA....',
+]);
+
+/** One of the oven's before it shows what it is: a lump of soot that could be either. */
+export const SOOT = sprite([
+  '...KKKKK...',
+  '.KKyyyxxKK.',
+  '.KyyxxxxxK.',
+  'KyyxxgxxxzK',
+  'KyxxgxgxxzK',
+  'KyxxxxgxxzK',
+  'KxxxxgxxxzK',
+  'KxxxxxxxzzK',
+  '.KxxxgxxzK.',
+  '.KKzzzzzKK.',
+  '...KKKKK...',
+]);
+
+/** A burner lit for each of them beforehand, in the colour of what is coming. */
+const BURNER = [
+  '...e...',
+  '..eH...',
+  '..eHe..',
+  '.eHHHe.',
+  '.eHFHHe',
+  'eHFFFHe',
+  'eHFwFHe',
+  '.eeeee.',
+];
+export const BURNERS = {
+  hot: sprite(BURNER),
+  cold: recolored(sprite(BURNER), { e: 'A', H: 'I', F: 'D', w: 'L' }),
+};
+
+// What is left of them.
+export const LOOSE_TOAST = sprite([
+  '.OOOOOOO.',
+  'OCcccccCO',
+  'OcbBBBBdO',
+  'OcBBBBBdO',
+  '.OcBBBdO.',
+  '.OcBBBdO.',
+  '.OcBBBdO.',
+  '.OCdddCO.',
+  '..OOOOO..',
+]);
+export const LID = sprite([
+  '......KKKKK......',
+  '......KFRRK......',
+  '..KKKKKKKKKKKKK..',
+  '.KssssSSSSSSSTTK.',
+  'KKKKKKKKKKKKKKKKK',
+]);
+export const BUN = sprite([
+  '...OOOOOO...',
+  '..O779777O..',
+  '.O79997777O.',
+  'O7999777778O',
+  'O77E777E778O',
+  'O87E777E788O',
+  'OddBBBBBBddO',
+  '.O88888888O.',
+  '..OOOOOOOO..',
+]);
 
 // What a slam sends along the counter, curling over as it comes.
 const WAVE = sprite([
@@ -276,10 +377,27 @@ export const BUTTER = sprite([
   '.KKKKKKKKKKK.',
 ]);
 
-function turns(image: Sprite) {
-  const all = [image];
-  while (all.length < 4) all.push(quarterTurn(all[all.length - 1]));
+const turned = new WeakMap<Sprite, Sprite[]>();
+/** A sprite and its three quarter turns, made once. */
+export function turns(image: Sprite) {
+  let all = turned.get(image);
+  if (!all) {
+    all = [image];
+    while (all.length < 4) all.push(quarterTurn(all[all.length - 1]));
+    turned.set(image, all);
+  }
   return all;
+}
+
+const flattened = new WeakMap<Sprite, Sprite>();
+/** With the air let out: every third row of it. */
+export function flat(image: Sprite) {
+  let low = flattened.get(image);
+  if (!low) {
+    low = sprite(image.rows.filter((_, row) => row % 3 === 1));
+    flattened.set(image, low);
+  }
+  return low;
 }
 
 /** Stands a row of columns on the counter: each one a height and what it is made of, tip first. */
@@ -293,11 +411,14 @@ function columns(width: number, heightAt: (x: number) => number, tall: number, k
 // The long ones, floated over like a grill: a bank of steam and a sheet of fire.
 const LONG_WIDTH = 72;
 const STEAM = columns(LONG_WIDTH, (x) => (x === 0 || x === LONG_WIDTH - 1 ? 2 : [4, 5, 6, 6, 6, 5, 4, 5, 5][x % 9]), 6, (fromTop, x) => (fromTop === 0 ? 'e' : fromTop === 1 ? 'w' : (x + fromTop) % 5 ? 's' : 'w'));
+// The kettle's flood: as long as a float will clear.
+const FLOOD_WIDTH = 120;
+const FLOOD = columns(FLOOD_WIDTH, (x) => (x === 0 || x === FLOOD_WIDTH - 1 ? 3 : [5, 6, 7, 7, 7, 6, 5, 6, 6][x % 9]), 7, (fromTop, x) => (fromTop === 0 ? 'e' : fromTop === 1 ? 'w' : (x + fromTop) % 5 ? 's' : 'w'));
 const FIRE = columns(LONG_WIDTH, (x) => (x === 0 || x === LONG_WIDTH - 1 ? 2 : [3, 4, 6, 5, 3, 2][x % 6]), 6, (fromTop) => (fromTop === 0 ? 'u' : fromTop === 1 ? 'e' : fromTop < 4 ? 'H' : 'F'));
 
 /** What a boss lobs. Each comes along the counter or overhead. */
 export type ShotKind = 'wave' | 'slice' | 'sliceHigh' | 'puff' | 'puffHigh' | 'fireball' | 'fireballHigh';
-export type ObstacleKind = ShotKind | 'steam' | 'fire' | 'knife' | 'knives' | 'toaster' | 'eq' | 'eqWide' | 'grill' | 'grillLong' | 'pan';
+export type ObstacleKind = ShotKind | 'steam' | 'flood' | 'fire' | 'knife' | 'knives' | 'toaster' | 'eq' | 'eqWide' | 'grill' | 'grillLong' | 'pan';
 
 export const OBSTACLE_SPRITES: Record<ObstacleKind, Sprite> = {
   knife: KNIFE,
@@ -316,6 +437,7 @@ export const OBSTACLE_SPRITES: Record<ObstacleKind, Sprite> = {
   fireballHigh: FIREBALL_HIGH,
   wave: WAVE,
   steam: STEAM,
+  flood: FLOOD,
   fire: FIRE,
 };
 
@@ -374,7 +496,7 @@ export function recolored(image: Sprite, swap: Record<string, string>) {
 export const COUNTER_NOTE = recolored(NOTE, { N: 'F', n: 'f', M: 'U' });
 
 export function isLong(kind: ObstacleKind | null) {
-  return kind === 'grill' || kind === 'grillLong' || kind === 'steam' || kind === 'fire';
+  return kind === 'grill' || kind === 'grillLong' || kind === 'steam' || kind === 'flood' || kind === 'fire';
 }
 
 /** Height of the topmost solid pixel in every column, used for pixel-accurate collisions. */
@@ -503,4 +625,14 @@ export function drawOutlined(ctx: CanvasRenderingContext2D, image: Sprite, x: nu
 
 export function drawSprite(ctx: CanvasRenderingContext2D, image: Sprite, x: number, y: number) {
   ctx.drawImage(paint(image), Math.round(x), Math.round(y));
+}
+
+/** The shape of a sprite in one colour. */
+export function drawSilhouette(ctx: CanvasRenderingContext2D, image: Sprite, x: number, y: number, color: string) {
+  ctx.fillStyle = color;
+  image.rows.forEach((row, rowIndex) => {
+    for (let column = 0; column < row.length; column += 1) {
+      if (row[column] !== '.') ctx.fillRect(Math.round(x) + column, Math.round(y) + rowIndex, 1, 1);
+    }
+  });
 }

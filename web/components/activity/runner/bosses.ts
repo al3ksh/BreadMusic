@@ -36,15 +36,22 @@ export type Boss = {
   low: ObstacleKind;
   high: ObstacleKind;
   long: ObstacleKind;
+  /** Seconds into its last scene at which something happens to it. The engine calls each one out. */
+  fall: number[];
   // Eight-beat phrases, written like the ones in engine.ts: 's' low shot, 'f' high shot to stay under,
   // 'v' long one, 'w' a slam that sends a wave along the counter. In capitals they are a volley: all
-  // loaded at once, then sent one by one.
+  // loaded at once, then sent one by one. The signatures have steps of their own: 'r' a slice out of a
+  // rain of them, 'W' a slam from off the top of the screen, 'V' a flood, and 'm' and 'M' a low and a
+  // high shot that do not show which they are until they are close.
   attacks: {
     /** What comes over from behind its door on the way in: one of each thing it does, slowly. */
     lair: string[];
-    calm: string[];
+    /** The first two attacks and the one before its signature: always the same, so they can be learned. */
+    script: [string, string, string];
+    /** What it is remembered for: once in the middle of the fight, and quicker and meaner at the end. */
+    signature: { calm: [string, string]; fury: [string, string] };
+    /** What an endless fight picks from. */
     volley: string[];
-    /** Once it has lost its temper, and for all of an endless fight. */
     fury: string[];
   };
 };
@@ -351,9 +358,13 @@ export const BOSSES: Boss[] = [
     low: 'slice',
     high: 'sliceHigh',
     long: 'fire',
+    // Jams, rattles, rattles harder, goes up, through the ceiling, loses a slice, and is heard coming back.
+    fall: [0.28, 0.75, 1.15, 1.6, 1.78, 2.2, 2.7],
     attacks: {
       lair: ['s...s...', 'f.s.f.s.', 's.s.f.s.'],
-      calm: ['s.s.s.s.', 's..s..s.', 's.f.s.s.', 'w...s.s.', 's.s.f.s.'],
+      script: ['s.s.s.s.', 's.f.s.s.', 'S.S.S.S.'],
+      // Fires the lot into the air, and comes down after them.
+      signature: { calm: ['....r.r.', 'r.r...W.'], fury: ['r.r.r.r.', 'r.fr..W.'] },
       volley: ['S.S.S.S.', 'S.S.S...'],
       fury: ['s.fs.fs.', 'w.fs.s..', 'S.FS.FS.', 'w.s.w.s.', 'S.S.S.S.'],
     },
@@ -365,9 +376,13 @@ export const BOSSES: Boss[] = [
     low: 'puff',
     high: 'puffHigh',
     long: 'steam',
+    // Hisses, blows its lid, is off, turns, turns again, and runs out of puff.
+    fall: [0.28, 0.65, 0.75, 1.6, 2.3, 3.1],
     attacks: {
       lair: ['s...f...', 'v....s..', 'v....fs.'],
-      calm: ['v....s..', 's.s.s.s.', 's.v.....', 'v....fs.', 'w...s.s.'],
+      script: ['v....fs.', 's.v.....', 'S.F.S.S.'],
+      // Boils over: one float, a breath, and another.
+      signature: { calm: ['.....V..', '..V.....'], fury: ['..V....V', '....V...'] },
       volley: ['S.S.S.S.', 'S.F.S.S.'],
       fury: ['v....fs.', 's.fs.fs.', 'S.FS.FS.', 'w.v.....', 's.s.s.s.'],
     },
@@ -379,9 +394,13 @@ export const BOSSES: Boss[] = [
     low: 'fireball',
     high: 'fireballHigh',
     long: 'fire',
+    // One burner out, two, three, and after a silence something inside starts to swell.
+    fall: [0.6, 1, 1.4, 2.5],
     attacks: {
       lair: ['s.f.s.f.', 'w...s.f.', 'v....fs.'],
-      calm: ['v....fs.', 's.fs.s..', 's.f.s.f.', 'w...fs..', 's.v.....'],
+      script: ['s.fs.s..', 'v....fs.', 'S.F.S.F.'],
+      // Shows the order on its burners, then plays it.
+      signature: { calm: ['........', 'm.M.m.m.'], fury: ['......m.', 'm.Mm.Mm.'] },
       volley: ['S.FS.FS.', 'S.F.S.F.'],
       fury: ['s.fs.fs.', 'w.fs.fs.', 'v....fs.', 'S.FS.FS.', 's.ff.s..'],
     },
