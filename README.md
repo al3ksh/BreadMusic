@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/readme-banner.png" alt="Bread Music banner" width="100%">
+<a href="https://breadmusic.aleksh.xyz"><img src="docs/readme/banner.svg" alt="Bread Music" width="100%"></a>
 
 ### A self-hosted Discord music bot that plays together with the whole room.
 
@@ -31,48 +31,47 @@ channel as a shared listening room: everyone sees the same player, queue and
 lyrics in Discord, in an Activity and on the web, and when the queue runs out
 the bot keeps going with music that fits the people in the room.
 
-<table>
-<tr>
-<td width="50%" valign="middle">
+<br>
 
-### 🎧 The Activity: a player inside the voice channel
+<img src="docs/readme/activity.webp" alt="The Bread Activity: dragging a song up the queue, finding a new one and opening karaoke" width="100%">
+
+### The Activity: a player inside the voice channel
 
 Open Bread from the voice channel's Activity shelf and everyone gets the same live
-player: artwork, seek bar, a shared queue you can drag into order, search,
-uploads, a radio tuner, the sound panel and karaoke lyrics.
+player: artwork, seek bar, a queue you drag into order, search, uploads, playlists,
+a radio tuner, the sound panel and karaoke. Click the cover and the lyrics take over
+the room.
 
 Permissions follow your server settings. Members without control still get the
 read-only view and can start a vote skip.
 
-</td>
-<td width="50%">
-<img src="web/public/assets/landing-preview/activity.png" alt="Bread Discord Activity player">
-</td>
-</tr>
+<br>
+
+<table>
 <tr>
 <td width="50%">
 <img src="web/public/assets/landing-preview/stats-overview.png" alt="Bread /stats overview image">
 </td>
 <td width="50%" valign="middle">
 
-### 📊 `/stats`: your server's listening history as a picture
+### `/stats`: your listening history as a picture
 
 One command renders a card for the server or for one member: plays and hours
-listened, top tracks and artists, where songs came from, the busiest hours and
-the arcade leaderboard. A menu under the image switches between the views.
+listened, top tracks and artists, the month so far, where songs came from, the
+busiest hours and the arcade leaderboard. A menu under the image switches views.
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="middle">
 
-### 🎰 The Arcade: something to do between songs
+### The Arcade: something to do between songs
 
 Slots, roulette, blackjack, rock-paper-scissors duels, dice and coin flips,
 rendered as animated cards and paid in **BREAD**, a play currency earned by
-listening, hourly rewards, shifts at the bakery and runs in the Activity's game. Spend it on new
-breads, a bakery, tiny crimes or a very silly stock market. It is never sold and
-never worth money.
+listening, hourly rewards and shifts at the bakery. Spend it on new breads, a
+bakery, tiny crimes or a very silly stock market, or type `all` and find out. It is
+never sold and never worth money.
 
 </td>
 <td width="50%">
@@ -81,32 +80,37 @@ never worth money.
 </tr>
 </table>
 
+<br>
+
+<img src="docs/readme/runner.webp" alt="The runner game: a loaf of bread jumps to the beat and beats a furious toaster" width="100%">
+
+### And there is a game in there
+
+A loaf of bread, a track that builds and drops like a real song, and kitchen
+appliances that would rather see you toasted. It waits in the Activity for the
+moments when nothing is playing, and good runs pay BREAD. The website hides a copy
+too, for anyone who catches enough falling bread.
+
+<br>
+
 ### And everything around it
 
 | | |
 | --- | --- |
-| ✨ **Autoplay that learns** | Likes, dislikes and skips shape what comes next. The next pick is ready before the queue ends, you can see it and reroll it, and recently played tracks stay out. |
-| 📻 **Live radio** | `/radio` finds stations by name, genre or country, or plays a stream or Radio Garden link. Starred stations come first everywhere. |
-| 🎚️ **Sound panel** | Presets like Bassboost and Nightcore, a 6-band EQ, speed and pitch. Save up to 15 of your own sounds. |
-| 💜 **Your library** | Liked tracks and personal playlists: save the queue, import from Spotify, YouTube or SoundCloud, share them with a code. |
-| 🎤 **Synced lyrics** | LRCLIB lyrics that follow the track, with autoscroll and a karaoke view in the Activity and dashboard. |
-| 🖥️ **Web dashboard** | Live player and queue, your library, the sound panel, history, uploads, server settings, DJ roles and the economy, updated over SSE. |
-| 🛡️ **Shared control** | Dashboard access levels, a DJ role, vote skip that stays in sync across Discord, the Activity and the web. |
-| 💾 **Survives restarts** | Queues, history, settings and taste profiles live in SQLite and come back after a redeploy. |
+| **Autoplay that learns** | Likes, dislikes and skips shape what comes next. The next pick is ready before the queue ends, you can see it and reroll it, and recently played tracks stay out. |
+| **Live radio** | `/radio` finds stations by name, genre or country, or plays a stream or Radio Garden link. Starred stations come first everywhere. |
+| **Sound panel** | Presets like Bassboost and Nightcore, a 6-band EQ, speed and pitch. Save up to 15 of your own sounds. |
+| **Your library** | Liked tracks and personal playlists: start one from nothing, save the queue, import from Spotify, YouTube or SoundCloud, share them with a code. |
+| **Synced lyrics** | LRCLIB lyrics that follow the track, with autoscroll and a karaoke view in the Activity and dashboard. |
+| **Web dashboard** | Live player and queue, your library, the sound panel, history, uploads, server settings, DJ roles and the economy, updated over SSE. |
+| **Shared control** | Dashboard access levels, a DJ role, vote skip that stays in sync across Discord, the Activity and the web. |
+| **Survives restarts** | Queues, history, settings and taste profiles live in SQLite and come back after a redeploy. |
 
 ---
 
 ## How it fits together
 
-```mermaid
-flowchart LR
-    D([Discord]) <-->|commands · events| B[Bread bot<br/>Node.js · API :3001]
-    B <-->|playback| L[Lavalink :2333<br/>YouTube · LavaSrc]
-    B <-->|OAuth · SSE| W[Next.js :3000<br/>landing · dashboard · Activity]
-    B --- S[(SQLite<br/>data/bread.sqlite)]
-    B -.->|similar music| Z[Deezer]
-    B -.->|optional| X[Gemini<br/>Spotify · LRCLIB]
-```
+<img src="docs/readme/flow.svg" alt="Discord talks to the Bread bot. The bot plays audio through Lavalink, serves the web app, keeps its data in SQLite and asks Deezer, LRCLIB, Spotify and Gemini about music." width="100%">
 
 | Component | What it does |
 | --- | --- |
@@ -331,7 +335,7 @@ every member counts as a DJ.
 | --- | --- |
 | `/lyrics [query]` | Lyrics for the current track or `artist - title` |
 | `/stats` | Overview, top, monthly recap, sources, rhythm and arcade views as an image |
-| `/slots` · `/roulette` · `/blackjack` · `/rps` · `/dice` · `/coinflip` | The Arcade |
+| `/slots` · `/roulette` · `/blackjack` · `/rps` · `/dice` · `/coinflip` | The Arcade. Bets take a number or `all` |
 | `/work` · `/hourly` · `/balance` · `/leaderboard` · `/bank` | Your BREAD |
 | `/shop` · `/bakery` · `/market` · `/lottery` | Ways to spend it, grow it or lose it slowly |
 | `/crime` · `/heist` · `/rob` | Ways to lose it faster; `/rob` only touches people who joined it |

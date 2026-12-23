@@ -120,3 +120,18 @@ with a local web dev server on port 3180: once plain, then with
 Self-hosted Manrope includes its OFL license. Starter cover art is from album
 metadata: [Not Like Us](https://music.apple.com/pl/album/not-like-us/1781353928?i=1781353929)
 and [BUBBLETEA](https://music.apple.com/pl/album/bubbletea/1633288384?i=1633289330).
+
+## README Graphics
+
+The repository README uses real recordings. Each script runs from `web/` and
+writes to `docs/readme/`:
+
+- `node preview/readme-activity.mjs` records `/activity/demo` (needs `next dev`
+  on port 3000 and ffmpeg) into `activity.webp`.
+- `node preview/readme-game.mjs` plays the runner engine into `runner.webp`.
+- `node preview/readme-banner.mjs` traces the wordmark and the toast from
+  `docs/readme-banner.png` into the animated `banner.svg`; `--check` also takes
+  screenshots into `.tmp/readme`.
+
+`node web/preview/stats-assets.cjs`, run from the root, renders the `/stats`
+images used by the landing and the README. `docs/readme/flow.svg` is edited by hand.

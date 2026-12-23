@@ -30,6 +30,7 @@ export const soundPresets = [
 export const statsViews = [
   { id: 'overview', label: 'Overview', description: 'Plays, time listened and the last 14 days', emoji: '📊' },
   { id: 'top', label: 'Top tracks & artists', description: 'Most played songs, artists and requesters', emoji: '🏆' },
+  { id: 'month', label: 'Monthly recap', description: 'This month so far: favourites, hours and best day', emoji: '🗓️' },
   { id: 'sources', label: 'Sources', description: 'Links, search, uploads, autoplay and platforms', emoji: '🔗' },
   { id: 'rhythm', label: 'Rhythm', description: 'Busiest hours and weekdays', emoji: '🕒' },
   { id: 'arcade', label: 'Arcade', description: 'Games, wins and BREAD', emoji: '🎰' },

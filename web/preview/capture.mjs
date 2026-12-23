@@ -1,7 +1,6 @@
 import { chromium } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 
 const base = process.env.PREVIEW_URL || 'http://127.0.0.1:3180';
 const dashboardOnly = process.argv.includes('--dashboard-only');
@@ -11,17 +10,12 @@ const assets = path.resolve(process.env.PREVIEW_ASSETS || 'public/assets/landing
 await fs.mkdir(assets, { recursive: true });
 const captures = path.resolve('../.tmp/landing-preview');
 await fs.mkdir(captures, { recursive: true });
-const require = createRequire(import.meta.url);
-const { renderArcadeImage } = require('../../src/games/arcadeRenderer');
-if (!dashboardOnly && !activityHeroOnly && !activityMobileOnly) await fs.writeFile(path.join(assets, 'arcade.png'), await renderArcadeImage({
-  type: 'slots', title: 'Slots', username: 'alex', status: 'JUST FOR FUN', detail: 'A little luck. No wager.',
-  data: { symbols: ['🍞', '🍒', '💎'] },
-  metrics: [{ label: 'BET', value: 'JUST FOR FUN' }, { label: 'RESULT', value: 'NO MATCH' }, { label: 'BALANCE', value: 'UNCHANGED' }],
-}));
 const songs = [
   ['instant-crush', 'Daft Punk Instant Crush', 'Instant Crush', 'Daft Punk', 337000],
   ['not-like-us', 'Kendrick Lamar Not Like Us', 'Not Like Us', 'Kendrick Lamar', 274000],
   ['bubbletea', 'Quebonafide BUBBLETEA', 'BUBBLETEA', 'Quebonafide', 284000],
+  ['less-i-know', 'Tame Impala The Less I Know The Better', 'The Less I Know The Better', 'Tame Impala', 216000],
+  ['new-gold', 'Gorillaz New Gold', 'New Gold', 'Gorillaz', 215000],
 ];
 for (const [id, query, , artist] of dashboardOnly ? [] : songs) {
   const destination = path.join(assets, `${id}.jpg`);
@@ -38,15 +32,15 @@ for (const [id, query, , artist] of dashboardOnly ? [] : songs) {
 const tracks = songs.map(([id, , title, author, duration], index) => ({
   title, author, duration, position: 82000, encoded: `demo-${id}`,
   uri: 'https://www.youtube.com/watch?v=a5uQMwRMHcs', artwork: `/assets/landing-preview/${id}.jpg`,
-  source: 'youtube', seekable: true, isStream: false, requester: index ? 'mika' : 'alex',
+  source: 'youtube', seekable: true, isStream: false, requester: ['alex', 'mika', 'theo', 'mika', 'alex'][index],
 }));
 const status = { connected: true, playing: true, paused: false, voiceChannelId: 'voice-1', voiceChannelName: 'listening room',
-  currentTrack: tracks[0], queueLength: 2, repeatMode: 'off', volume: 60, filters: null, autoplay: true, autoplayRateable: true, autoplayFeedback: 'like', autoplayNext: null,
+  currentTrack: tracks[0], queueLength: tracks.length - 1, repeatMode: 'off', volume: 60, filters: null, autoplay: true, autoplayRateable: true, autoplayFeedback: 'like', autoplayNext: null,
   sound: { preset: 'bassboost', eq: [4, 3, 1, 0, 0, 0], speed: 1, pitch: 1 }, voteSkip: null, sessionHistory: [], };
 // Made-up lines timed around the sample position so karaoke has something to follow.
 const syncedLyrics = ['[01:12.00] Turn the room into a chorus', '[01:20.00] Bread keeps everyone in sync', '[01:29.00] Let the next track find us', '[01:37.00] Pass the aux around the circle', '[01:45.00] Every voice gets a line'].join('\n');
 const lyrics = { id: 1, title: 'Instant Crush', artist: 'Daft Punk', album: null, duration: 337, instrumental: false, plainLyrics: syncedLyrics.replace(/\[[^\]]+\] /g, ''), syncedLyrics };
-const queue = { current: tracks[0], tracks: tracks.slice(1), total: 2, page: 0, totalPages: 1, revision: 'demo' };
+const queue = { current: tracks[0], tracks: tracks.slice(1), total: tracks.length - 1, page: 0, totalPages: 1, revision: 'demo' };
 const guildId = '123456789012345678';
 const browser = await chromium.launch();
 try {
