@@ -19,7 +19,11 @@ async function openIdleActivity(page: Page, breads: string[] = []) {
         authorize: async () => ({ code: 'test-code' }),
         authenticate: async () => ({ access_token: 'test-activity-token' }),
         openExternalLink: async () => ({ opened: true }),
-        setActivity: async (options) => options.activity,
+        setActivity: async (options) => {
+          const page = window as unknown as { __BREAD_TEST_PRESENCE__?: unknown[] };
+          (page.__BREAD_TEST_PRESENCE__ ??= []).push(options.activity);
+          return options.activity;
+        },
       },
     };
     const original = window.fetch.bind(window);
@@ -37,7 +41,7 @@ async function openIdleActivity(page: Page, breads: string[] = []) {
       return Promise.resolve(new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
     };
   }, { ...status, playing: false, currentTrack: null, queueLength: 0 });
-  await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><iframe title="Bread Activity" src="http://127.0.0.1:3100/activity?frame_id=test&instance_id=test&platform=desktop" style="width:100%;height:100vh;border:0"></iframe>');
+  await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><style>body { margin: 0 } iframe { display: block }</style><iframe title="Bread Activity" src="http://127.0.0.1:3100/activity?frame_id=test&instance_id=test&platform=desktop" style="width:100%;height:100vh;border:0"></iframe>');
   const activity = page.frameLocator('iframe[title="Bread Activity"]');
   await expect(activity.getByRole('heading', { name: 'Nothing is playing' })).toBeVisible({ timeout: 30_000 });
   return activity;
@@ -92,6 +96,24 @@ test('A song that starts mid-run waits for the run to end before taking the view
   await expect(runner).toHaveAttribute('data-state', 'over', { timeout: 30_000 });
   await expect(activity.locator('.activity-game-stage')).toHaveCount(0, { timeout: 5_000 });
   await expect(activity.getByRole('heading', { name: 'Test track' })).toBeVisible();
+});
+
+test('Discord hears how the run is going until a song takes over', async ({ page }) => {
+  const activity = await openIdleActivity(page);
+  const presence = () => page.frames().find((candidate) => candidate.url().includes('/activity'))?.evaluate(() => {
+    const last = (window as unknown as { __BREAD_TEST_PRESENCE__?: { type: number; details: string; state: string }[] }).__BREAD_TEST_PRESENCE__?.at(-1);
+    return last && `${last.type} ${last.details}: ${last.state}`;
+  });
+  await expect.poll(presence).toContain('2 Choosing the next track');
+  await activity.getByRole('button', { name: 'Play a round' }).click();
+  const runner = activity.locator('.activity-game-stage .activity-runner');
+  await expect(runner).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect.poll(presence, { timeout: 8_000 }).toBe('0 Toast run as Toast: On the way to the Toaster');
+  await expect(runner).toHaveAttribute('data-state', 'over', { timeout: 30_000 });
+  await expect.poll(presence, { timeout: 8_000 }).toMatch(/^0 Burnt to a crisp: \d+ points$/);
+  await startSong(page);
+  await expect.poll(presence, { timeout: 8_000 }).toContain('2 Test track');
 });
 
 test('A song that starts before a run returns to the player at once', async ({ page }) => {

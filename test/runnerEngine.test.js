@@ -62,7 +62,7 @@ function play(seed, { until, from = null, view = 250, tweak, pressAt = (event) =
 test('jumping on every beat clears any run without a scratch', () => {
   for (let seed = 0; seed < 25; seed += 1) {
     // Through all three bosses, on to where the endless tempo tops out and a lap beyond.
-    const { world, count } = play(seed, { until: 1472, view: seed % 2 ? 250 : 150 });
+    const { world, count } = play(seed, { until: engine.fightStart(4) + FOUGHT - FIGHT + 32, view: seed % 2 ? 250 : 150 });
     assert.equal(world.over, false, `seed ${seed} died at beat ${world.beat}`);
     assert.equal(count('hurt'), 0, `seed ${seed} was hit`);
     assert.equal(engine.accuracy(world), 100);
@@ -107,7 +107,7 @@ test('from every stop there is a count in, a fair fight and no shortcut to the s
       let first = Infinity;
       const { world, count, cues } = play(seed, {
         from,
-        until: from.beat + 290,
+        until: from.beat + (from.kind === 'door' ? FOUGHT - FIGHT + 16 : engine.roadStart(2) - engine.roadStart(1)),
         view: seed % 2 ? 250 : 150,
         tweak: ({ events }) => { for (const event of events) first = Math.min(first, event.pressBeat); },
       });
@@ -243,7 +243,11 @@ test('three bosses in turn, then furious ones in any order at a tempo with a cei
   }
   assert.ok(orders.size > 3);
   const beat = (section) => section * engine.BEATS_PER_SECTION;
-  assert.equal(engine.bpmAt(beat(engine.ENDLESS_SECTION) - 1), 172);
+  assert.equal(engine.bpmAt(engine.fightStart(2)), 172);
+  // A furious boss drags the song along, and lets go of it when it leaves.
+  assert.equal(engine.bpmAt(engine.fightStart(2) + 64), 182);
+  assert.equal(engine.bpmAt(FIGHT + 64), engine.bpmAt(FIGHT + 63) + 12);
+  assert.ok(engine.bpmAt(FOUGHT) < engine.bpmAt(FOUGHT - 1));
   assert.equal(engine.bpmAt(beat(engine.ENDLESS_SECTION)), 178);
   assert.equal(engine.bpmAt(beat(200)), 196);
   for (let at = 0; at < 1500; at += 7.3) assert.ok(Math.abs(engine.beatAtTime(engine.timeAtBeat(at)) - at) < 1e-6);
@@ -265,7 +269,7 @@ test('a fight opens, lets up at the end of each part and always leaves more open
     }
     assert.ok(count(signature.fury) > count(signature.calm), id);
     // A volley is all in capitals, and nothing on the way in is.
-    for (const phrase of [...attacks.volley, attacks.script[2]]) assert.match(phrase, /^[.SF]+$/);
+    for (const phrase of [...attacks.volley, attacks.script[2], attacks.rage[2]]) assert.match(phrase, /^[.SF]+$/);
     for (const phrase of attacks.lair) assert.doesNotMatch(phrase, /[SF]/, id);
   }
   for (let seed = 0; seed < 12; seed += 1) {
@@ -275,9 +279,9 @@ test('a fight opens, lets up at the end of each part and always leaves more open
       tweak: ({ boss, fight }) => {
         if (!boss || fight.lap !== boss.lap) return;
         const { phrases } = fight;
-        assert.equal(phrases.length, 12);
+        assert.equal(phrases.length, 16);
         assert.equal(phrases[0], OPENING);
-        assert.deepEqual([phrases[3], phrases[7], phrases[11]], RESTS);
+        assert.deepEqual([phrases[3], phrases[7], phrases[11], phrases[15]], RESTS);
         assert.equal(phrases[8], TURN);
         assert.ok(engine.openings(phrases) >= boss.maxHits + 3, `${boss.boss.id}: ${engine.openings(phrases)} for ${boss.maxHits}`);
         assert.ok(boss.maxHits >= 20);
@@ -292,12 +296,12 @@ test('the first three fights are always the same, with every step of them in its
   const layouts = BOSSES.map(() => new Set());
   for (const [seed, view] of [[1, 150], [2, 250], [3, 420]]) {
     for (const round of [0, 1, 2]) {
-      const start = (7 + round * 9) * engine.BEATS_PER_SECTION;
+      const start = engine.fightStart(round);
       const laid = new Map();
       let phrases = null;
       const from = round ? engine.lastStop({ beat: start + 4, toasted: [] }) : null;
       const { count } = play(seed, {
-        until: start + 96,
+        until: start + FOUGHT - FIGHT,
         view,
         from,
         tweak: ({ boss, fight, events }) => {
@@ -315,7 +319,7 @@ test('the first three fights are always the same, with every step of them in its
   // Without an end they are made up as they go.
   const endless = new Set();
   for (const seed of [1, 2, 3, 4]) {
-    const start = 34 * engine.BEATS_PER_SECTION;
+    const start = engine.fightStart(3);
     play(seed, { until: start + 4, from: engine.lastStop({ beat: start - 8, toasted: [0, 1, 2] }), tweak: ({ boss, fight }) => { if (boss) endless.add(`${boss.boss.id} ${fight.phrases.join('|')}`); } });
   }
   assert.ok(endless.size > 1);
@@ -347,21 +351,21 @@ test('a high shot is out of the way of whoever stands and square in the way of w
   assert.equal(at(60), false);
 });
 
-test('nobody misses the last trick: a boss keeps some of itself back until it is furious', () => {
+test('nobody misses the last trick: a boss keeps some of itself back until its signature comes round again', () => {
   for (const round of [0, 1, 2]) {
-    const start = (7 + round * 9) * engine.BEATS_PER_SECTION;
+    const start = engine.fightStart(round);
     let down = null;
     play(3, {
-      until: start + 96,
+      until: start + FOUGHT - FIGHT,
       from: round ? engine.lastStop({ beat: start + 4, toasted: [] }) : null,
       // One hit from the end from the start.
-      tweak: ({ boss }) => {
+      tweak: ({ boss, beat }) => {
         if (boss?.lap !== round) return;
-        if (boss.downAt === null) boss.hits = Math.max(boss.hits, Math.floor(boss.maxHits * (1 - engine.SECOND_WIND)));
+        if (boss.downAt === null) boss.hits = Math.max(boss.hits, boss.maxHits - Math.max(1, engine.keptBack(boss, beat)));
         else down ??= boss.downAt - start;
       },
     });
-    assert.ok(down > engine.FURIOUS_BEAT, `lap ${round}: down on ${down}`);
+    assert.ok(down > engine.LAST_TRICK_BEAT, `lap ${round}: down on ${down}`);
   }
 });
 
@@ -496,12 +500,12 @@ test('only bosses beaten before the first hit count as flawless', () => {
   assert.equal(world.flawless, 1);
 });
 
-test('a boss turns furious for the last part of its fight, and an endless one starts that way', () => {
+test('a boss turns furious for the back half of its fight, and an endless one starts that way', () => {
   const { cues } = play(3, { until: FOUGHT, tweak: ({ boss }) => { if (boss) boss.maxHits = 99; } });
   assert.equal(cues.filter(({ type }) => type === 'furious').length, 1);
   const rage = new Map();
   play(3, {
-    until: engine.ENDLESS_SECTION * engine.BEATS_PER_SECTION + 330,
+    until: engine.fightStart(3) + 100,
     tweak: ({ beat, boss }) => {
       if (boss?.downAt === null && !rage.get(boss.lap)?.furious) rage.set(boss.lap, { furious: boss.furious, into: beat - boss.section * engine.BEATS_PER_SECTION });
     },
@@ -553,7 +557,7 @@ test('every boss keeps its own tune, whichever lap it turns up in', () => {
   const tune = (section, boss) => Array.from({ length: 128 }, (_, step) => arrange(section * 128 + step, { boss, downAt: null }).filter(({ voice, layer }) => voice === 'lead' && layer === 'lead').map(({ midi }) => midi)).join();
   const ids = BOSSES.map(({ id }) => id);
   assert.equal(new Set(ids.map((id) => tune(7, id))).size, 3);
-  for (const id of ids) assert.equal(tune(16, id), tune(7, id));
+  for (const id of ids) assert.equal(tune(17, id), tune(7, id));
 });
 
 test('the music stops when a boss goes down and comes back as a fanfare', () => {
@@ -581,6 +585,7 @@ test('the band drops back while the boss is out of breath and plays higher once 
   assert.ok(bar(FIGHT + 24).length < bar(FIGHT + 16).length * 0.6);
   const lead = (beat) => bar(beat, 'lead').map(({ midi }) => midi);
   assert.deepEqual(lead(FIGHT + 64), lead(FIGHT).map((midi) => midi + 2));
+  assert.deepEqual(lead(FIGHT + 96), lead(FIGHT).map((midi) => midi + 4));
 });
 
 test('a boss calls its shots on the beat, in the rhythm they are to be jumped in', () => {
@@ -590,7 +595,7 @@ test('a boss calls its shots on the beat, in the rhythm they are to be jumped in
     const pressed = new Map();
     const fights = new Map();
     play(2, {
-      until: 32 * 28,
+      until: engine.roadStart(3),
       view,
       tweak: (world) => {
         const section = world.boss?.section ?? 'lair';
@@ -681,4 +686,34 @@ test('the door of a boss room passes the toast on the first beat of the fight an
   assert.ok(at(start + 16).from < 0 && at(start + 16).to > 300);
   assert.equal(at(end).to, engine.TOAST_CENTER);
   assert.equal(at(end + 2), null);
+});
+
+test('the words over what is not to be jumped come once, to whoever has never been past it', () => {
+  const { sayStayDown } = load('render');
+  const said = (far, until) => {
+    const heard = new Set();
+    play(2, { until, tweak: ({ events }) => { for (const event of events) if (sayStayDown(event, far)) heard.add(event.pressBeat); } });
+    return [...heard];
+  };
+  const [first, ...rest] = said(0, engine.fightStart(2));
+  assert.ok(first > FIGHT - engine.BEATS_PER_SECTION && first < FIGHT, `on ${first}`);
+  assert.deepEqual(rest, []);
+  // Burnt before it, they are still new. Once past it, never again.
+  assert.deepEqual(said(first - 1, FIGHT), [first]);
+  assert.deepEqual(said(first + 1, FIGHT), []);
+});
+
+test('a run tells the outside where it has got to, and only when that changes', () => {
+  const told = [];
+  const tell = (world) => {
+    const { stage, boss, beaten } = engine.reportOf(world);
+    const now = [stage, boss, beaten].filter((part) => part !== null).join(' ');
+    if (told.at(-1) !== now) told.push(now);
+  };
+  play(3, { until: engine.fightStart(3) + 4, tweak: tell });
+  assert.equal(told.shift(), 'road toaster 0');
+  assert.deepEqual(told, ['boss toaster 0', 'road kettle 1', 'boss kettle 1', 'road oven 2', 'boss oven 2', 'endless 3', told.at(-1)]);
+  assert.match(told.at(-1), /^boss \w+ 3$/);
+  const { world } = play(3, { until: 200, pressAt: () => null });
+  assert.deepEqual(engine.reportOf(world), { stage: 'over', boss: null, beaten: 0, score: world.score });
 });

@@ -4,7 +4,7 @@ import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, us
 import { Volume2, VolumeX } from 'lucide-react';
 import { DEFAULT_VOLUME, RunnerAudio, type RunnerSound } from './runner/audio';
 import { breadOf, BREADS, breadShadow, breadSprite, DEFAULT_BREAD, owns, type Bread, type RunnerRecord } from './runner/breads';
-import { accuracy, BEATS_PER_SECTION, bpmAt, createWorld, gliding, HIT_STOP, inFever, lap, lastStop, multiplier, press, release, sceneSongTime, step, type RunnerCue, type RunnerWorld, type Stop } from './runner/engine';
+import { accuracy, BEATS_PER_SECTION, bpmAt, createWorld, gliding, HIT_STOP, inFever, lap, lastStop, multiplier, press, release, reportOf, sceneSongTime, step, type RunnerCue, type RunnerReport, type RunnerWorld, type Stop } from './runner/engine';
 import { newGifts, readGifts, seeGifts } from './runner/gifts';
 import { applyCues, clearFx, createFx, drawScene, passedFurthest, shotCalls, smoulder, updateFx, type RunnerMode } from './runner/render';
 import { drawSprite, TOAST_HEIGHT, TOAST_WIDTH } from './runner/sprites';
@@ -136,6 +136,8 @@ type RunnerGameProps = {
   size: Size;
   onStart?: () => void;
   onModeChange?: (mode: RunnerMode) => void;
+  /** Told whenever a run gets somewhere new, with the bread it is run as and when it began. */
+  onReport?: (report: RunnerReport & { bread: string; startedAt: number }) => void;
   /** Escape while no run is going asks to leave the game. */
   onExit?: () => void;
   /** The bot is playing: the loop steps aside so the game does not talk over the song. */
@@ -145,7 +147,7 @@ type RunnerGameProps = {
   autoFocus?: boolean;
 };
 
-export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked = false, suspended = false, autoFocus = false }: RunnerGameProps) {
+export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onExit, ducked = false, suspended = false, autoFocus = false }: RunnerGameProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const boardRef = useRef<HTMLDivElement | null>(null);
   const screenRef = useRef<HTMLDivElement | null>(null);
@@ -157,6 +159,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
   const comboMultRef = useRef<HTMLElement | null>(null);
   const onStartRef = useRef(onStart);
   const onModeChangeRef = useRef(onModeChange);
+  const onReportRef = useRef(onReport);
   const onExitRef = useRef(onExit);
   const duckedRef = useRef(ducked);
   const suspendedRef = useRef(suspended);
@@ -191,8 +194,9 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
   useEffect(() => {
     onStartRef.current = onStart;
     onModeChangeRef.current = onModeChange;
+    onReportRef.current = onReport;
     onExitRef.current = onExit;
-  }, [onStart, onModeChange, onExit]);
+  }, [onStart, onModeChange, onReport, onExit]);
 
   useEffect(() => {
     duckedRef.current = ducked;
@@ -287,6 +291,8 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
     let far = readRecord().far;
     let furthest = false;
     let nextStop: Stop | null = null;
+    let startedAt = 0;
+    let reported = '';
 
     const changeMode = (next: RunnerMode) => {
       gameMode = next;
@@ -330,6 +336,14 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
       drawScene(ctx, { world, fx, mode: gameMode, width: view.width, height: view.height, reducedMotion: motionQuery.matches, countdown, far, newBest: beaten, bread: breadRef.current, unlocked });
     };
     redrawRef.current = draw;
+
+    const report = () => {
+      const now = reportOf(world);
+      const key = `${startedAt} ${now.stage} ${now.boss} ${now.beaten}`;
+      if (key === reported) return;
+      reported = key;
+      onReportRef.current?.({ ...now, bread: breadRef.current.name, startedAt });
+    };
 
     const finish = () => {
       audioRef.current?.stopMusic();
@@ -394,6 +408,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
         }
         if (gameMode === 'running' && world.spare <= 0 && !motionQuery.matches) smoulder(fx, world, viewRef.current.height, dt);
         showScore();
+        report();
       } else if (gameMode === 'resuming') {
         // Counts on the beats that lead up to where the run stopped, so it carries on in time.
         const before = Math.floor(world.beat - countdown);
@@ -427,6 +442,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onExit, ducked
 
     const begin = (from: Stop | null = null) => {
       world = createWorld(undefined, from);
+      startedAt = Date.now();
       far = Math.max(far, readRecord().far);
       furthest = false;
       unlocked = null;

@@ -50,6 +50,8 @@ export type Boss = {
     script: [string, string, string];
     /** What it is remembered for: once in the middle of the fight, and quicker and meaner at the end. */
     signature: { calm: [string, string]; fury: [string, string] };
+    /** Once it is furious: two to follow the roar, and one into its signature. Always the same as well. */
+    rage: [string, string, string];
     /** What an endless fight picks from. */
     volley: string[];
     fury: string[];
@@ -59,7 +61,7 @@ export type Boss = {
 /** It lands during the first beats, so its first shot comes late. */
 export const OPENING = '......s.';
 /** Out of breath at the end of each part of the fight: notes to hit back with, and once some butter. */
-export const RESTS = ['..n.n...', '..b.n...', '..n.n...'];
+export const RESTS = ['..n.n...', '..b.n...', '..n.n...', '..n.n...'];
 /** It roars, and comes down hard. */
 export const TURN = '....w.s.';
 
@@ -365,6 +367,7 @@ export const BOSSES: Boss[] = [
       script: ['s.s.s.s.', 's.f.s.s.', 'S.S.S.S.'],
       // Fires the lot into the air, and comes down after them.
       signature: { calm: ['....r.r.', 'r.r...W.'], fury: ['r.r.r.r.', 'r.fr..W.'] },
+      rage: ['s.fs.fs.', 's..s..s.', 'S.FS.FS.'],
       volley: ['S.S.S.S.', 'S.S.S...'],
       fury: ['s.fs.fs.', 'w.fs.s..', 'S.FS.FS.', 'w.s.w.s.', 'S.S.S.S.'],
     },
@@ -383,6 +386,7 @@ export const BOSSES: Boss[] = [
       script: ['v....fs.', 's.v.....', 'S.F.S.S.'],
       // Boils over: one float, a breath, and another.
       signature: { calm: ['.....V..', '..V.....'], fury: ['..V....V', '....V...'] },
+      rage: ['s.fs.fs.', 'v....fs.', 'S.FS.FS.'],
       volley: ['S.S.S.S.', 'S.F.S.S.'],
       fury: ['v....fs.', 's.fs.fs.', 'S.FS.FS.', 'w.v.....', 's.s.s.s.'],
     },
@@ -401,6 +405,7 @@ export const BOSSES: Boss[] = [
       script: ['s.fs.s..', 'v....fs.', 'S.F.S.F.'],
       // Shows the order on its burners, then plays it.
       signature: { calm: ['........', 'm.M.m.m.'], fury: ['......m.', 'm.Mm.Mm.'] },
+      rage: ['w.fs.fs.', 's.ff.fs.', 'S.FS.FS.'],
       volley: ['S.FS.FS.', 'S.F.S.F.'],
       fury: ['s.fs.fs.', 'w.fs.fs.', 'v....fs.', 'S.FS.FS.', 's.ff.s..'],
     },

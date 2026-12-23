@@ -30,13 +30,13 @@ import {
   inFever,
   isButtered,
   JAM_FLIGHT,
+  keptBack,
   lap,
   multiplier,
   noteLift,
   overheadBottom,
   PX_PER_BEAT,
   roadStart,
-  SECOND_WIND,
   sectionKind,
   TOAST_CENTER,
   TOAST_X,
@@ -558,6 +558,8 @@ function fromLair(event: RunnerEvent) {
 
 /** Beats there always are between a shot leaving and its jump, however close the boss stands. */
 const SHOT_NOTICE = 2;
+/** The beat the first shot of the run that is not to be jumped comes on, on the way to the first boss. */
+const FIRST_HIGH = fightStart(0) - BEATS_PER_SECTION + BOSSES[0].attacks.lair.join('').indexOf('f');
 
 /** Whether a boss sends it, rather than it standing on the counter. */
 function isSent(event: RunnerEvent, boss: Boss) {
@@ -678,6 +680,11 @@ function drawWings(ctx: CanvasRenderingContext2D, left: number, top: number, wid
   }
 }
 
+/** The very first shot that is not to be jumped says so in words, to whoever has never been past it. */
+export function sayStayDown({ pressBeat, resolved }: RunnerEvent, far: number) {
+  return pressBeat === FIRST_HIGH && far <= FIRST_HIGH && !resolved;
+}
+
 function drawShot(ctx: CanvasRenderingContext2D, scene: RunnerScene, event: RunnerEvent, kind: ShotKind) {
   const flight = shotFlight(scene, event);
   if (!flight) return;
@@ -702,8 +709,7 @@ function drawShot(ctx: CanvasRenderingContext2D, scene: RunnerScene, event: Runn
   }
   if (high && !secret) drawWings(ctx, left, top, image.width, reducedMotion || Math.floor(world.beat * 4) % 2 === 0);
   drawOutlined(ctx, image, left, top);
-  // On the way to the boss there is time to say what it means.
-  if (high && fromLair(event) && !event.resolved) {
+  if (sayStayDown(event, scene.far)) {
     const text = 'STAY DOWN';
     const x = Math.round(left + image.width / 2 - textWidth(text) / 2);
     ctx.fillStyle = '#0b0a12';
@@ -1010,7 +1016,7 @@ function drawBossBar(ctx: CanvasRenderingContext2D, scene: RunnerScene, theme: T
   // It fills as the boss lands.
   const filled = reducedMotion ? 1 : Math.min(1, (into - BOSS_LANDS) / 1.5);
   const share = (hits: number) => Math.round((full * filled * (boss.maxHits - hits)) / boss.maxHits);
-  const kept = boss.maxHits - Math.max(1, Math.floor(boss.maxHits * (1 - SECOND_WIND)));
+  const kept = keptBack(boss, world.beat);
   const remains = share(boss.hits);
   const age = world.songTime - boss.hitAt;
   ctx.fillStyle = '#0b0a12';
@@ -1030,8 +1036,8 @@ function drawBossBar(ctx: CanvasRenderingContext2D, scene: RunnerScene, theme: T
   ctx.fillRect(barLeft, top + 1, remains, 3);
   ctx.fillStyle = age < 0.08 ? '#ffffff' : '#ff9c80';
   ctx.fillRect(barLeft, top + 1, remains, 1);
-  // What it keeps back until it is furious.
-  if (!boss.furious && filled >= 1) {
+  // What it keeps back for later.
+  if (kept && filled >= 1) {
     ctx.fillStyle = '#0b0a12';
     ctx.fillRect(barLeft + share(boss.maxHits - kept), top, 1, 5);
   }

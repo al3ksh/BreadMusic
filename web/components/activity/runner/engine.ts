@@ -37,6 +37,8 @@ const SONG_BPM = 172;
 // Endless goes up a bigger step each time round to this. Much past it a held jump runs into the next press.
 const ENDLESS_STEP = 6;
 const MAX_BPM = 196;
+// A furious boss drags the whole song along with it.
+const RAGE_BPM = 10;
 
 // A quick, heavy arc, so jumps two beats apart still fit at full tempo.
 const GRAVITY = 1900;
@@ -81,8 +83,8 @@ const COUNTER_DAMAGE = 2;
 const JAM_DAMAGE = 2;
 /** Beats a thrown jar is in the air. */
 export const JAM_FLIGHT = 1;
-/** How much of all it leaves open in a fight a boss can take, first time and in the endless laps. */
-const TOUGHNESS: [number, number] = [0.86, 0.9];
+/** How much of all it leaves open in a fight a boss can take: the very first one, and all the others. */
+const TOUGHNESS: [number, number] = [0.88, 0.9];
 /** After a hit nothing can touch the toast for this long, enough to find the beat again. */
 export const HURT_SECONDS = 1.3;
 
@@ -105,8 +107,9 @@ const ROAD_POINTS = 250;
 const DOOR_JARS = 1;
 /** What floating over a long one takes off it: they come one at a time, so each has to count for more. */
 const LONG_DAMAGE = 2;
-/** Until it turns furious a boss keeps this much of itself back, so nobody misses its last trick. */
-export const SECOND_WIND = 0.2;
+/** Until it turns furious a boss keeps this much of itself back, and until its last trick this much. */
+export const SECOND_WIND = 0.5;
+export const LAST_STAND = 0.12;
 /** Beats after the band is back with nothing in them that can hurt: time to enjoy it. */
 export const REST_BEATS = 4;
 /** Beats a beaten boss is remembered for, even if the next road has begun. */
@@ -120,13 +123,17 @@ const FIGHT_PLAN = 16;
 export type SectionKind = 'intro' | 'verse' | 'chorus' | 'bridge' | 'breakdown' | 'drop' | 'lair' | 'boss';
 // The road to a boss is there to get ready on: jars of jam to pick up along it, then the lair, where
 // the boss's own shots come over from behind its door and a pat of butter waits in front of it.
-const SONG_CYCLE: SectionKind[] = ['verse', 'chorus', 'bridge', 'breakdown', 'drop', 'lair', 'boss', 'boss', 'boss'];
-/** Sections a fight lasts. The boss is winded at the end of each, and furious for the last. */
+const SONG_CYCLE: SectionKind[] = ['verse', 'chorus', 'bridge', 'breakdown', 'drop', 'lair', 'boss', 'boss', 'boss', 'boss'];
+/** Sections a fight lasts. The boss is winded at the end of each, and furious for the back half. */
 export const BOSS_SECTIONS = SONG_CYCLE.filter((kind) => kind === 'boss').length;
 const PHRASE_BEATS = 8;
 const PHRASES_PER_SECTION = BEATS_PER_SECTION / PHRASE_BEATS;
-/** Beats into a fight at which the boss turns furious: with the last breather nearly over. */
-export const FURIOUS_BEAT = (BOSS_SECTIONS - 1) * BEATS_PER_SECTION - 2;
+/** The section of a fight it is furious from. */
+export const FURIOUS_PART = 2;
+/** Beats into a fight at which the boss turns furious: with the breather before that nearly over. */
+export const FURIOUS_BEAT = FURIOUS_PART * BEATS_PER_SECTION - 2;
+/** Beats into a fight at which its signature comes for the second time: one phrase into the last section. */
+export const LAST_TRICK_BEAT = (BOSS_SECTIONS - 1) * BEATS_PER_SECTION + PHRASE_BEATS;
 
 export function sectionKind(section: number): SectionKind {
   return section <= 0 ? 'intro' : SONG_CYCLE[(section - 1) % SONG_CYCLE.length];
@@ -205,7 +212,8 @@ for (let section = 1; section <= MAX_SECTION; section += 1) {
 
 function bpmOfSection(section: number) {
   const climb = endless(section) ? ENDLESS_STEP * (lap(section) - ENDLESS_LAP + 1) : 0;
-  return Math.min(MAX_BPM, Math.min(SONG_BPM, START_BPM + BPM_STEP * Math.max(0, section)) + climb);
+  const rage = fightPart(section) >= FURIOUS_PART ? RAGE_BPM : 0;
+  return Math.min(MAX_BPM, Math.min(SONG_BPM, START_BPM + BPM_STEP * Math.max(0, section)) + climb + rage);
 }
 
 export function bpmAt(beat: number) {
@@ -467,14 +475,42 @@ function bossOf(world: RunnerWorld, round: number) {
   return world.bossOrder[round];
 }
 
+/** Where a run has got to, for anyone outside the game. Changes a few times a minute at most. */
+export type RunnerReport = {
+  stage: 'road' | 'boss' | 'endless' | 'over';
+  /** Who is being fought, or waits at the end of the road. */
+  boss: Boss['id'] | null;
+  beaten: number;
+  /** Only once it is over. */
+  score: number | null;
+};
+
+export function reportOf(world: RunnerWorld): RunnerReport {
+  const beaten = world.bossesBeaten;
+  if (world.over) return { stage: 'over', boss: null, beaten, score: world.score };
+  if (world.boss && world.boss.downAt === null) return { stage: 'boss', boss: world.boss.boss.id, beaten, score: null };
+  const round = lap(Math.floor(world.beat / BEATS_PER_SECTION));
+  // With this lap's boss down, the road that counts is the next one.
+  const next = world.boss?.lap === round ? round + 1 : round;
+  if (next >= ENDLESS_LAP) return { stage: 'endless', boss: null, beaten, score: null };
+  return { stage: 'road', boss: world.bossOrder[next].id, beaten, score: null };
+}
+
 /** Hits this close together read as one on the boss's health bar. */
 export const FLURRY_SECONDS = 0.8;
+
+/** How many hits a boss will not take yet, for having something left to show. */
+export function keptBack({ section, maxHits }: Pick<RunnerBoss, 'section' | 'maxHits'>, beat: number) {
+  const into = beat - section * BEATS_PER_SECTION;
+  const share = into < FURIOUS_BEAT ? SECOND_WIND : into < LAST_TRICK_BEAT ? LAST_STAND : 0;
+  return share && Math.min(maxHits - 1, Math.ceil(maxHits * share));
+}
 
 function hitBoss(world: RunnerWorld, cues: RunnerCue[], damage = 1) {
   const boss = world.boss;
   if (!boss || boss.downAt !== null) return;
   if (world.songTime - boss.hitAt > FLURRY_SECONDS) boss.hitsBefore = boss.hits;
-  const limit = boss.furious ? boss.maxHits : Math.max(1, Math.floor(boss.maxHits * (1 - SECOND_WIND)));
+  const limit = boss.maxHits - keptBack(boss, world.beat);
   boss.hits = Math.max(boss.hits, Math.min(limit, boss.hits + damage));
   boss.hitAt = world.songTime;
   if (boss.hits < boss.maxHits) {
@@ -673,16 +709,16 @@ function phrasesFor(world: RunnerWorld, section: number): Phrase[] {
 }
 
 /**
- * A fight from start to finish: it opens, plays, does its signature, then turns furious and does it
- * again. The first time a boss is met it always fights the same way, so it can be learned. An endless
- * one makes the rest up as it goes along.
+ * A fight from start to finish: it opens, plays, does its signature, then turns furious, goes all out
+ * and does it again. The first time a boss is met it always fights the same way, so it can be learned.
+ * An endless one makes the rest up as it goes along.
  */
 function fightOf(world: RunnerWorld, round: number) {
   if (world.fight?.lap === round) return world.fight.phrases;
-  const { script, signature, volley, fury } = bossOf(world, round).attacks;
+  const { script, signature, rage, volley, fury } = bossOf(world, round).attacks;
   const phrases: string[] = [];
   if (round < ENDLESS_LAP) {
-    phrases.push(OPENING, script[0], script[1], RESTS[0], script[2], ...signature.calm, RESTS[1], TURN, ...signature.fury, RESTS[2]);
+    phrases.push(OPENING, script[0], script[1], RESTS[0], script[2], ...signature.calm, RESTS[1], TURN, rage[0], rage[1], RESTS[2], rage[2], ...signature.fury, RESTS[3]);
   } else {
     // Never the same thing twice running.
     const add = (pool: string[]) => phrases.push(choose(world.random, pool.filter((phrase) => phrase !== phrases[phrases.length - 1])));
@@ -695,6 +731,8 @@ function fightOf(world: RunnerWorld, round: number) {
     add(fury);
     add(fury);
     phrases.push(RESTS[2]);
+    add(volley);
+    phrases.push(...signature.fury, RESTS[3]);
   }
   world.fight = { lap: round, phrases };
   return phrases;
@@ -709,11 +747,11 @@ export function openings(phrases: string[]) {
 function enterBoss(world: RunnerWorld, section: number) {
   const round = lap(section);
   const furious = endless(section);
-  const maxHits = Math.round(openings(fightOf(world, round)) * TOUGHNESS[furious ? 1 : 0]);
+  const maxHits = Math.round(openings(fightOf(world, round)) * TOUGHNESS[round > 0 ? 1 : 0]);
   world.boss = { boss: bossOf(world, round), section, lap: round, hits: 0, maxHits, hitAt: -Infinity, hitsBefore: 0, downAt: null, furious, jamAt: null, jams: 0 };
 }
 
-/** What a boss does by the beat: turns furious near the end, and takes a jar when it stops for breath. */
+/** What a boss does by the beat: turns furious half way, and takes a jar when it stops for breath. */
 function bossBeat(world: RunnerWorld, cues: RunnerCue[]) {
   const boss = world.boss;
   if (!boss || boss.downAt !== null) return;
@@ -847,7 +885,7 @@ function volleyOf(phrases: Phrase[], section: number, beat: number): Volley | un
   const from = group === 'SF' ? Math.floor((beat - start) / PHRASE_BEATS) * PHRASE_BEATS : 0;
   const to = group === 'SF' ? from + PHRASE_BEATS : steps.length;
   const beats = [...steps].flatMap((step, position) => (position >= from && position < to && group.includes(step) ? [start + position] : []));
-  return { first: beats[0], index: beats.indexOf(beat), count: beats.length, quick: endless(section) || fightPart(section) === BOSS_SECTIONS - 1 };
+  return { first: beats[0], index: beats.indexOf(beat), count: beats.length, quick: endless(section) || fightPart(section) >= FURIOUS_PART };
 }
 
 /** Lays out obstacles and notes ahead of the toast, far enough to fill the visible width. */

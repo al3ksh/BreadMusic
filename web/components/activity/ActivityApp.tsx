@@ -42,7 +42,7 @@ import { ActivityLyricsPanel } from '@/components/activity/ActivityLyricsPanel';
 import { ActivitySoundPanel } from '@/components/activity/ActivitySoundPanel';
 import { ActivityLibraryPanel } from '@/components/activity/ActivityLibraryPanel';
 import { activityRequest } from '@/lib/activity/transport';
-import { buildActivityRichPresence, type RichPresenceActivity } from '@/lib/activity/richPresence';
+import { buildActivityRichPresence, type GameReport, type RichPresenceActivity } from '@/lib/activity/richPresence';
 
 export type ActivitySdk = {
   ready: () => Promise<void>;
@@ -82,6 +82,7 @@ const ACTIVITY_GAME_KINDS = new Set<ActivityErrorKind>(['discord', 'lavalink', '
 const ACTIVITY_RECOVERABLE_KINDS = new Set<ActivityErrorKind>(['discord', 'lavalink']);
 // How long the "Burnt!" screen stays up before a song that started mid-run takes the view back.
 const GAME_HANDBACK_MS = 1400;
+const RICH_PRESENCE_GAP_MS = 4000;
 const BOT_UNREACHABLE_MESSAGE = 'Bread is not responding right now. Try again in a moment.';
 type ActivityPanel = 'queue' | 'search' | 'lyrics' | 'sound' | 'library' | null;
 const ACTIVITY_PANEL_TITLES: Record<Exclude<ActivityPanel, null>, string> = {
@@ -204,6 +205,9 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   const searchDebounceTimerRef = useRef<number | null>(null);
   const lastSearchRef = useRef<{ query: string; at: number } | null>(null);
   const lastRichPresenceRef = useRef('');
+  const richPresenceSentAtRef = useRef(0);
+  /** How the game is going, while it is open. */
+  const [gameReport, setGameReport] = useState<GameReport | null>(null);
   const lyricsRequestRef = useRef(0);
   // Track whose lyrics are already in state, so reopening lyrics or karaoke does not refetch them.
   const loadedLyricsUriRef = useRef('');
@@ -627,16 +631,27 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     const sdk = sdkRef.current;
     if (!sdk?.commands.setActivity) return;
 
-    const activity = buildActivityRichPresence(status, getClockPosition());
-    const serialized = JSON.stringify(activity);
-    if (serialized === lastRichPresenceRef.current) return;
-    lastRichPresenceRef.current = serialized;
-
-    void sdk.commands.setActivity({ activity }).catch((error) => {
-      lastRichPresenceRef.current = '';
-      console.warn('Could not update Discord Rich Presence:', error);
-    });
+    const send = () => {
+      const activity = buildActivityRichPresence(status, getClockPosition(), Date.now(), gameReport);
+      const serialized = JSON.stringify(activity);
+      if (serialized === lastRichPresenceRef.current) return;
+      lastRichPresenceRef.current = serialized;
+      richPresenceSentAtRef.current = Date.now();
+      void sdk.commands.setActivity?.({ activity }).catch((error) => {
+        lastRichPresenceRef.current = '';
+        console.warn('Could not update Discord Rich Presence:', error);
+      });
+    };
+    // Discord takes five of these in twenty seconds. In between only the latest is kept.
+    const wait = richPresenceSentAtRef.current + RICH_PRESENCE_GAP_MS - Date.now();
+    if (wait <= 0) {
+      send();
+      return;
+    }
+    const timer = window.setTimeout(send, wait);
+    return () => window.clearTimeout(timer);
   }, [
+    gameReport,
     getClockPosition,
     phase,
     richPresenceRevision,
@@ -1483,7 +1498,10 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     const apply = () => {
       flushSync(() => {
         setGameOpen(open);
-        if (!open) setGameMode('idle');
+        if (!open) {
+          setGameMode('idle');
+          setGameReport(null);
+        }
       });
       if (!open) trackArtRef.current?.focus({ preventScroll: true });
     };
@@ -1898,6 +1916,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
             ducked={hasTrack}
             suspended={Boolean(activePanel)}
             onModeChange={setGameMode}
+            onReport={setGameReport}
             onExit={closeGame}
           />
         </section>

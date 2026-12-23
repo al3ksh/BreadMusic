@@ -8,14 +8,14 @@
 // the combo strips it back down. The tune comes in early, so even a short first run gets to hear it.
 
 import type { BossId } from './bosses';
-import { BEATS_PER_SECTION, BOSS_SECTIONS, comeback, ENCORE_BEATS, fightPart, sectionKind, type SectionKind } from './engine';
+import { BEATS_PER_SECTION, comeback, ENCORE_BEATS, fightPart, FURIOUS_PART, sectionKind, type SectionKind } from './engine';
 
 export const STEPS_PER_BEAT = 4;
 const STEPS_PER_BAR = 16;
 const BARS_PER_SECTION = BEATS_PER_SECTION / 4;
 /** A boss is winded for the last bars of each part of its fight, and the band with it. */
 const BREATHER_BAR = 6;
-/** Semitones the whole song goes up by when a boss turns furious. */
+/** Semitones the whole song goes up by when a boss turns furious, and again for the last of the fight. */
 const FURIOUS_LIFT = 2;
 
 export type Layer = 'base' | 'groove' | 'lead' | 'full' | 'fever';
@@ -282,7 +282,7 @@ export function positionAt(step: number, fight?: Fight): SongPosition {
   const bar = Math.floor(whole / STEPS_PER_BAR) % BARS_PER_SECTION;
   const chord = PROGRESSIONS[kind][bar];
   const fighting = kind === 'boss';
-  const lift = fighting && fightPart(section) === BOSS_SECTIONS - 1 ? FURIOUS_LIFT : 0;
+  const lift = fighting ? FURIOUS_LIFT * Math.max(0, fightPart(section) - FURIOUS_PART + 1) : 0;
   return {
     section,
     kind,

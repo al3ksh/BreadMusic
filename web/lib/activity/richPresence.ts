@@ -1,4 +1,5 @@
 import type { PlayerStatus } from '@/lib/api';
+import type { RunnerReport } from '@/components/activity/runner/engine';
 
 const BREAD_ICON_URL = 'https://breadmusic.aleksh.xyz/assets/breadicon.png?v=3';
 const MAX_TEXT_LENGTH = 128;
@@ -9,7 +10,7 @@ export type RichPresenceActivity = {
   state: string;
   timestamps?: {
     start: number;
-    end: number;
+    end?: number;
   };
   assets: {
     large_image: string;
@@ -26,12 +27,45 @@ function presenceText(value: string | null | undefined, fallback: string) {
   return `${normalized.slice(0, MAX_TEXT_LENGTH - 1).trimEnd()}…`;
 }
 
+/** A run of the toast game, as reported by ActivityRunnerGame. */
+export type GameReport = RunnerReport & { bread: string; startedAt: number };
+
+const BOSS_NAMES = { toaster: 'the Toaster', kettle: 'the Kettle', oven: 'the Oven' };
+
+function toasted(count: number) {
+  return `${count} ${count === 1 ? 'boss' : 'bosses'} toasted`;
+}
+
+function buildGamePresence({ stage, boss, beaten, score, bread, startedAt }: GameReport): RichPresenceActivity {
+  const over = stage === 'over';
+  const tally = beaten > 0 ? `, ${toasted(beaten)}` : '';
+  const foe = boss ? BOSS_NAMES[boss] : 'a boss';
+  const state = over ? `${score} points${tally}`
+    : stage === 'boss' ? `Fighting ${foe}`
+      : stage === 'endless' ? `In Endless${tally}`
+        : `On the way to ${foe}`;
+  return {
+    type: 0,
+    details: over ? 'Burnt to a crisp' : presenceText(`Toast run as ${bread}`, 'Toast run'),
+    state,
+    ...(over ? {} : { timestamps: { start: Math.floor(startedAt / 1000) } }),
+    assets: {
+      large_image: BREAD_ICON_URL,
+      large_text: 'Bread Music Activity',
+    },
+    instance: true,
+  };
+}
+
 export function buildActivityRichPresence(
   status: PlayerStatus,
   position: number,
   now = Date.now(),
+  game: GameReport | null = null,
 ): RichPresenceActivity {
   const track = status.connected ? status.currentTrack : null;
+  // The song comes first: that is what others can join in on.
+  if (!track && game) return buildGamePresence(game);
 
   if (!track) {
     return {
