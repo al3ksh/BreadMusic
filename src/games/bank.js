@@ -9,7 +9,12 @@ const defaultEconomy = require('./economy');
 function createBank({ store = new FileStore('bank.json', {}), economy = defaultEconomy } = {}) {
   /** @returns {number} */
   const getSaved = (userId) => store.get(userId)?.saved || 0;
-  const setSaved = (userId, saved) => store.set(userId, { ...store.get(userId), saved });
+  const openedToday = (userId) => {
+    const day = new Date().toISOString().slice(0, 10);
+    const opened = store.get(userId)?.opened;
+    return opened?.day === day ? opened : { day, saved: getSaved(userId) };
+  };
+  const setSaved = (userId, saved) => store.set(userId, { ...store.get(userId), opened: openedToday(userId), saved });
 
   const summary = (userId) => ({ hand: economy.getBalance(userId), saved: getSaved(userId) });
 
@@ -46,7 +51,27 @@ function createBank({ store = new FileStore('bank.json', {}), economy = defaultE
       .slice(0, limit);
   }
 
-  return { getSaved, summary, deposit, withdraw, getLeaderboard };
+  /** The bot owner's view of everybody: what they own and how much of it is from today. */
+  function getAccounts() {
+    return getLeaderboard(Infinity).map(({ userId, balance }) => ({
+      userId,
+      balance,
+      saved: getSaved(userId),
+      today: economy.getChangeToday(userId) + getSaved(userId) - openedToday(userId).saved,
+    }));
+  }
+
+  /** Corrects what a player owns. What has to go is taken from the hand first, then from in here. */
+  function setTotal(userId, total) {
+    const { hand, saved } = summary(userId);
+    const change = Math.max(0, total) - hand - saved;
+    const fromBank = Math.max(0, -change - hand);
+    economy.addBalance(userId, change + fromBank);
+    if (fromBank > 0) setSaved(userId, saved - fromBank);
+    return Math.max(0, total);
+  }
+
+  return { getSaved, summary, deposit, withdraw, getLeaderboard, getAccounts, setTotal };
 }
 
 module.exports = { createBank, ...createBank() };

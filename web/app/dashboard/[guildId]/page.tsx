@@ -3,7 +3,7 @@ import { ArtworkImage } from '@/components/ArtworkImage';
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
-import { apiFetch, type GuildConfig, type PlayerStatus, type QueueTrack, type GuildHealth, type GuildInsights, type GuildInsightsRange, type EconomyLeaderboardEntry, type EconomyMember, type DashboardCapabilities, type HistoryPage, type LyricsResult, formatDuration, formatTrackLength } from '@/lib/api';
+import { apiFetch, type GuildConfig, type PlayerStatus, type QueueTrack, type GuildHealth, type GuildInsights, type GuildInsightsRange, type EconomyLeaderboardEntry, type DashboardCapabilities, type HistoryPage, type LyricsResult, formatDuration, formatTrackLength } from '@/lib/api';
 import { clockPosition, type SongClock } from '@/lib/playerClock';
 import { Search, ArrowLeft, X, Upload, FileAudio, Unplug } from 'lucide-react';
 import { useToast } from '@/components/ui/ToastProvider';

@@ -16,8 +16,19 @@ const RUN_DAILY_CAP = 360;
 
 const gamblingCooldowns = new Map();
 
+const today = () => new Date().toISOString().slice(0, 10);
+
 function getUserData(userId) {
-  return economyStore.get(userId, { balance: 0, lastHourly: 0 });
+  const data = economyStore.get(userId, { balance: 0, lastHourly: 0 });
+  // Every change starts here, so this is what the player had before the first one of the day.
+  if (data.opened?.day !== today()) data.opened = { day: today(), balance: data.balance };
+  return data;
+}
+
+/** How much more, or less, a player holds than at the start of the day (UTC). */
+function getChangeToday(userId) {
+  const data = getUserData(userId);
+  return data.balance - data.opened.balance;
 }
 
 function saveUserData(userId, data) {
@@ -111,7 +122,7 @@ function claimHourly(userId) {
 
 // Today's pay from one source, listening or runner; the stored day rolls over at midnight UTC.
 function paidToday(data, source) {
-  const day = new Date().toISOString().slice(0, 10);
+  const day = today();
   return data[source]?.day === day ? data[source] : { day, earned: 0 };
 }
 
@@ -177,6 +188,7 @@ module.exports = {
   rewardRun,
   getRunEarned,
   getLeaderboard,
+  getChangeToday,
   getUserData,
   checkGamblingCooldown,
   HOURLY_COOLDOWN,

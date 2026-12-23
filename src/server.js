@@ -4,8 +4,8 @@ const session = require('express-session');
 const cookieParser = require('cookie-parser');
 const { getConfig, setConfig, deleteConfig, isDJListening } = require('./state/guildConfig');
 const { getGuildInsights, getGuildHistory } = require('./state/analyticsStore');
-const { getBalance, addBalance, removeBalance, rewardRun } = require('./games/economy');
-const { getLeaderboard } = require('./games/bank');
+const { getBalance, rewardRun } = require('./games/economy');
+const { getLeaderboard, getAccounts, setTotal } = require('./games/bank');
 const {
   setAutoplay,
   addManualSeed,
@@ -614,10 +614,9 @@ function createApiServer(client) {
     requireTrustedOrigin,
     requireDashboardActionRateLimit,
     getGuildMembersSnapshot,
-    getBalance,
-    addBalance,
-    removeBalance,
     getLeaderboard,
+    getAccounts,
+    setTotal,
     getRequestUser,
     getOwnerId: () => fetchApplicationOwnerId(client),
   }));

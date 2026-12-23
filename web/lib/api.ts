@@ -284,12 +284,17 @@ export interface EconomyLeaderboardEntry {
   balance: number;
 }
 
-export interface EconomyMember {
+export interface EconomyPlayer {
   userId: string;
   username: string;
   displayName: string;
   avatar: string | null;
+  /** Everything they own, with what is in the bank. */
   balance: number;
+  saved: number;
+  /** How much of it is from today. */
+  today: number;
+  servers: string[];
 }
 
 export interface QueueTrack {

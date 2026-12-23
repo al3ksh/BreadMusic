@@ -46,6 +46,27 @@ test('the leaderboard counts what is in the bank', () => {
   assert.deepEqual(board, [{ userId: 'saver', balance: 1000 }, { userId: 'spender', balance: 900 }]);
 });
 
+test('the owner sees what everybody gained today and can correct it', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-06-10T20:00:00Z') });
+  const bank = createBank();
+  const account = () => bank.getAccounts().find((entry) => entry.userId === 'glitch');
+  economy.addBalance('glitch', 1000);
+  bank.deposit('glitch', 700);
+  assert.deepEqual(account(), { userId: 'glitch', balance: 1000, saved: 700, today: 1000 }, 'the bank does not hide anything');
+  t.mock.timers.setTime(Date.parse('2026-06-11T00:01:00Z'));
+  assert.equal(account().today, 0);
+  economy.addBalance('glitch', 50);
+  bank.withdraw('glitch', 100);
+  assert.equal(account().today, 50);
+  assert.equal(bank.setTotal('glitch', 400), 400);
+  assert.deepEqual(bank.summary('glitch'), { hand: 0, saved: 400 }, 'the hand goes first, then the bank');
+  assert.equal(account().today, -600);
+  bank.setTotal('glitch', 450);
+  assert.deepEqual(bank.summary('glitch'), { hand: 50, saved: 400 });
+  bank.setTotal('glitch', 0);
+  assert.equal(account().balance, 0);
+});
+
 test('amounts are read strictly', () => {
   assert.equal(parseAmount(' All '), 'all');
   assert.equal(parseAmount('1,500'), 1500);

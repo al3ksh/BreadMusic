@@ -93,22 +93,51 @@ test('the heart in the player saves the song to the library', async ({ page }) =
   expect(sent[0].path).toBe('library_like');
 });
 
-for (const canAdjust of [true, false]) {
-  test(canAdjust ? 'the bot owner can change balances' : 'other admins see the leaderboard and no way to change balances', async ({ page }) => {
-    await mockPanels(page);
-    let asked = 0;
-    await page.route('**/economy/leaderboard?*', (route) => json(route, {
-      canAdjust,
-      entries: [{ rank: 1, userId: '1', username: 'ada', displayName: 'Ada', avatar: null, balance: 1200 }],
-    }));
-    await page.route('**/economy/members?*', (route) => {
-      asked += 1;
-      return json(route, { members: [{ userId: '1', username: 'ada', displayName: 'Ada', avatar: null, balance: 1200 }] });
-    });
-    await page.goto(`/dashboard/${guildId}?view=economy`);
-    await expect(page.getByText('Ada', { exact: true })).toBeVisible();
-    await expect(page.getByText('Manage Balance')).toHaveCount(canAdjust ? 1 : 0);
-    if (canAdjust) await expect(page.getByText('Current balance for Ada')).toBeVisible();
-    else expect(asked).toBe(0);
+test('the bot owner finds a player from any server and changes their balance', async ({ page }) => {
+  await mockPanels(page);
+  const player = { userId: '100000000000000004', username: 'grace', displayName: 'Grace', avatar: null, balance: 900, saved: 300, today: 250, servers: ['Elsewhere'] };
+  const adjusted: unknown[] = [];
+  await page.route('**/economy/leaderboard?*', (route) => json(route, { canAdjust: true, entries: [] }));
+  await page.route('**/economy/players?*', (route) => {
+    const search = new URL(route.request().url()).searchParams.get('search') ?? '';
+    const players = 'grace'.includes(search) ? [player] : [];
+    return json(route, { players, total: players.length });
   });
-}
+  await page.route('**/economy/adjust', (route) => {
+    adjusted.push(route.request().postDataJSON());
+    player.balance = 400;
+    return json(route, { success: true, balance: 400 });
+  });
+  await page.goto(`/dashboard/${guildId}?view=economy`);
+  await page.getByRole('searchbox', { name: 'Search players' }).fill('nobody');
+  await expect(page.getByText('Nobody found')).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search players' }).fill('gra');
+  await page.getByRole('button', { name: /Grace.*Elsewhere.*900.*\+250 today/ }).click();
+  await expect(page.getByText('600 in hand, 300 in the bank.')).toBeVisible();
+  await page.getByRole('combobox', { name: 'Change' }).click();
+  await page.getByRole('option', { name: 'Remove' }).click();
+  await page.getByRole('spinbutton', { name: 'Amount' }).fill('500');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page.getByText('Grace now has 400 BREAD.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Grace.*400/ })).toBeVisible();
+  expect(adjusted).toEqual([{ userId: player.userId, mode: 'remove', amount: 500 }]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
+});
+
+test('other admins see the leaderboard and nothing about players elsewhere', async ({ page }) => {
+  await mockPanels(page);
+  let asked = 0;
+  await page.route('**/economy/leaderboard?*', (route) => json(route, {
+    canAdjust: false,
+    entries: [{ rank: 1, userId: '1', username: 'ada', displayName: 'Ada', avatar: null, balance: 1200 }],
+  }));
+  await page.route('**/economy/players?*', (route) => {
+    asked += 1;
+    return json(route, { players: [], total: 0 });
+  });
+  await page.goto(`/dashboard/${guildId}?view=economy`);
+  await expect(page.getByText('Ada', { exact: true })).toBeVisible();
+  await expect(page.getByText('Players on every server')).toHaveCount(0);
+  expect(asked).toBe(0);
+});

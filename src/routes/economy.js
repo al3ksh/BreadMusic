@@ -1,6 +1,9 @@
 // @ts-check
 const express = require('express');
 
+const PLAYERS_SHOWN = 50;
+const MAX_AMOUNT = 1_000_000_000;
+
 function createEconomyRouter({
   client,
   requireAuth,
@@ -9,10 +12,9 @@ function createEconomyRouter({
   requireTrustedOrigin,
   requireDashboardActionRateLimit,
   getGuildMembersSnapshot,
-  getBalance,
-  addBalance,
-  removeBalance,
   getLeaderboard,
+  getAccounts,
+  setTotal,
   getRequestUser,
   getOwnerId,
 }) {
@@ -70,81 +72,82 @@ function createEconomyRouter({
     }
   });
 
-  router.get('/api/guilds/:guildId/economy/members', requireAuth, requireGuildAdmin, requireBotOwner, async (req, res) => {
+  async function findUser(userId) {
+    return client.users.cache.get(userId) || client.users.fetch(userId).catch(() => null);
+  }
+
+  // Everybody with BREAD on any server. A search also finds members of this server who have none
+  // yet, and anybody at all by their Discord ID.
+  router.get('/api/guilds/:guildId/economy/players', requireAuth, requireGuildAdmin, requireBotOwner, async (req, res) => {
     try {
       const guild = client.guilds.cache.get(req.params.guildId);
       if (!guild) return res.status(404).json({ error: 'Guild not found' });
 
-      const requested = parseInt(req.query.limit, 10);
-      const limit = Number.isFinite(requested) ? Math.max(1, Math.min(300, requested)) : 100;
-      const members = await getGuildMembersSnapshot(guild);
+      const search = String(req.query.search || '').trim().toLowerCase().slice(0, 100);
+      const accounts = getAccounts();
+      const known = new Set(accounts.map((entry) => entry.userId));
+      const withoutBread = (userId) => ({ userId, balance: 0, saved: 0, today: 0 });
+      let members = new Map();
+      if (search) {
+        members = await getGuildMembersSnapshot(guild);
+        for (const id of members.keys()) if (!known.has(id)) accounts.push(withoutBread(id));
+        if (/^\d{17,20}$/.test(search) && !known.has(search) && !members.has(search)) accounts.push(withoutBread(search));
+      }
+      if (req.query.sort === 'today') accounts.sort((a, b) => b.today - a.today);
 
-      const list = [...members.values()]
-        .filter((member) => !member.user.bot)
-        .sort((a, b) => a.displayName.localeCompare(b.displayName))
-        .slice(0, limit)
-        .map((member) => ({
-          userId: member.id,
-          username: member.user.username,
-          displayName: member.displayName || member.user.username,
-          avatar: member.displayAvatarURL?.({ size: 64 }) || null,
-          balance: getBalance(member.id),
-        }));
-
-      res.json({ members: list });
+      const players = [];
+      let total = 0;
+      for (let at = 0; at < accounts.length && (search || players.length < PLAYERS_SHOWN); at += 25) {
+        const batch = accounts.slice(at, at + 25);
+        const users = await Promise.all(batch.map((entry) => findUser(entry.userId)));
+        batch.forEach((entry, index) => {
+          const user = users[index];
+          if (user?.bot) return;
+          // Somebody Discord does not know: only worth showing when they own something.
+          if (!user && entry.balance === 0) return;
+          const names = [members.get(entry.userId)?.displayName, user?.globalName, user?.username, entry.userId].filter(Boolean);
+          if (search && !names.some((name) => name.toLowerCase().includes(search))) return;
+          total += 1;
+          if (players.length >= PLAYERS_SHOWN) return;
+          players.push({
+            ...entry,
+            username: user?.username || entry.userId,
+            displayName: user?.globalName || user?.username || 'Unknown',
+            avatar: user?.displayAvatarURL?.({ size: 64 }) || null,
+            servers: [...client.guilds.cache.values()].filter((server) => server.members.cache.has(entry.userId)).map((server) => server.name),
+          });
+        });
+      }
+      res.json({ players, total: search ? total : accounts.length });
     } catch (err) {
-      console.error('Economy members error:', err);
-      res.status(500).json({ error: 'Failed to load members' });
+      console.error('Economy players error:', err);
+      res.status(500).json({ error: 'Failed to load players' });
     }
   });
 
   router.post('/api/guilds/:guildId/economy/adjust', requireAuth, requireGuildAdmin, requireBotOwner, requireTrustedOrigin, requireDashboardActionRateLimit, async (req, res) => {
     try {
-      const guild = client.guilds.cache.get(req.params.guildId);
-      if (!guild) return res.status(404).json({ error: 'Guild not found' });
-
       const userId = typeof req.body?.userId === 'string' ? req.body.userId.trim() : '';
       const mode = typeof req.body?.mode === 'string' ? req.body.mode : '';
-      const amount = parseInt(req.body?.amount, 10);
+      const amount = Number(req.body?.amount);
 
-      if (!userId) return res.status(400).json({ error: 'userId is required' });
+      if (!/^\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'userId is required' });
       if (!['add', 'remove', 'set'].includes(mode)) {
         return res.status(400).json({ error: 'mode must be add, remove or set' });
       }
-      if (!Number.isFinite(amount) || amount < 0) {
-        return res.status(400).json({ error: 'amount must be a non-negative number' });
+      if (!Number.isSafeInteger(amount) || amount < 0 || amount > MAX_AMOUNT) {
+        return res.status(400).json({ error: `amount must be a whole number up to ${MAX_AMOUNT}` });
       }
 
-      let member = guild.members.cache.get(userId);
-      if (!member) {
-        try {
-          member = await guild.members.fetch(userId);
-        } catch {
-          return res.status(404).json({ error: 'User not found in this guild' });
-        }
-      }
+      const user = await findUser(userId);
+      const current = getAccounts().find((entry) => entry.userId === userId)?.balance;
+      // An account can outlive the Discord user, and it still has to be possible to empty it.
+      if (!user && current === undefined) return res.status(404).json({ error: 'User not found' });
+      if (user?.bot) return res.status(400).json({ error: 'Cannot modify bot balances' });
 
-      if (member.user.bot) {
-        return res.status(400).json({ error: 'Cannot modify bot balances' });
-      }
-
-      let balance;
-      if (mode === 'add') {
-        balance = addBalance(userId, amount);
-      } else if (mode === 'remove') {
-        balance = removeBalance(userId, amount);
-      } else {
-        const current = getBalance(userId);
-        balance = addBalance(userId, amount - current);
-      }
-
-      res.json({
-        success: true,
-        userId,
-        mode,
-        amount,
-        balance,
-      });
+      const owned = current || 0;
+      const balance = setTotal(userId, mode === 'add' ? owned + amount : mode === 'remove' ? owned - amount : amount);
+      res.json({ success: true, userId, mode, amount, balance });
     } catch (err) {
       console.error('Economy adjust error:', err);
       res.status(500).json({ error: 'Failed to adjust balance' });
