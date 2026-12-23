@@ -26,6 +26,7 @@ async function mockLibraryApi(page: Page) {
     playlists: [{ id: 'pl-1', name: 'Road trip', tracks: [entry('id:r1', 'Highway'), entry('id:r2', 'Night drive')] }] as Playlist[],
     played: [] as { playlistId: string; shuffle: boolean }[],
     imported: [] as string[],
+    removed: null as { entry: Entry; index: number } | null,
     dislikes: {
       artists: [{ artistKey: 'nickelback', author: 'Nickelback', tracks: 0 }],
       tracks: [
@@ -86,12 +87,27 @@ async function mockLibraryApi(page: Page) {
         state.playlists.unshift(playlist);
         return json(route, { success: true, playlist: summary(playlist), added: 1, skipped: 0 });
       }
-      const match = rest.match(/^\/playlists\/([^/]+)(?:\/(remove|delete|share))?$/);
+      const match = rest.match(/^\/playlists\/([^/]+)(?:\/(remove|restore|move|rename|delete|share))?$/);
       const playlist = match && state.playlists.find((item) => item.id === match[1]);
       if (match && playlist) {
         if (match[2] === 'remove') {
-          playlist.tracks.splice(body.index, 1);
+          const [gone] = playlist.tracks.splice(body.index, 1);
+          state.removed = { entry: gone, index: body.index };
           return json(route, { success: true, playlist });
+        }
+        if (match[2] === 'restore' && state.removed) {
+          playlist.tracks.splice(state.removed.index, 0, state.removed.entry);
+          return json(route, { success: true, playlist });
+        }
+        if (match[2] === 'move') {
+          const moved = playlist.tracks.find((track) => track.key === body.key)!;
+          playlist.tracks = playlist.tracks.filter((track) => track !== moved);
+          playlist.tracks.splice(body.to, 0, moved);
+          return json(route, { success: true, playlist });
+        }
+        if (match[2] === 'rename') {
+          playlist.name = body.name;
+          return json(route, { success: true, playlist: summary(playlist) });
         }
         if (match[2] === 'share') {
           playlist.shareCode = body.enabled === false ? null : 'BRD2345K';
@@ -166,7 +182,7 @@ test('listeners play, import and curate their own library', async ({ page }) => 
   await panel.getByRole('button', { name: 'Open Road trip' }).click();
   await expect(panel.getByText('Night drive')).toBeVisible();
   await panel.getByRole('button', { name: 'Remove Highway' }).click();
-  await expect(panel.getByText('Highway')).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Remove Highway' })).toHaveCount(0);
   await expect(panel.getByText('1 track', { exact: true })).toBeVisible();
 
   await panel.getByRole('button', { name: 'Share Road trip' }).click();
@@ -181,6 +197,45 @@ test('listeners play, import and curate their own library', async ({ page }) => 
   await panel.getByRole('button', { name: 'Confirm deleting Road trip' }).click();
   await expect(panel.getByRole('button', { name: 'Open Liked' })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Open Road trip' })).toHaveCount(0);
+});
+
+test('a playlist can be renamed, reordered, and a removed track comes back', async ({ page }) => {
+  const state = await mockLibraryApi(page);
+  const activity = await openActivity(page);
+  const titles = () => state.playlists[0].tracks.map((track) => track.title);
+
+  await activity.getByRole('button', { name: 'Library', exact: true }).click();
+  const panel = activity.getByRole('complementary', { name: 'library panel' });
+  await panel.getByRole('button', { name: 'Open Road trip' }).click();
+  await expect(panel.getByText('7 min')).toBeVisible();
+
+  await panel.getByRole('button', { name: 'Rename Road trip' }).click();
+  await panel.getByRole('textbox', { name: 'Playlist name' }).fill('Late road');
+  await panel.getByRole('textbox', { name: 'Playlist name' }).press('Enter');
+  await expect(panel.getByText('Late road', { exact: true })).toBeVisible();
+
+  await panel.getByRole('button', { name: 'More options for Night drive' }).click();
+  await activity.getByRole('menuitem', { name: 'Move up' }).click();
+  await expect(activity.getByRole('menu')).toHaveCount(0);
+  await expect.poll(titles).toEqual(['Night drive', 'Highway']);
+  await expect(panel.locator('.activity-history-row').first()).toContainText('Night drive');
+
+  await panel.getByRole('button', { name: 'Remove Night drive' }).click();
+  await expect(panel.locator('.activity-history-row')).toHaveCount(1);
+  await panel.getByRole('button', { name: 'Undo' }).click();
+  await expect(panel.locator('.activity-history-row').first()).toContainText('Night drive');
+  await expect(panel.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+
+  await panel.getByRole('button', { name: 'More options for Night drive' }).click();
+  await activity.getByRole('menuitem', { name: 'Queue from here' }).click();
+  await expect.poll(() => state.played.at(-1)).toEqual({ playlistId: 'pl-1', shuffle: false, fromKey: 'id:r2' });
+
+  // Deleting from the list asks once more, in the menu itself.
+  await panel.getByRole('button', { name: 'Back to library' }).click();
+  await panel.getByRole('button', { name: 'Open Late road' }).click({ button: 'right' });
+  await activity.getByRole('menuitem', { name: 'Delete playlist' }).click();
+  await activity.getByRole('menuitem', { name: 'Click again to delete' }).click();
+  await expect(panel.getByRole('button', { name: 'Open Late road' })).toHaveCount(0);
 });
 
 test('the Disliked list blocks, unblocks and undoes dislikes', async ({ page }) => {

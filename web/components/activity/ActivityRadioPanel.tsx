@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { ChevronDown, Play, Radio, Search, Star } from 'lucide-react';
+import { ChevronDown, ExternalLink, Play, Radio, Search, Star } from 'lucide-react';
 import { ActivitySpinner } from '@/components/activity/ActivityArtwork';
-import type { LibrarySnapshot, RadioStation } from '@/components/activity/ActivityLibraryPanel';
-
-type LibraryRequest = <T>(path: string, body?: Record<string, unknown>) => Promise<T>;
+import { hasTrackLink, useActivityMenu } from '@/components/activity/ActivityMenu';
+import type { LibraryRequest, LibrarySnapshot, RadioStation } from '@/components/activity/ActivityLibraryPanel';
 
 type ActivityRadioPanelProps = {
   canQueue: boolean;
@@ -13,6 +12,7 @@ type ActivityRadioPanelProps = {
   libraryRequest: LibraryRequest;
   onPlay: (station: RadioStation) => Promise<boolean>;
   onLibraryChange: () => void;
+  openLink: (url: string) => unknown;
   notify: (message: string, tone: 'success' | 'error' | 'info') => void;
 };
 
@@ -35,8 +35,10 @@ export function ActivityRadioPanel({
   libraryRequest,
   onPlay,
   onLibraryChange,
+  openLink,
   notify,
 }: ActivityRadioPanelProps) {
+  const menu = useActivityMenu();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<RadioStation[]>([]);
   const [searchedQuery, setSearchedQuery] = useState<string | null>(null);
@@ -116,7 +118,19 @@ export function ActivityRadioPanel({
   const renderStation = (station: RadioStation, index: number) => {
     const isSaved = savedIds.has(station.id);
     return (
-      <div key={station.id} className="activity-search-result activity-card" style={{ '--stagger-index': Math.min(index, 12) } as CSSProperties}>
+      <div
+        key={station.id}
+        className="activity-search-result activity-card"
+        style={{ '--stagger-index': Math.min(index, 12) } as CSSProperties}
+        {...menu.menuProps(() => ({
+          title: station.name,
+          groups: [[
+            canQueue && { label: 'Tune in', icon: Play, onSelect: () => play(station) },
+            { label: isSaved ? 'Remove from your stations' : 'Save station', icon: Star, onSelect: () => toggleSaved(station) },
+            hasTrackLink(station.homepage) && { label: 'Open website', icon: ExternalLink, onSelect: () => openLink(station.homepage) },
+          ]],
+        }))}
+      >
         <div className="activity-queue-art"><Radio size={15} /></div>
         <span><strong>{station.name}</strong><small>{describeStation(station)}</small></span>
         <div className="activity-search-actions">

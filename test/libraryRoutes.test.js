@@ -157,6 +157,54 @@ test('the current track is added to a playlist, removed and the playlist deleted
   });
 });
 
+test('playlists are renamed and reordered, and a track comes back after an undo', async () => {
+  await withApp({ queue: [track('Next', 'next0000001')] }, async ({ get, post }) => {
+    const { body: { playlist } } = await post('/library/playlists', { name: 'Evening', from: 'queue' });
+    const base = `/library/playlists/${playlist.id}`;
+    assert.equal((await post(`${base}/rename`, { name: 'Night' })).body.playlist.name, 'Night');
+    assert.equal((await post(`${base}/rename`, { name: '' })).status, 400);
+    assert.equal((await post('/library/playlists/nope/rename', { name: 'x' })).status, 404);
+
+    const { body: { tracks } } = await get(base);
+    const moved = await post(`${base}/move`, { key: tracks[1].key, to: 0 });
+    assert.deepEqual(moved.body.playlist.tracks.map((entry) => entry.title), ['Next', 'Now']);
+    assert.equal(moved.body.playlist.tracks[0].encoded, undefined);
+    assert.equal((await post(`${base}/move`, { key: 'nope', to: 0 })).status, 404);
+
+    await post(`${base}/remove`, { index: 0 });
+    assert.deepEqual((await post(`${base}/restore`)).body.playlist.tracks.map((entry) => entry.title), ['Next', 'Now']);
+    assert.equal((await post(`${base}/restore`)).status, 409);
+  });
+});
+
+test('a waiting or saved track is added by its link without asking Lavalink', async () => {
+  await withApp({ queue: [track('Next', 'next0000001')] }, async ({ get, post, player, calls }) => {
+    const uri = 'https://www.youtube.com/watch?v=next0000001';
+    const created = await post('/library/playlists', { name: 'One', from: 'uri', uri });
+    assert.equal(created.body.added, 1);
+    player.queue.tracks.length = 0;
+    const other = await post('/library/playlists', { name: 'Two', from: 'empty' });
+    assert.equal((await post(`/library/playlists/${other.body.playlist.id}/add`, { from: 'uri', uri })).body.added, 1);
+    assert.equal((await post('/library/liked/add', { uri })).body.liked, true);
+    assert.deepEqual(calls.filter(([name]) => name === 'search'), []);
+
+    const { body: { liked } } = await get('/library');
+    await post('/library/liked/remove', { key: liked[0].key });
+    assert.deepEqual((await post('/library/liked/restore')).body.liked.map((entry) => entry.title), ['Next']);
+  });
+});
+
+test('a playlist can be queued from one of its tracks down', async () => {
+  await withApp({ queue: ['b', 'c'].map((id) => track(id, `queued0000${id}`)) }, async ({ get, post, player }) => {
+    const { body: { playlist } } = await post('/library/playlists', { name: 'Evening', from: 'queue' });
+    const { body: { tracks } } = await get(`/library/playlists/${playlist.id}`);
+    player.queue.tracks.length = 0;
+    assert.equal((await post('/player/library', { playlistId: playlist.id, fromKey: tracks[1].key })).body.count, 2);
+    assert.deepEqual(player.queue.tracks.map((entry) => entry.info.title), ['b', 'c']);
+    assert.equal((await post('/player/library', { playlistId: playlist.id, fromKey: 'nope' })).status, 404);
+  });
+});
+
 test('saving with nothing playing is a readable 409', async () => {
   await withApp({ current: null }, async ({ post }) => {
     const result = await post('/library/playlists', { name: 'Empty', from: 'current' });

@@ -77,13 +77,18 @@ function createLibraryRouter({
     return res.json({ ...playlist, tracks: playlist.tracks.map(publicEntry) });
   });
 
-  // History rows only keep a link, so a single track is loaded back through Lavalink.
+  // The Activity only knows a track's link. What plays, waits or is saved already is at hand;
+  // anything else (history, search results) is loaded back through Lavalink.
   async function resolveSingle(req, res) {
     const uri = typeof req.body?.uri === 'string' ? req.body.uri.trim() : '';
     if (!isPlaylistUrl(uri)) {
       res.status(400).json({ error: 'This track has no link to save.' });
       return null;
     }
+    const known = sourceTracks(req.params.guildId, 'queue').find((track) => track.info?.uri === uri && library.canSaveTrack(track));
+    if (known) return known;
+    const saved = library.findSavedByUri(userIdOf(req), uri);
+    if (saved) return library.entryToTrack(saved, null);
     const node = getUsableNode(client);
     if (!node) {
       res.status(503).json({ error: 'No Lavalink node available' });
@@ -141,9 +146,19 @@ function createLibraryRouter({
     return res.json({ success: true, ...userTaste.getDislikes(userIdOf(req)) });
   });
 
-  router.post(`${base}/playlists`, ...mutate, (req, res) => {
+  router.post(`${base}/liked/restore`, ...mutate, (req, res) => {
+    if (!library.restoreRemoved(userIdOf(req), library.LIKED_ID)) return res.status(409).json({ error: 'That track cannot be put back.' });
+    return res.json({ success: true, ...publicSnapshot(library.getLibrarySnapshot(userIdOf(req))) });
+  });
+
+  router.post(`${base}/playlists`, ...mutate, async (req, res) => {
     const from = req.body?.from;
-    const tracks = sourceTracks(req.params.guildId, from);
+    let tracks = sourceTracks(req.params.guildId, from);
+    if (from === 'uri') {
+      const track = await resolveSingle(req, res);
+      if (!track) return undefined;
+      tracks = [track];
+    }
     if ((from === 'current' || from === 'queue') && tracks.length === 0) {
       return res.status(409).json({ error: 'Nothing is playing right now.' });
     }
@@ -167,13 +182,39 @@ function createLibraryRouter({
     return res.json({ success: true, playlist: result.playlist, added: result.added, skipped: result.skipped });
   });
 
+  const sendPlaylist = (req, res) => {
+    const playlist = library.getPlaylist(userIdOf(req), req.params.playlistId);
+    return res.json({ success: true, playlist: { ...playlist, tracks: playlist.tracks.map(publicEntry) } });
+  };
+
   router.post(`${base}/playlists/:playlistId/remove`, ...mutate, (req, res) => {
     const index = Number(req.body?.index);
     if (!library.removeFromPlaylist(userIdOf(req), req.params.playlistId, index)) {
       return res.status(404).json({ error: 'Track not found in this playlist.' });
     }
-    const playlist = library.getPlaylist(userIdOf(req), req.params.playlistId);
-    return res.json({ success: true, playlist: { ...playlist, tracks: playlist.tracks.map(publicEntry) } });
+    return sendPlaylist(req, res);
+  });
+
+  router.post(`${base}/playlists/:playlistId/restore`, ...mutate, (req, res) => {
+    if (!library.restoreRemoved(userIdOf(req), req.params.playlistId)) return res.status(409).json({ error: 'That track cannot be put back.' });
+    return sendPlaylist(req, res);
+  });
+
+  router.post(`${base}/playlists/:playlistId/move`, ...mutate, (req, res) => {
+    const key = typeof req.body?.key === 'string' ? req.body.key : '';
+    if (!library.moveInPlaylist(userIdOf(req), req.params.playlistId, key, Number(req.body?.to))) {
+      return res.status(404).json({ error: 'Track not found in this playlist.' });
+    }
+    return sendPlaylist(req, res);
+  });
+
+  router.post(`${base}/playlists/:playlistId/rename`, ...mutate, (req, res) => {
+    const result = library.renamePlaylist(userIdOf(req), req.params.playlistId, req.body?.name);
+    if (!result.ok) {
+      const missing = result.reason === 'missing';
+      return res.status(missing ? 404 : 400).json({ error: missing ? ADD_FAILURES.missing : CREATE_FAILURES[result.reason], reason: result.reason });
+    }
+    return res.json({ success: true, playlist: result.playlist });
   });
 
   router.post(`${base}/playlists/:playlistId/delete`, ...mutate, (req, res) => {

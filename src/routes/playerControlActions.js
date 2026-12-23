@@ -193,6 +193,21 @@ function createControlActions({
       }
       return res.json({ success: true, position });
     },
+    // Plays a waiting track straight away. The link guards against a queue that has moved on since.
+    async jump({ req, res, player }) {
+      const index = parseInt(req.body.index, 10);
+      const track = player.queue.tracks[index];
+      if (!track) return res.status(400).json({ error: 'Invalid index' });
+      if (typeof req.body.uri === 'string' && req.body.uri !== (track.info?.uri || '')) {
+        return res.status(409).json({ error: 'The queue has just changed. Try again.' });
+      }
+      player.queue.tracks.splice(index, 1);
+      player.queue.tracks.unshift(track);
+      if (player.queue.current) await player.skip();
+      else await player.play();
+      await client.musicUI?.refresh(player).catch(() => {});
+      return undefined;
+    },
     async move({ req, res, player }) {
       const from = parseInt(req.body.from, 10);
       const to = parseInt(req.body.to, 10);

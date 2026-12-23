@@ -217,6 +217,20 @@ test('remove and move check their indexes against the queue', async () => {
   });
 });
 
+test('jump plays a waiting track now, unless the queue has moved on', async () => {
+  await withPlayerApp({ queue: ['One', 'Two', 'Three'].map(track) }, async ({ post, player, calls }) => {
+    assert.equal((await post('jump', { index: 9 })).status, 400);
+    assert.equal((await post('jump', { index: 1, uri: 'https://youtu.be/One' })).status, 409);
+    assert.equal(calls.includes('skip'), false);
+    assert.equal((await post('jump', { index: 1, uri: 'https://youtu.be/Two' })).status, 200);
+    assert.deepEqual(player.queue.tracks.map((entry) => entry.info.title), ['Two', 'One', 'Three']);
+    assert.ok(calls.indexOf('skip') < calls.indexOf('saved'));
+  });
+  await withPlayerApp({ queue: [track('One')], privileged: false }, async ({ post }) => {
+    assert.equal((await post('jump', { index: 0 })).status, 403);
+  });
+});
+
 test('seek refuses bad positions and tracks that cannot seek', async () => {
   await withPlayerApp({}, async ({ post, calls }) => {
     assert.equal((await post('seek', { position: -5 })).status, 400);

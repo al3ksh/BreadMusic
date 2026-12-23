@@ -75,7 +75,8 @@ test('playlists and single tracks play from the dashboard library', async ({ pag
   await page.getByRole('button', { name: 'Shuffle Road trip' }).click();
   await expect(page.getByText('Shuffled in 1 tracks from Road trip')).toBeVisible();
   await page.getByRole('button', { name: 'Open Road trip' }).click();
-  await page.getByRole('button', { name: 'Play Highway next' }).click();
+  await page.locator('.activity-history-row', { hasText: 'Highway' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Play next' }).click();
   await expect(page.getByText('Up next: Highway')).toBeVisible();
   expect(sent).toEqual([
     { path: 'library', body: { playlistId: 'pl-1', shuffle: true } },

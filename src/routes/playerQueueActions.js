@@ -125,9 +125,14 @@ function createQueueActions({
       const playable = playlistId ? library.resolvePlayable(userId, playlistId) : null;
       if (!playable) return res.status(404).json({ error: 'Playlist not found' });
       if (playable.tracks.length === 0) return res.status(409).json({ error: 'This playlist is empty' });
+      // "Queue from here" starts at one track and takes everything below it.
+      const fromKey = typeof req.body?.fromKey === 'string' ? req.body.fromKey : '';
+      const start = fromKey ? playable.tracks.findIndex((entry) => entry.key === fromKey) : 0;
+      if (start < 0) return res.status(404).json({ error: 'Track not found in your Library' });
+      const wanted = playable.tracks.slice(start);
 
       const requester = getDashboardRequester(req, client);
-      const entries = req.body?.shuffle === true ? library.shuffled(playable.tracks) : playable.tracks;
+      const entries = req.body?.shuffle === true ? library.shuffled(wanted) : wanted;
       const { tracks: tracksToAdd, skipped } = fitQueueLimit(
         player,
         tagOrigin(entries.map((entry) => library.entryToTrack(entry, requester)), 'library'),

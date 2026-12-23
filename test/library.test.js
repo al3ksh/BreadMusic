@@ -99,6 +99,41 @@ test('playlists are created, found by name, extended without duplicates and dele
   assert.deepEqual(library.listPlaylists(user), []);
 });
 
+test('playlists are renamed, reordered, and a removed track can be put back', () => {
+  const user = nextUser();
+  const { playlist } = library.createPlaylist(user, 'Road trip', ['a', 'b', 'c'].map((id) => track(id.toUpperCase(), id)), 1);
+  library.createPlaylist(user, 'Evening', [], 1);
+  const titles = () => library.getPlaylist(user, playlist.id).tracks.map((entry) => entry.title).join('');
+  const keyOf = (title) => library.getPlaylist(user, playlist.id).tracks.find((entry) => entry.title === title).key;
+
+  assert.equal(library.renamePlaylist(user, playlist.id, '  ROAD trip ').playlist.name, 'ROAD trip');
+  assert.deepEqual(library.renamePlaylist(user, playlist.id, 'evening'), { ok: false, reason: 'exists' });
+  assert.deepEqual(library.renamePlaylist(user, playlist.id, ' '), { ok: false, reason: 'name' });
+  assert.deepEqual(library.renamePlaylist(nextUser(), playlist.id, 'Mine'), { ok: false, reason: 'missing' });
+
+  assert.equal(library.moveInPlaylist(user, playlist.id, keyOf('C'), 0), true);
+  assert.equal(titles(), 'CAB');
+  assert.equal(library.moveInPlaylist(user, playlist.id, keyOf('C'), 3), false);
+  assert.equal(library.moveInPlaylist(user, playlist.id, 'id:nope', 0), false);
+
+  library.removeFromPlaylist(user, playlist.id, 1);
+  assert.equal(titles(), 'CB');
+  assert.equal(library.restoreRemoved(user, library.LIKED_ID), null);
+  assert.equal(library.restoreRemoved(user, playlist.id).title, 'A');
+  assert.equal(titles(), 'CAB');
+  assert.equal(library.restoreRemoved(user, playlist.id), null);
+});
+
+test('a removed like goes back to its old place', () => {
+  const user = nextUser();
+  ['a', 'b', 'c'].forEach((id, index) => library.setLiked(user, track(id.toUpperCase(), id), true, index));
+  const [, middle] = library.listLiked(user);
+  assert.equal(library.removeLiked(user, middle.key), true);
+  assert.equal(library.removeLiked(user, middle.key), false);
+  library.restoreRemoved(user, library.LIKED_ID);
+  assert.deepEqual(library.listLiked(user).map((entry) => entry.title), ['C', 'B', 'A']);
+});
+
 test('playlist count is limited', () => {
   const user = nextUser();
   for (let index = 0; index < library.LIBRARY_LIMITS.playlists; index += 1) {

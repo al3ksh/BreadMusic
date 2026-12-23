@@ -221,7 +221,7 @@ function createPlayerRouter(deps) {
         return res.json({ success: true, channelId: targetVoiceChannelId, channelName: channel.name });
       }
 
-      const djOnlyActions = new Set(['stop', 'clearqueue', 'shuffle', 'loop', 'back', 'volume', 'filter', 'sound', 'autoplay', 'remove', 'seek', 'move', 'playnow', 'playnext', 'playlist']);
+      const djOnlyActions = new Set(['stop', 'clearqueue', 'shuffle', 'loop', 'back', 'volume', 'filter', 'sound', 'autoplay', 'remove', 'seek', 'move', 'jump', 'playnow', 'playnext', 'playlist']);
       // A Library track jumps the line only for DJs, like play next and play now.
       const jumpsQueue = action === 'library_track' && ['next', 'now'].includes(req.body?.mode);
       if (!privileged && (djOnlyActions.has(action) || jumpsQueue)) {

@@ -104,6 +104,7 @@ export function createDemoBackend(host: DemoHost, originalFetch: typeof fetch = 
   const searchPlaylists = new Map<string, { name: string; tracks: DemoTrack[] }>();
   const panelListeners = new Set<(panel: 'lyrics') => void>();
   let playlists: Playlist[] = [];
+  let removed: { listId: string; track: Entry | DemoTrack; at: number } | null = null;
   let sounds: SavedSound[] = [];
   let sound: SoundState = { ...DEFAULT_SOUND };
   let syncedPreset = host.getState().preset;
@@ -120,6 +121,7 @@ export function createDemoBackend(host: DemoHost, originalFetch: typeof fetch = 
     if (host.epoch() !== epoch) {
       epoch = host.epoch();
       playlists = [];
+      removed = null;
       sounds = [];
       sound = { ...DEFAULT_SOUND };
       addedAt.clear();
@@ -214,7 +216,7 @@ export function createDemoBackend(host: DemoHost, originalFetch: typeof fetch = 
   const summary = (playlist: Playlist) => ({
     id: playlist.id, name: playlist.name, trackCount: playlist.tracks.length,
     duration: playlist.tracks.reduce((total, track) => total + ms(track), 0),
-    artwork: playlist.tracks[0] ? artwork(playlist.tracks[0]) : null, updatedAt: playlist.updatedAt, shareCode: null,
+    artwork: playlist.tracks[0] ? artwork(playlist.tracks[0]) : null, artworks: [...new Set(playlist.tracks.map(artwork))].slice(0, 4), updatedAt: playlist.updatedAt, shareCode: null,
   });
   const stations = (state = host.getState()) => state.savedStations.flatMap((id) => {
     const station = radioStations.find((entry) => entry.id === id);
@@ -414,7 +416,9 @@ export function createDemoBackend(host: DemoHost, originalFetch: typeof fetch = 
       case 'library': {
         const liked = body.playlistId === 'liked';
         const source = liked ? { name: 'Liked tracks', tracks: state.liked } : findPlaylist(String(body.playlistId));
-        const tracks = [...source.tracks];
+        const from = body.fromKey ? source.tracks.findIndex((track) => trackKey(track) === body.fromKey) : 0;
+        if (from < 0) throw new DemoError(404, 'Track not found in your Library');
+        const tracks = source.tracks.slice(from);
         if (body.shuffle) for (let i = tracks.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [tracks[i], tracks[j]] = [tracks[j], tracks[i]]; }
         queueTracks(tracks, source.name);
         return { title: source.name, count: tracks.length };
@@ -424,6 +428,14 @@ export function createDemoBackend(host: DemoHost, originalFetch: typeof fetch = 
         const to = index(body.to, state.queue.length);
         if (from === null || to === null) throw new DemoError(400, 'Invalid index');
         apply({ type: 'move', from, to });
+        return { success: true };
+      }
+      case 'jump': {
+        const at = index(body.index, state.queue.length);
+        if (at === null) throw new DemoError(400, 'Invalid index');
+        if (body.uri && uriOf(state.queue[at]) !== body.uri) throw new DemoError(409, 'The queue changed. Try again.');
+        if (at > 0) apply({ type: 'move', from: at, to: 0 });
+        command('/skip');
         return { success: true };
       }
       case 'remove': {
@@ -483,14 +495,23 @@ export function createDemoBackend(host: DemoHost, originalFetch: typeof fetch = 
       return { title: track.title };
     }
     if (path === '/liked/remove') {
-      const track = state.liked.find((entry) => trackKey(entry) === body.key);
+      const at = state.liked.findIndex((entry) => trackKey(entry) === body.key);
+      const track = state.liked[at];
+      if (track) removed = { listId: 'liked', track, at };
       return snapshot(track ? apply({ type: 'like', track, liked: false }) : state);
+    }
+    if (path === '/liked/restore') {
+      if (removed?.listId !== 'liked') throw new DemoError(409, 'That track cannot be put back.');
+      const { track } = removed;
+      removed = null;
+      return snapshot(apply({ type: 'like', track, liked: true }));
     }
     if (path === '/playlists') {
       const name = text(body.name, LIMITS.name);
       if (!name) throw new DemoError(400, `Name the playlist (up to ${LIMITS.name} characters).`);
       if (playlists.length >= LIMITS.playlists) throw new DemoError(400, `You can keep up to ${LIMITS.playlists} playlists.`);
-      const tracks = body.from === 'queue' ? [state.current, ...state.queue].filter((track): track is DemoTrack => Boolean(track && !track.live)) : [];
+      const picked = body.from === 'queue' ? [state.current, ...state.queue] : body.from === 'uri' ? [registry.get(String(body.uri))] : [];
+      const tracks = picked.filter((track): track is DemoTrack => Boolean(track && !track.live));
       const playlist: Playlist = { id: `demo-${++sequence}`, name, tracks: tracks.slice(0, LIMITS.tracks).map((track) => ({ ...track, autoplay: undefined, addedAt: Date.now() })), updatedAt: Date.now() };
       playlists = [...playlists, playlist];
       return { playlist: summary(playlist), added: playlist.tracks.length };
@@ -515,7 +536,7 @@ export function createDemoBackend(host: DemoHost, originalFetch: typeof fetch = 
       sounds = sounds.filter((entry) => entry.id !== body.id);
       return { sounds };
     }
-    const match = path.match(/^\/playlists\/([^/]+)\/(add|remove|share|delete)$/);
+    const match = path.match(/^\/playlists\/([^/]+)\/(add|remove|restore|move|rename|share|delete)$/);
     if (!match) throw new DemoError(404, 'Not found');
     const playlist = findPlaylist(decodeURIComponent(match[1]));
     const update = (tracks: Entry[]) => {
@@ -523,6 +544,7 @@ export function createDemoBackend(host: DemoHost, originalFetch: typeof fetch = 
       playlists = playlists.map((entry) => entry.id === playlist.id ? next : entry);
       return next;
     };
+    const full = (next: Playlist) => ({ playlist: { id: next.id, name: next.name, tracks: next.tracks.map(entry), shareCode: null } });
     if (match[2] === 'add') {
       const track = body.from === 'current' ? state.current : registry.get(String(body.uri));
       if (!track || track.live) throw new DemoError(400, 'Play a track first.');
@@ -534,8 +556,31 @@ export function createDemoBackend(host: DemoHost, originalFetch: typeof fetch = 
     if (match[2] === 'remove') {
       const at = index(body.index, playlist.tracks.length);
       if (at === null) throw new DemoError(400, 'Invalid index');
-      const next = update(playlist.tracks.filter((_, position) => position !== at));
-      return { playlist: { id: next.id, name: next.name, tracks: next.tracks.map(entry), shareCode: null } };
+      removed = { listId: playlist.id, track: playlist.tracks[at], at };
+      return full(update(playlist.tracks.filter((_, position) => position !== at)));
+    }
+    if (match[2] === 'restore') {
+      if (removed?.listId !== playlist.id) throw new DemoError(409, 'That track cannot be put back.');
+      const tracks = [...playlist.tracks];
+      tracks.splice(removed.at, 0, removed.track as Entry);
+      removed = null;
+      return full(update(tracks));
+    }
+    if (match[2] === 'move') {
+      const track = playlist.tracks.find((entry) => trackKey(entry) === body.key);
+      const to = index(body.to, playlist.tracks.length);
+      if (!track || to === null) throw new DemoError(404, 'Track not found in this playlist.');
+      const tracks = playlist.tracks.filter((entry) => entry !== track);
+      tracks.splice(to, 0, track);
+      return full(update(tracks));
+    }
+    if (match[2] === 'rename') {
+      const name = text(body.name, LIMITS.name);
+      if (!name) throw new DemoError(400, `Name the playlist (up to ${LIMITS.name} characters).`);
+      if (playlists.some((entry) => entry !== playlist && entry.name.toLowerCase() === name.toLowerCase())) throw new DemoError(400, 'You already have a playlist with that name.');
+      const next = { ...playlist, name, updatedAt: Date.now() };
+      playlists = playlists.map((entry) => entry === playlist ? next : entry);
+      return { playlist: summary(next) };
     }
     if (match[2] === 'share') throw new DemoError(400, 'Sharing playlists is not available in the demo.');
     playlists = playlists.filter((entry) => entry.id !== playlist.id);

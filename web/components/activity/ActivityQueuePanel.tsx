@@ -1,9 +1,10 @@
-import { ChevronDown, Dices, Disc3, GripVertical, Radio, Trash2 } from 'lucide-react';
+import { ChevronDown, Dices, Disc3, GripVertical, ListStart, Play, Radio, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { CSSProperties, Dispatch, SetStateAction } from 'react';
 import type { AutoplayNextTrack, QueueTrack } from '@/lib/api';
 import { formatAutoplaySource } from '@/components/dashboard/DashboardAutoplay';
 import { ActivityArtwork, ActivitySpinner } from '@/components/activity/ActivityArtwork';
+import { useActivityMenu } from '@/components/activity/ActivityMenu';
 
 type ActivityQueue = {
   tracks: QueueTrack[];
@@ -23,6 +24,8 @@ type ActivityQueuePanelProps = {
   stopQueueAutoScroll: () => void;
   handleQueueDrop: (index: number) => void | Promise<unknown>;
   handleQueueRemove: (index: number) => void | Promise<unknown>;
+  onPlayNow: (index: number, uri: string) => void | Promise<unknown>;
+  onPlayNext: (index: number) => void | Promise<unknown>;
   loadMoreQueue: () => void | Promise<unknown>;
   autoplayNext?: AutoplayNextTrack | null;
   rerollBusy?: boolean;
@@ -41,6 +44,8 @@ export function ActivityQueuePanel({
   stopQueueAutoScroll,
   handleQueueDrop,
   handleQueueRemove,
+  onPlayNow,
+  onPlayNext,
   loadMoreQueue,
   autoplayNext = null,
   rerollBusy = false,
@@ -48,6 +53,7 @@ export function ActivityQueuePanel({
 }: ActivityQueuePanelProps) {
   const showAutoplayNext = Boolean(autoplayNext && queue && queue.total === 0);
   const [leaving, setLeaving] = useState<string | null>(null);
+  const menu = useActivityMenu();
   const keys = cardKeys(queue?.tracks ?? []);
 
   // The row collapses first and the request goes out once it has folded away. If removal
@@ -77,6 +83,17 @@ export function ActivityQueuePanel({
           onDragOver={(event) => { if (canDj && !queueRestore) { event.preventDefault(); setDropIndex(index); } }}
           onDrop={() => handleQueueDrop(index)}
           onDragEnd={() => { stopQueueAutoScroll(); setDragIndex(null); setDropIndex(null); }}
+          {...menu.menuProps(() => ({
+            title: track.title,
+            groups: [
+              [
+                canDj && { label: 'Play now', icon: Play, onSelect: () => onPlayNow(index, track.uri) },
+                canDj && index > 0 && { label: 'Play next', icon: ListStart, onSelect: () => onPlayNext(index) },
+              ],
+              track.isStream ? [] : menu.trackItems(track),
+              [canDj && { label: 'Remove from queue', icon: Trash2, danger: true, onSelect: () => removeWithCollapse(index, keys[index]) }],
+            ],
+          }))}
         >
           <GripVertical size={15} className="activity-drag-icon" />
           <div className="activity-queue-index">{index + 1}</div>
@@ -87,7 +104,17 @@ export function ActivityQueuePanel({
         </div>
       ))}
       {showAutoplayNext && autoplayNext && (
-        <div className="activity-queue-row activity-card activity-autoplay-next" key={autoplayNext.uri}>
+        <div
+          className="activity-queue-row activity-card activity-autoplay-next"
+          key={autoplayNext.uri}
+          {...menu.menuProps(() => ({
+            title: autoplayNext.title,
+            groups: [
+              [onReroll && { label: 'Pick a different track', icon: Dices, disabled: rerollBusy, onSelect: onReroll }],
+              menu.trackItems(autoplayNext),
+            ],
+          }))}
+        >
           <Radio size={14} className="activity-drag-icon" />
           <div className="activity-queue-index">·</div>
           <ActivityArtwork src={autoplayNext.artwork ?? null} />

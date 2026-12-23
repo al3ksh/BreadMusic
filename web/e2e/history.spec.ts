@@ -109,9 +109,9 @@ test('listeners like, save and re-queue tracks from history', async ({ page }) =
   expect(state.liked).toEqual(['https://www.youtube.com/watch?v=old']);
 
   await panel.getByRole('button', { name: 'Add Old favourite to a playlist' }).click();
-  await panel.getByRole('menuitem', { name: 'Road trip' }).click();
+  await activity.getByRole('menuitem', { name: 'Road trip' }).click();
   await expect.poll(() => state.added).toEqual([{ playlistId: 'pl-1', uri: 'https://www.youtube.com/watch?v=old' }]);
-  await expect(panel.getByRole('menu', { name: 'Add to playlist' })).toHaveCount(0);
+  await expect(activity.getByRole('menu')).toHaveCount(0);
 
   await panel.getByRole('button', { name: 'Add Old favourite to queue' }).click();
   await expect.poll(() => state.queued).toEqual(['https://www.youtube.com/watch?v=old']);

@@ -1,10 +1,13 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { apiFetch, type DashboardCapabilities } from '@/lib/api';
 import { ActivityLibraryPanel, type LibraryEntry, type LibraryTrackMode } from '@/components/activity/ActivityLibraryPanel';
+import { ActivityMenuProvider, useActivityMenuHost } from '@/components/activity/ActivityMenu';
 import { usePanelRequests } from '@/components/dashboard/usePanelRequests';
 import { usePlayerStatus } from '@/components/dashboard/usePlayerStatus';
+
+const openLink = (url: string) => window.open(url, '_blank', 'noopener,noreferrer');
 
 // The same library as in the Activity: it belongs to the person, not to the server.
 export function DashboardLibrary({ guildId, capabilities }: { guildId: string; capabilities: DashboardCapabilities }) {
@@ -12,11 +15,15 @@ export function DashboardLibrary({ guildId, capabilities }: { guildId: string; c
   const { libraryRequest, notify, reportError } = usePanelRequests(guildId);
   const hasTrack = Boolean(status?.connected && status.currentTrack);
 
-  const play = useCallback(async (playlistId: string, shuffle: boolean) => {
+  const [refreshKey, setRefreshKey] = useState(0);
+  const bumpLibrary = useCallback(() => setRefreshKey((key) => key + 1), []);
+  const { api: menu, layer: menuLayer } = useActivityMenuHost({ request: libraryRequest, onLibraryChange: bumpLibrary, openLink, notify });
+
+  const play = useCallback(async (playlistId: string, shuffle: boolean, fromKey?: string) => {
     try {
       const result = await apiFetch<{ title?: string; count?: number; skipped?: number }>(`/guilds/${guildId}/player/library`, {
         method: 'POST',
-        body: JSON.stringify({ playlistId, shuffle }),
+        body: JSON.stringify({ playlistId, shuffle, fromKey }),
       });
       const leftOut = result.skipped ? `, ${result.skipped} left out by the per-person limit` : '';
       notify(`${shuffle ? 'Shuffled in' : 'Queued'} ${result.count ?? 0} tracks from ${result.title || 'your library'}${leftOut}`, 'success');
@@ -42,16 +49,19 @@ export function DashboardLibrary({ guildId, capabilities }: { guildId: string; c
 
   return (
     <div className="mx-auto w-full max-w-5xl rounded-lg border border-border bg-bg-card p-4 sm:p-5">
-      <ActivityLibraryPanel
-        canQueue={capabilities.canQueue || capabilities.canControlPlayer}
-        canDj={capabilities.canControlPlayer}
-        hasTrack={hasTrack}
-        refreshKey={0}
-        request={libraryRequest}
-        onPlay={play}
-        onPlayTrack={playTrack}
-        notify={notify}
-      />
+      <ActivityMenuProvider value={menu}>
+        <ActivityLibraryPanel
+          canQueue={capabilities.canQueue || capabilities.canControlPlayer}
+          canDj={capabilities.canControlPlayer}
+          hasTrack={hasTrack}
+          refreshKey={refreshKey}
+          request={libraryRequest}
+          onPlay={play}
+          onPlayTrack={playTrack}
+          notify={notify}
+        />
+        {menuLayer}
+      </ActivityMenuProvider>
     </div>
   );
 }

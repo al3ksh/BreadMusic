@@ -10,12 +10,15 @@ import {
   Disc3,
   Gamepad2,
   GripVertical,
+  Heart,
   Info,
   KeyRound,
+  Library,
   Mic2,
   Play,
   PlugZap,
   RefreshCw,
+  Search,
   Server,
   ShieldAlert,
   Trash2,
@@ -25,6 +28,9 @@ import {
 import type { DashboardCapabilities, HistoryPage, LyricsResult, PlayerStatus, QueueTrack, SoundState } from '@/lib/api';
 import { clockPosition, type SongClock } from '@/lib/playerClock';
 import { ActivityArtwork, activityArtworkSrc, ActivitySpinner } from '@/components/activity/ActivityArtwork';
+import { ActivityMenuProvider, useActivityMenuHost } from '@/components/activity/ActivityMenu';
+import type { ActivityMenuContent } from '@/components/activity/ActivityMenu';
+import { useCoverArt } from '@/components/activity/useCoverArt';
 import { ActivityCoverPeek } from '@/components/activity/ActivityCoverPeek';
 import { ActivityPlayerControls } from '@/components/activity/ActivityPlayerControls';
 import { ActivityOutageScreen } from '@/components/activity/ActivityOutageScreen';
@@ -1017,12 +1023,12 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
       : {});
   }, [activityFetch, guildId]);
 
-  const playLibrary = useCallback(async (playlistId: string, shuffle: boolean) => {
+  const playLibrary = useCallback(async (playlistId: string, shuffle: boolean, fromKey?: string) => {
     if (!guildId) return false;
     try {
       const result = await activityFetch<{ title?: string; count?: number; skipped?: number }>(`/api/guilds/${guildId}/player/library`, {
         method: 'POST',
-        body: JSON.stringify({ playlistId, shuffle }),
+        body: JSON.stringify({ playlistId, shuffle, fromKey }),
       });
       const leftOut = result.skipped ? `, ${result.skipped} left out by the per-person limit` : '';
       notify(`${shuffle ? 'Shuffled in' : 'Queued'} ${result.count ?? 0} tracks from ${result.title || 'your library'}${leftOut}`, 'success');
@@ -1085,6 +1091,8 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
 
   const bumpLibrary = useCallback(() => setLibraryRefreshKey((key) => key + 1), []);
 
+  const { api: menu, layer: menuLayer } = useActivityMenuHost({ request: libraryRequest, onLibraryChange: bumpLibrary, openLink: openExternalUrl, notify });
+
   const requeueHistoryTrack = useCallback((uri: string) => {
     const queued = playerAction('play', { query: uri, origin: 'history' });
     if (queued instanceof Promise) {
@@ -1093,6 +1101,12 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
         return ok;
       });
     }
+    return queued;
+  }, [notify, playerAction]);
+
+  const playHistoryTrackNext = useCallback(async (uri: string) => {
+    const queued = await playerAction('playnext', { query: uri, origin: 'history' });
+    if (queued) notify('Up next from history', 'success');
     return queued;
   }, [notify, playerAction]);
 
@@ -1358,9 +1372,9 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     }
   }, [guildId, notify, uploadFile]);
 
-  const playSearchResult = useCallback(async (track: SearchTrack, mode: 'queue' | 'now') => {
+  const playSearchResult = useCallback(async (track: SearchTrack, mode: LibraryTrackMode) => {
     const startsPlayback = !status.currentTrack;
-    const action = mode === 'now' ? 'playnow' : 'play';
+    const action = mode === 'now' ? 'playnow' : mode === 'next' ? 'playnext' : 'play';
     const queued = await playerAction(action, {
       encoded: track.encoded,
       query: track.encoded ? undefined : track.uri || `${track.author} ${track.title}`,
@@ -1378,7 +1392,8 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
       channelId,
     });
     if (!queued) return;
-    notify(mode === 'now' || startsPlayback ? `Playing now: ${track.title}` : `Added to queue: ${track.title}`, 'success');
+    const message = mode === 'now' || startsPlayback ? 'Playing now' : mode === 'next' ? 'Up next' : 'Added to queue';
+    notify(`${message}: ${track.title}`, 'success');
     if (mode === 'now' || startsPlayback) {
       setSearchResults([]);
       setSearchQuery('');
@@ -1424,11 +1439,12 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   const displayedPosition = seekDraft ?? position;
   // Signed upload URLs are for playback, not public track pages.
   const trackKey = status.currentTrack?.uri || 'idle';
-  const artwork = status.currentTrack?.artwork || '';
-  const [shownArt, setShownArt] = useState({ trackKey, artwork, previous: '' });
-  if (shownArt.trackKey !== trackKey) setShownArt({ trackKey, artwork, previous: shownArt.artwork });
-  else if (shownArt.artwork !== artwork) setShownArt({ ...shownArt, artwork });
-  const previousArtwork = shownArt.previous;
+  const upNext = queue?.tracks.length ? queue.tracks.slice(0, 2) : status.autoplayNext ? [status.autoplayNext] : [];
+  const cover = useCoverArt(trackKey, status.currentTrack?.artwork || '', {
+    key: upNext[0]?.uri || '',
+    artworks: upNext.map((track) => track.artwork || ''),
+  });
+  const swapSide = cover.back ? ' is-back' : '';
   // Stations that report their current song show it where the artist usually goes.
   const onAirLine = status.currentTrack?.nowPlaying ? `♪ ${status.currentTrack.nowPlaying}` : '';
   const currentTrackLink = /^https?:\/\//i.test(currentTrackUri) && !currentTrackUri.includes('/api/uploads/')
@@ -1617,6 +1633,9 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     });
   }, [canDj, playerAction]);
 
+  const playQueuedNow = useCallback((index: number, uri: string) => playerAction('jump', { index, uri }), [playerAction]);
+  const playQueuedNext = useCallback((index: number) => playerAction('move', { from: index, to: 0 }), [playerAction]);
+
   const loadMoreQueue = useCallback(async () => {
     if (!guildId || !queue || queueLoadingMore || queue.tracks.length >= queue.total) return;
     const nextPage = queueLoadedPageRef.current + 1;
@@ -1744,6 +1763,26 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     />
   );
 
+  // Right click on the cover. With nothing playing it leads to things to play.
+  const coverMenu = (): ActivityMenuContent => ({
+    title: status.currentTrack?.title || 'Nothing is playing',
+    groups: hasTrack ? [
+      [
+        !isLiveTrack && { label: karaokeEnabled ? 'Back to player' : 'Karaoke', icon: Mic2, onSelect: karaokeEnabled ? () => switchKaraoke(false) : openKaraoke },
+        status.likeable !== false && {
+          label: status.liked ? 'Remove from Liked' : isLiveTrack ? 'Save station' : 'Save to Liked',
+          icon: Heart,
+          onSelect: () => runControlAction('library_like'),
+        },
+      ],
+      isLiveTrack ? [] : menu.trackItems({ uri: currentTrackUri, title: status.currentTrack?.title || '' }, { like: false }),
+    ] : [[
+      { label: 'Add music', icon: Search, onSelect: () => togglePanel('search') },
+      { label: 'Open Library', icon: Library, onSelect: () => togglePanel('library') },
+      !gameOpen && { label: 'Play a round', icon: Gamepad2, onSelect: openGame },
+    ]],
+  });
+
   if (phase === 'starting') {
     return (
       <main className={'activity-shell activity-intro' + (introExiting ? ' is-leaving' : '')}>
@@ -1804,6 +1843,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   }
 
   return (
+    <ActivityMenuProvider value={menu}>
     <main className="activity-shell activity-workspace-shell">
       <header className="activity-header">
         <button type="button" className="activity-brand" onClick={() => openExternalUrl('https://breadmusic.aleksh.xyz')} aria-label="Open Bread website">
@@ -1834,8 +1874,8 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
         {karaokeEnabled ? (
           <section className={`activity-karaoke-stage ${status.paused ? 'is-paused' : 'is-playing'}`}>
             <div className="activity-karaoke-track">
-              <button type="button" className="activity-karaoke-art" onClick={() => switchKaraoke(false)} title="Back to player" aria-label="Back to player">
-                <ActivityArtwork src={status.currentTrack?.artwork} />
+              <button type="button" {...menu.menuProps(coverMenu)} className="activity-karaoke-art" onClick={() => switchKaraoke(false)} title="Back to player" aria-label="Back to player">
+                <ActivityArtwork src={cover.artwork} />
               </button>
               <div>
                 <div className="activity-mini-brand"><img src="/assets/breadicon.png?v=3" alt="" /><span>{status.paused ? 'Paused' : 'Playing'}</span></div>
@@ -1866,8 +1906,8 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
         <>
         <section className={`activity-compact-player ${status.paused ? 'is-paused' : 'is-playing'}`}>
           <div className="activity-compact-track">
-            <div className="activity-compact-art">
-              <ActivityArtwork key={trackKey} src={status.currentTrack?.artwork} />
+            <div className={`activity-compact-art${swapSide}`} {...menu.menuProps(coverMenu)}>
+              <ActivityArtwork key={cover.key} src={cover.artwork} />
               {hasTrack && <span className={`activity-playing-indicator ${status.paused ? 'paused' : ''}`} />}
             </div>
             <div className="activity-compact-copy">
@@ -1876,7 +1916,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                 <span>{status.paused ? 'Paused' : 'Playing'}</span>
               </div>
               <div className="activity-title-row">
-                <h1 key={`title-${trackKey}`} className="activity-track-swap">
+                <h1 key={`title-${trackKey}`} className={`activity-track-swap${swapSide}`}>
                   {currentTrackLink ? (
                     <a href={currentTrackLink} target="_blank" rel="noreferrer" onClick={(event) => { event.preventDefault(); openExternalUrl(currentTrackLink); }}>
                       {status.currentTrack?.title}
@@ -1885,7 +1925,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                 </h1>
                 <ActivityHeartButton status={status} hasTrack={hasTrack} actionBusy={actionBusy} controlFeedback={controlFeedback} onToggle={() => runControlAction('library_like')} />
               </div>
-              <p key={`author-${trackKey}-${onAirLine}`} className="activity-track-swap is-second">{onAirLine || status.currentTrack?.author || 'Bread'}</p>
+              <p key={`author-${trackKey}-${onAirLine}`} className={`activity-track-swap is-second${swapSide}`}>{onAirLine || status.currentTrack?.author || 'Bread'}</p>
             </div>
           </div>
 
@@ -1942,15 +1982,16 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
           <button
             ref={trackArtRef}
             type="button"
-            className={`activity-track-art${hasTrack ? '' : ' is-idle'}`}
+            className={`activity-track-art${hasTrack ? '' : ' is-idle'}${swapSide}`}
             aria-busy={karaokePending}
             onClick={hasTrack ? openKaraoke : openGame}
             aria-label={hasTrack ? 'Open karaoke' : 'Play a round'}
             title={hasTrack ? 'Open karaoke' : 'Play a round'}
+            {...menu.menuProps(coverMenu)}
           >
-            <ActivityArtwork key={trackKey} src={status.currentTrack?.artwork} large />
-            {previousArtwork && (
-              <img key={`previous-${trackKey}`} className="activity-art-previous" src={activityArtworkSrc(previousArtwork)} alt="" aria-hidden="true" />
+            <ActivityArtwork key={cover.key} src={cover.artwork} large />
+            {cover.previous && (
+              <img key={`previous-${cover.key}`} className="activity-art-previous" src={activityArtworkSrc(cover.previous)} alt="" aria-hidden="true" />
             )}
             {hasTrack ? <span className={`activity-playing-indicator ${status.paused ? 'paused' : ''}`} /> : <ActivityCoverPeek />}
             <span className={`activity-track-art-hint${karaokePending ? ' is-pending' : ''}`} aria-hidden="true">
@@ -1984,7 +2025,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                 )}
               </div>
               <div className="activity-title-row">
-                <h1 key={`title-${trackKey}`} className="activity-track-swap">
+                <h1 key={`title-${trackKey}`} className={`activity-track-swap${swapSide}`}>
                   {currentTrackLink ? (
                     <a href={currentTrackLink} target="_blank" rel="noreferrer" onClick={(event) => { event.preventDefault(); openExternalUrl(currentTrackLink); }}>
                       {status.currentTrack?.title}
@@ -1993,7 +2034,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                 </h1>
                 <ActivityHeartButton status={status} hasTrack={hasTrack} actionBusy={actionBusy} controlFeedback={controlFeedback} onToggle={() => runControlAction('library_like')} />
               </div>
-              <p key={`author-${trackKey}-${onAirLine}`} className="activity-track-swap is-second">{onAirLine || status.currentTrack?.author || 'Open Add music to start playback.'}</p>
+              <p key={`author-${trackKey}-${onAirLine}`} className={`activity-track-swap is-second${swapSide}`}>{onAirLine || status.currentTrack?.author || 'Open Add music to start playback.'}</p>
               {hasTrack && <small className="activity-track-requester">Requested by <strong>{status.currentTrack?.requester || 'Unknown'}</strong></small>}
               {hasTrack && (
                 <div className="activity-mini-progress" aria-hidden="true">
@@ -2058,12 +2099,14 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
               <div
                 key={activePanel}
                 className="activity-drawer-body"
-                ref={activePanel === 'queue' ? queueScrollContainerRef : undefined}
+                ref={activePanel === 'queue' || activePanel === 'library' ? queueScrollContainerRef : undefined}
                 onDragOver={(event) => {
-                  if (dragIndex === null) return;
+                  if (dragIndex === null && activePanel !== 'library') return;
                   event.preventDefault();
                   updateQueueAutoScroll(event.clientY);
                 }}
+                onDrop={stopQueueAutoScroll}
+                onDragEnd={stopQueueAutoScroll}
                 onDragLeave={(event) => {
                   const nextTarget = event.relatedTarget;
                   if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) stopQueueAutoScroll();
@@ -2099,6 +2142,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                         fetchHistoryPage={fetchHistoryPage}
                         onRequeue={requeueHistoryTrack}
                         onPlayNow={playHistoryTrackNow}
+                        onPlayNext={playHistoryTrackNext}
                         libraryRequest={libraryRequest}
                         onLibraryChange={bumpLibrary}
                         notify={notify}
@@ -2116,6 +2160,8 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                         stopQueueAutoScroll={stopQueueAutoScroll}
                         handleQueueDrop={handleQueueDrop}
                         handleQueueRemove={handleQueueRemove}
+                        onPlayNow={playQueuedNow}
+                        onPlayNext={playQueuedNext}
                         loadMoreQueue={loadMoreQueue}
                         autoplayNext={status.autoplay ? status.autoplayNext ?? null : null}
                         rerollBusy={actionBusy === 'autoplay_reroll'}
@@ -2155,6 +2201,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                     searchStations={searchRadioStations}
                     libraryRequest={libraryRequest}
                     onPlay={playRadioStation}
+                    openLink={openExternalUrl}
                     onLibraryChange={bumpLibrary}
                     notify={notify}
                   />
@@ -2231,5 +2278,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
         )}
       </div>
     </main>
+    {menuLayer}
+    </ActivityMenuProvider>
   );
 }

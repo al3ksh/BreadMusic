@@ -111,6 +111,32 @@ test('The toast looks over the idle cover and is gone once a song plays', async 
   await expect(peek).toHaveCount(0);
 });
 
+test('The toast ducks back behind the cover when the mouse leaves', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Phones have no hover');
+  const activity = await openIdleActivity(page);
+  const cover = activity.getByRole('button', { name: 'Play a round' });
+  await cover.hover();
+  await page.waitForTimeout(900);
+  // How many rows of the toast show above the card, frame by frame, from the moment the mouse leaves.
+  const rows = activity.locator('.activity-cover-peek').evaluate((canvas: HTMLCanvasElement) => new Promise<number[]>((resolve) => {
+    const seen: number[] = [];
+    const look = () => {
+      const { data, width } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, 26);
+      const first = data.findIndex((value, index) => index % 4 === 3 && value > 0);
+      seen.push(first < 0 ? 0 : 26 - Math.floor(first / 4 / width));
+      if (seen.at(-1) === 0 || seen.length > 120) resolve(seen);
+      else requestAnimationFrame(look);
+    };
+    canvas.parentElement!.addEventListener('pointerleave', () => requestAnimationFrame(look), { once: true });
+  }));
+  await page.waitForTimeout(100);
+  await page.mouse.move(2, 2);
+  const heights = await rows;
+  expect(heights.at(-1)).toBe(0);
+  expect(new Set(heights).size, heights.join()).toBeGreaterThan(3);
+  expect(heights).toEqual([...heights].sort((a, b) => b - a));
+});
+
 test('A song that starts mid-run waits for the run to end before taking the view back', async ({ page }) => {
   const activity = await openIdleActivity(page);
   await activity.getByRole('button', { name: 'Play a round' }).click();

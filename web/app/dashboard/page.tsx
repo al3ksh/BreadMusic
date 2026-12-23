@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch, type GuildInfo, getGuildIcon } from '@/lib/api';
 import { AlertTriangle, ArrowLeft, ChevronDown, ChevronRight, RotateCw, Search, Server, Users, X } from 'lucide-react';
+import { DashboardExtras } from '@/components/dashboard/DashboardExtras';
 import { Skeleton } from '@/components/dashboard/DashboardPrimitives';
 
 // The filter only earns its space once the list is long enough to scan.
@@ -82,6 +83,8 @@ export default function DashboardPage() {
           </button>
         </div>
       </div>
+
+      <DashboardExtras />
 
       {loading ? (
         <div data-testid="guilds-loading" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">

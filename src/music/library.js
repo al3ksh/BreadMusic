@@ -20,6 +20,8 @@ const LIBRARY_LIMITS = {
 const LIKED_ID = 'liked';
 
 let store = null;
+// The last track each person took out of a list, for undo.
+const lastRemoved = new Map();
 
 // Created lazily so the database path is resolved after tests (or the bot) configure the env.
 function getStore() {
@@ -123,9 +125,10 @@ function toggleLiked(userId, track, now = Date.now()) {
 function removeLiked(userId, key) {
   const library = getUserLibrary(userId);
   if (!library) return false;
-  const before = library.liked.length;
-  library.liked = library.liked.filter((entry) => entry.key !== key);
-  if (library.liked.length === before) return false;
+  const index = library.liked.findIndex((entry) => entry.key === key);
+  if (index < 0) return false;
+  const [entry] = library.liked.splice(index, 1);
+  lastRemoved.set(userId, { listId: LIKED_ID, entry, index });
   getStore().save();
   return true;
 }
@@ -142,6 +145,8 @@ function summarize(playlist) {
     trackCount: playlist.tracks.length,
     duration: playlist.tracks.reduce((total, entry) => total + (Number(entry.duration) || 0), 0),
     artwork: playlist.tracks.find((entry) => entry.artwork)?.artwork ?? null,
+    // Four different covers make a mosaic.
+    artworks: [...new Set(playlist.tracks.map((entry) => entry.artwork).filter(Boolean))].slice(0, 4),
     updatedAt: playlist.updatedAt,
     shareCode: playlist.shareCode ?? null,
   };
@@ -229,10 +234,65 @@ function addToPlaylist(userId, idOrName, tracks, now = Date.now()) {
 function removeFromPlaylist(userId, idOrName, index, now = Date.now()) {
   const playlist = findPlaylist(userId, idOrName);
   if (!playlist || !Number.isInteger(index) || index < 0 || index >= playlist.tracks.length) return false;
-  playlist.tracks.splice(index, 1);
+  const [entry] = playlist.tracks.splice(index, 1);
+  lastRemoved.set(userId, { listId: playlist.id, entry, index });
   playlist.updatedAt = now;
   getStore().save();
   return true;
+}
+
+// Puts the track that was removed last back where it was. Only that one, and only until a restart.
+function restoreRemoved(userId, listId, now = Date.now()) {
+  const removed = lastRemoved.get(userId);
+  if (!removed || removed.listId !== listId) return null;
+  const playlist = listId === LIKED_ID ? null : findPlaylist(userId, listId);
+  const tracks = listId === LIKED_ID ? getUserLibrary(userId)?.liked : playlist?.tracks;
+  const limit = listId === LIKED_ID ? LIBRARY_LIMITS.liked : LIBRARY_LIMITS.tracks;
+  if (!tracks || tracks.length >= limit || tracks.some((entry) => entry.key === removed.entry.key)) return null;
+  tracks.splice(Math.min(removed.index, tracks.length), 0, removed.entry);
+  if (playlist) playlist.updatedAt = now;
+  lastRemoved.delete(userId);
+  getStore().save();
+  return removed.entry;
+}
+
+// Tracks are unique within a playlist, so the key is safer than an index that may be out of date.
+function moveInPlaylist(userId, idOrName, key, to, now = Date.now()) {
+  const playlist = findPlaylist(userId, idOrName);
+  const from = playlist?.tracks.findIndex((entry) => entry.key === key) ?? -1;
+  if (!playlist || from < 0 || !Number.isInteger(to) || to < 0 || to >= playlist.tracks.length) return false;
+  const [entry] = playlist.tracks.splice(from, 1);
+  playlist.tracks.splice(to, 0, entry);
+  playlist.updatedAt = now;
+  getStore().save();
+  return true;
+}
+
+// Returns { ok: true, playlist } or { ok: false, reason: 'missing' | 'name' | 'exists' }.
+function renamePlaylist(userId, idOrName, rawName, now = Date.now()) {
+  const playlist = findPlaylist(userId, idOrName);
+  if (!playlist) return { ok: false, reason: 'missing' };
+  const name = normalizeName(rawName);
+  if (!name) return { ok: false, reason: 'name' };
+  // Changing only the case of its own name is fine.
+  const taken = getUserLibrary(userId).playlists.some((other) => other !== playlist && other.name.toLowerCase() === name.toLowerCase());
+  if (taken) return { ok: false, reason: 'exists' };
+  playlist.name = name;
+  playlist.updatedAt = now;
+  getStore().save();
+  return { ok: true, playlist: summarize(playlist) };
+}
+
+// A saved track with this link, so adding it somewhere else needs no lookup.
+function findSavedByUri(userId, uri) {
+  const library = getUserLibrary(userId);
+  if (!library || !uri) return null;
+  const lists = [library.liked, ...library.playlists.map((playlist) => playlist.tracks)];
+  for (const tracks of lists) {
+    const entry = tracks.find((saved) => saved.uri === uri);
+    if (entry) return entry;
+  }
+  return null;
 }
 
 function deletePlaylist(userId, idOrName) {
@@ -460,6 +520,10 @@ module.exports = {
   importShared,
   addToPlaylist,
   removeFromPlaylist,
+  restoreRemoved,
+  moveInPlaylist,
+  renamePlaylist,
+  findSavedByUri,
   deletePlaylist,
   resolvePlayable,
   shuffled,

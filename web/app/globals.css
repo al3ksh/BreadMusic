@@ -3310,61 +3310,6 @@ html.activity-vt-outage::view-transition-new(root) {
   cursor: default;
 }
 
-.activity-history-menu { position: relative; }
-
-/* The open menu has to float above the following cards. */
-.activity-history-row.has-menu { z-index: 5; }
-
-.activity-history-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 10;
-  display: grid;
-  gap: 2px;
-  width: 190px;
-  max-height: 220px;
-  padding: 5px;
-  overflow-y: auto;
-  background: #18181b;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 9px;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
-  transform-origin: top right;
-  animation: activity-volume-open 420ms var(--activity-spring-soft) both;
-}
-
-.activity-history-actions .activity-history-popover button {
-  display: block;
-  width: 100%;
-  height: auto;
-  padding: 8px 9px;
-  overflow: hidden;
-  color: #e6e7ee;
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-}
-
-.activity-history-actions .activity-history-popover button:hover,
-.activity-history-actions .activity-history-popover button:focus-visible {
-  background: #292944;
-}
-
-.activity-history-popover-note {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  padding: 8px 9px;
-  color: #9a9cab;
-  font-size: 12px;
-}
-
 .activity-queue-row {
   grid-template-columns: 15px 18px 38px minmax(0, 1fr) auto auto;
   min-height: 54px;
@@ -4897,7 +4842,7 @@ html.activity-vt .activity-compact-art {
   animation-duration: 360ms;
 }
 
-/* Track change: artwork and title slide in from the right. */
+/* Track change: artwork and title slide in from the right, or from the left when going back. */
 /* The last cover stays underneath until the new one has landed, so the frame is never empty. */
 .activity-track-art { isolation: isolate; }
 
@@ -4922,6 +4867,21 @@ html.activity-vt .activity-compact-art {
 }
 
 .activity-track-swap.is-second { animation-delay: 50ms; }
+
+/* Going back, they come from the other side. */
+.activity-track-art.is-back > :first-child,
+.activity-compact-art.is-back > :first-child { animation-name: activity-art-swap-back; }
+.activity-track-swap.is-back { animation-name: activity-title-swap-back; }
+
+@keyframes activity-art-swap-back {
+  from { opacity: 0; transform: translateX(-28px) scale(0.92) rotate(-2deg); }
+  to { opacity: 1; transform: translateX(0) scale(1) rotate(0); }
+}
+
+@keyframes activity-title-swap-back {
+  from { opacity: 0; transform: translateX(-18px); filter: blur(3px); }
+  to { opacity: 1; transform: translateX(0); filter: blur(0); }
+}
 
 @keyframes activity-art-swap {
   from { opacity: 0; transform: translateX(28px) scale(0.92) rotate(2deg); }
@@ -5024,17 +4984,6 @@ html.activity-vt .activity-compact-art {
     grid-column: 2 / -1;
     justify-content: flex-start;
   }
-
-  /* The menu spans the card, so it cannot run past the drawer edge. */
-  .activity-history-row .activity-history-menu { position: static; }
-
-  .activity-history-row .activity-history-popover {
-    top: calc(100% - 2px);
-    right: 6px;
-    left: 56px;
-    width: auto;
-    transform-origin: top left;
-  }
 }
 
 .activity-search-result.activity-card,
@@ -5118,7 +5067,8 @@ html.activity-vt .activity-compact-art {
   .activity-intro-wave i,
   .activity-player-stage,
   .activity-volume-popover,
-  .activity-history-popover,
+  .activity-menu,
+  .activity-undo,
   .activity-library-share,
   .activity-control-button.is-feedback,
   .activity-icon-swap,
@@ -5147,10 +5097,10 @@ html.activity-vt .activity-compact-art {
   .activity-drawer.is-switching .activity-drawer-title,
   .activity-drawer.is-switching .activity-drawer-body,
   .activity-intro-wave,
-  .activity-track-art > :first-child,
+  .activity-shell .activity-track-art > :first-child,
   .activity-track-art > .activity-art-previous,
-  .activity-compact-art > :first-child,
-  .activity-track-swap,
+  .activity-shell .activity-compact-art > :first-child,
+  .activity-shell .activity-track-swap,
   .activity-card,
   .activity-card.is-leaving { animation: none; }
   .activity-card { transition-timing-function: ease; transition-duration: 120ms; }
@@ -5168,6 +5118,185 @@ html.activity-vt .activity-compact-art {
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+/* Right click menu. It sits on the body, above every panel and the game. */
+.activity-menu {
+  position: fixed;
+  z-index: 2147483000;
+  display: grid;
+  width: 232px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  padding: 5px;
+  overflow-y: auto;
+  color: #e6e7ee;
+  background: #18181b;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  outline: none;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+  font-size: 13px;
+  user-select: none;
+  -webkit-touch-callout: none;
+  animation: activity-menu-in 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.activity-menu.is-up { --menu-from: 6px; }
+
+@keyframes activity-menu-in {
+  from { opacity: 0; transform: translateY(var(--menu-from, -6px)) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+.activity-menu-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 9px 7px;
+  overflow: hidden;
+  color: #9a9cab;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+p.activity-menu-title { display: block; }
+
+.activity-menu-title button {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  margin: -3px 0 -3px -5px;
+  place-items: center;
+  color: inherit;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.activity-menu-group {
+  display: grid;
+  gap: 1px;
+}
+
+.activity-menu-group + .activity-menu-group {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.activity-menu-group.is-list {
+  max-height: 252px;
+  overflow-y: auto;
+}
+
+.activity-menu-group > button {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 6px 9px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.activity-menu-group.is-list > button { grid-template-columns: 28px minmax(0, 1fr); }
+
+.activity-menu-group > button > span:not(.activity-playlist-cover, .activity-queue-art) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-menu-group > button > svg { color: #9a9cab; }
+.activity-menu-group > button:disabled { cursor: default; opacity: 0.4; }
+
+.activity-menu button:hover:not(:disabled),
+.activity-menu button:focus-visible {
+  color: #fff;
+  background: #292944;
+  outline: none;
+}
+
+.activity-menu-group > button.is-danger,
+.activity-menu-group > button.is-danger > svg { color: #ff9db0; }
+
+.activity-menu-group > button.is-danger:hover:not(:disabled),
+.activity-menu-group > button.is-danger:focus-visible,
+.activity-menu-group > button.is-danger.is-sure {
+  color: #fff;
+  background: #7a2338;
+}
+
+.activity-menu .activity-queue-art,
+.activity-menu img,
+.activity-menu .activity-playlist-cover {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.activity-menu-new {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 30px;
+  gap: 5px;
+  margin: 0 4px 6px;
+}
+
+.activity-menu-new input {
+  height: 32px;
+  min-width: 0;
+  padding: 0 9px;
+  color: #edf0f8;
+  background: #0e0e0f;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  outline: 0;
+  font: inherit;
+}
+
+.activity-menu-new input:focus { border-color: #6c65bd; }
+
+.activity-menu-new button {
+  display: grid;
+  place-items: center;
+  color: #c9c4ff;
+  background: rgba(108, 101, 189, 0.22);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.activity-menu-new button:disabled { cursor: default; opacity: 0.4; }
+
+.activity-menu-note {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 9px;
+  color: #9a9cab;
+  font-size: 12px;
+}
+
+@media (pointer: coarse) {
+  .activity-menu-group > button { min-height: 42px; }
+  /* A long press opens the menu, not the phone's own one for text and pictures. */
+  .activity-card,
+  .activity-track-art,
+  .activity-compact-art,
+  .activity-karaoke-art {
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
 }
 
 /* Library panel: Liked, playlists, import. */
@@ -5406,6 +5535,199 @@ html.activity-vt .activity-compact-art {
   color: #c9c4ff;
   background: rgba(108, 101, 189, 0.22);
   border-color: rgba(162, 156, 229, 0.45);
+}
+
+/* Four covers in one. */
+.activity-playlist-cover {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+.activity-playlist-cover img,
+.activity-playlist-cover .activity-queue-art {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 0;
+  box-shadow: none;
+  object-fit: cover;
+}
+
+.activity-playlist-head {
+  display: grid;
+  grid-template-columns: 32px 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  animation: activity-card-in 460ms var(--activity-spring-soft) both;
+}
+
+.activity-playlist-head > img,
+.activity-playlist-head > .activity-queue-art,
+.activity-playlist-head > .activity-playlist-cover,
+.activity-playlist-head > .activity-library-heart {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  object-fit: cover;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+
+.activity-playlist-name { min-width: 0; }
+
+.activity-playlist-name > strong {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #f1f0ff;
+  font-size: 17px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.activity-playlist-name > span {
+  color: #8f92a1;
+  font-size: 12px;
+}
+
+.activity-playlist-name > span + span::before { content: '\00b7'; margin: 0 6px; }
+
+.activity-playlist-name form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  gap: 5px;
+}
+
+.activity-playlist-name input,
+.activity-playlist-filter {
+  height: 32px;
+  color: #edf0f8;
+  background: #0e0e0f;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  outline: 0;
+  font: inherit;
+  font-size: 13px;
+}
+
+.activity-playlist-name input { min-width: 0; padding: 0 9px; }
+.activity-playlist-name input:focus,
+.activity-playlist-filter:focus-within { border-color: #6c65bd; }
+
+.activity-playlist-name form button {
+  display: grid;
+  place-items: center;
+  color: #c9c4ff;
+  background: rgba(108, 101, 189, 0.22);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.activity-playlist-name form button:disabled { cursor: default; opacity: 0.4; }
+
+.activity-playlist-actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+}
+
+.activity-playlist-actions button { height: 32px; min-width: 32px; }
+.activity-playlist-actions button.is-text { height: 32px; padding: 0 13px; font-weight: 600; }
+
+.activity-playlist-actions button.is-main {
+  color: #17162a;
+  background: #b9b4f2;
+  border-color: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .activity-playlist-actions button.is-main:hover:not(:disabled) { color: #17162a; background: #cfcbfa; }
+}
+
+.activity-playlist-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  color: #8b8ea0;
+}
+
+.activity-playlist-filter input {
+  flex: 1;
+  min-width: 0;
+  color: #edf0f8;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  font: inherit;
+}
+
+.activity-playlist-filter button { display: grid; place-items: center; cursor: pointer; }
+
+.activity-queue-row.activity-history-row.activity-card.is-sortable {
+  grid-template-columns: 13px 44px minmax(0, 1fr) auto auto;
+  cursor: grab;
+}
+
+@container activity-drawer (max-width: 340px) {
+  .activity-queue-row.activity-history-row.activity-card.is-sortable { grid-template-columns: 13px 44px minmax(0, 1fr) auto; }
+  .activity-history-row.is-sortable > .activity-drag-icon { align-self: center; }
+  .activity-history-row.is-sortable > :nth-child(2) { grid-row: 1 / span 2; align-self: start; }
+  .activity-history-row.is-sortable .activity-history-actions { grid-column: 3 / -1; }
+}
+
+/* Dragging needs a mouse. Phones move tracks from the menu. */
+@media (pointer: coarse) {
+  .activity-history-row .activity-drag-icon { display: none; }
+  .activity-queue-row.activity-history-row.activity-card.is-sortable { grid-template-columns: 44px minmax(0, 1fr) auto auto; }
+
+  @container activity-drawer (max-width: 340px) {
+    .activity-queue-row.activity-history-row.activity-card.is-sortable { grid-template-columns: 44px minmax(0, 1fr) auto; }
+    .activity-history-row.is-sortable .activity-history-actions { grid-column: 2 / -1; }
+  }
+}
+
+.activity-undo {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 8px 8px 13px;
+  color: #d9dbe5;
+  background: #232338;
+  border: 1px solid rgba(162, 156, 229, 0.36);
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  font-size: 12.5px;
+  animation: activity-card-in 300ms var(--activity-spring-soft) both;
+}
+
+.activity-undo span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-undo button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  color: #fff;
+  background: rgba(162, 156, 229, 0.24);
+  border-radius: 7px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .activity-library-share {

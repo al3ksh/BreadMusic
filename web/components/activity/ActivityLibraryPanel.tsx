@@ -1,9 +1,14 @@
-import { ArrowLeft, Copy, Download, Heart, ListMusic, ListPlus, ListStart, Play, Plus, Share2, Shuffle, SquarePlus, ThumbsDown, Trash2, X } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { Copy, Download, FolderOpen, Heart, ListMusic, ListPlus, MoreHorizontal, Play, Plus, Share2, Shuffle, ThumbsDown, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
 import { ActivityArtwork, ActivitySpinner } from '@/components/activity/ActivityArtwork';
 import { ActivityDislikedView } from '@/components/activity/ActivityDislikedView';
 import type { BlockedArtist, DislikedTrack, DislikeSummary } from '@/components/activity/ActivityDislikedView';
+import { useActivityMenu } from '@/components/activity/ActivityMenu';
+import type { ActivityMenuContent } from '@/components/activity/ActivityMenu';
+import { ActivityPlaylistCover } from '@/components/activity/ActivityPlaylistCover';
+import { ActivityPlaylistDetail } from '@/components/activity/ActivityPlaylistDetail';
+import { copyText } from '@/components/activity/clipboard';
 
 export type LibraryEntry = {
   key: string;
@@ -22,6 +27,7 @@ export type LibraryPlaylistSummary = {
   trackCount: number;
   duration: number;
   artwork?: string | null;
+  artworks?: string[];
   updatedAt?: number;
   shareCode?: string | null;
 };
@@ -47,9 +53,9 @@ export type LibrarySnapshot = {
   limits?: { liked: number; playlists: number; tracks: number; name: number; stations?: number };
 };
 
-type LibraryPlaylist = { id: string; name: string; tracks: LibraryEntry[]; shareCode?: string | null };
+export type LibraryPlaylist = { id: string; name: string; tracks: LibraryEntry[]; shareCode?: string | null };
 
-type LibraryRequest = <T>(path: string, body?: Record<string, unknown>) => Promise<T>;
+export type LibraryRequest = <T>(path: string, body?: Record<string, unknown>) => Promise<T>;
 
 export type LibraryTrackMode = 'queue' | 'next' | 'now';
 
@@ -59,13 +65,14 @@ type ActivityLibraryPanelProps = {
   hasTrack: boolean;
   refreshKey: number;
   request: LibraryRequest;
-  onPlay: (playlistId: string, shuffle: boolean) => Promise<boolean>;
+  onPlay: (playlistId: string, shuffle: boolean, fromKey?: string) => Promise<boolean>;
   onPlayTrack: (playlistId: string, entry: LibraryEntry, mode: LibraryTrackMode) => Promise<boolean>;
   notify: (message: string, tone: 'success' | 'error' | 'info') => void;
 };
 
 const LIKED_ID = 'liked';
 const DISLIKED_ID = 'disliked';
+const UNDO_MS = 8000;
 
 function formatDuration(duration: number) {
   const totalSeconds = Math.max(0, Math.floor(duration / 1000));
@@ -99,7 +106,9 @@ export function ActivityLibraryPanel({ canQueue, canDj, hasTrack, refreshKey, re
   const [busy, setBusy] = useState<string | null>(null);
   const [importUrl, setImportUrl] = useState('');
   const [newName, setNewName] = useState('');
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [removed, setRemoved] = useState<{ listId: string; title: string } | null>(null);
+  const undoTimer = useRef(0);
+  const menu = useActivityMenu();
 
   const load = useCallback(async () => {
     try {
@@ -117,8 +126,10 @@ export function ActivityLibraryPanel({ canQueue, canDj, hasTrack, refreshKey, re
 
   useEffect(() => { void load(); }, [load, refreshKey]);
 
+  useEffect(() => () => window.clearTimeout(undoTimer.current), []);
+
+  // Also runs after a change made elsewhere, like adding a track to the open playlist from a menu.
   useEffect(() => {
-    setConfirmDelete(false);
     if (!openId || openId === LIKED_ID || openId === DISLIKED_ID) {
       setDetail(null);
       return;
@@ -132,7 +143,7 @@ export function ActivityLibraryPanel({ canQueue, canDj, hasTrack, refreshKey, re
         setOpenId(null);
       });
     return () => { cancelled = true; };
-  }, [notify, openId, request]);
+  }, [notify, openId, refreshKey, request]);
 
   const run = useCallback(async (key: string, task: () => Promise<void>) => {
     if (busy) return;
@@ -146,8 +157,8 @@ export function ActivityLibraryPanel({ canQueue, canDj, hasTrack, refreshKey, re
     }
   }, [busy, notify]);
 
-  const play = (playlistId: string, shuffle: boolean) => run(`play:${playlistId}:${shuffle}`, async () => {
-    await onPlay(playlistId, shuffle);
+  const play = (playlistId: string, shuffle: boolean, fromKey?: string) => run(`play:${playlistId}:${shuffle}`, async () => {
+    await onPlay(playlistId, shuffle, fromKey);
   });
 
   const playTrack = (playlistId: string, entry: LibraryEntry, mode: LibraryTrackMode) => run(`track:${entry.key}:${mode}`, async () => {
@@ -184,16 +195,66 @@ export function ActivityLibraryPanel({ canQueue, canDj, hasTrack, refreshKey, re
     });
   };
 
-  const removeTrack = (entry: LibraryEntry, index: number) => run(`remove:${entry.key}:${index}`, async () => {
+  const offerUndo = (listId: string, title: string) => {
+    window.clearTimeout(undoTimer.current);
+    setRemoved({ listId, title });
+    undoTimer.current = window.setTimeout(() => setRemoved(null), UNDO_MS);
+  };
+
+  const removeTrack = (entry: LibraryEntry, index: number) => run(`remove:${entry.key}`, async () => {
     if (openId === LIKED_ID) {
       setSnapshot(await request<LibrarySnapshot>('/liked/remove', { key: entry.key }));
+      offerUndo(LIKED_ID, entry.title);
       return;
     }
     if (!detail) return;
     const result = await request<{ playlist: LibraryPlaylist }>(`/playlists/${encodeURIComponent(detail.id)}/remove`, { index });
     setDetail(result.playlist);
+    offerUndo(detail.id, entry.title);
     await load();
   });
+
+  const undoRemove = () => run('undo', async () => {
+    if (!removed) return;
+    window.clearTimeout(undoTimer.current);
+    setRemoved(null);
+    if (removed.listId === LIKED_ID) {
+      setSnapshot(await request<LibrarySnapshot>('/liked/restore', {}));
+      return;
+    }
+    const result = await request<{ playlist: LibraryPlaylist }>(`/playlists/${encodeURIComponent(removed.listId)}/restore`, {});
+    setDetail(result.playlist);
+    await load();
+  });
+
+  // The row lands at once; the server's answer, or the old order, follows.
+  const moveTrack = (entry: LibraryEntry, to: number) => run('move', async () => {
+    if (!detail) return;
+    const before = detail;
+    const tracks = before.tracks.filter((track) => track.key !== entry.key);
+    tracks.splice(to, 0, entry);
+    setDetail({ ...before, tracks });
+    try {
+      const result = await request<{ playlist: LibraryPlaylist }>(`/playlists/${encodeURIComponent(before.id)}/move`, { key: entry.key, to });
+      setDetail(result.playlist);
+    } catch (cause) {
+      setDetail(before);
+      throw cause;
+    }
+    await load();
+  });
+
+  const renameOpen = async (name: string) => {
+    let renamed = false;
+    await run('rename', async () => {
+      if (!detail) return;
+      const result = await request<{ playlist: LibraryPlaylistSummary }>(`/playlists/${encodeURIComponent(detail.id)}/rename`, { name });
+      setDetail({ ...detail, name: result.playlist.name });
+      renamed = true;
+      await load();
+    });
+    return renamed;
+  };
 
   const setShared = (enabled: boolean) => run('share', async () => {
     if (!detail) return;
@@ -203,20 +264,25 @@ export function ActivityLibraryPanel({ canQueue, canDj, hasTrack, refreshKey, re
     await load();
   });
 
-  // Discord can block the clipboard inside an Activity; the code stays selectable then.
   const copyCode = async (code: string) => {
-    try {
-      await navigator.clipboard.writeText(code);
-      notify('Share code copied', 'success');
-    } catch {
-      notify('Select the code to copy it', 'info');
-    }
+    const copied = await copyText(code);
+    notify(copied ? 'Share code copied' : 'Select the code to copy it', copied ? 'success' : 'info');
   };
 
-  const deleteOpen = () => run('delete', async () => {
-    if (!detail) return;
-    await request(`/playlists/${encodeURIComponent(detail.id)}/delete`, {});
-    notify(`Deleted ${detail.name}`, 'success');
+  // From the list there is nowhere to select the code, so a blocked clipboard opens the playlist.
+  const shareFromList = (playlist: LibraryPlaylistSummary) => run('share', async () => {
+    let code = playlist.shareCode ?? null;
+    if (!code) {
+      ({ code } = await request<{ code: string | null }>(`/playlists/${encodeURIComponent(playlist.id)}/share`, { enabled: true }));
+      await load();
+    }
+    if (code && await copyText(code)) notify(`Share code ${code} copied`, 'success');
+    else setOpenId(playlist.id);
+  });
+
+  const deletePlaylist = (playlist: { id: string; name: string }) => run('delete', async () => {
+    await request(`/playlists/${encodeURIComponent(playlist.id)}/delete`, {});
+    notify(`Deleted ${playlist.name}`, 'success');
     setOpenId(null);
     await load();
   });
@@ -251,109 +317,46 @@ export function ActivityLibraryPanel({ canQueue, canDj, hasTrack, refreshKey, re
 
   if (openId) {
     const isLiked = openId === LIKED_ID;
-    const name = isLiked ? 'Liked' : detail?.name ?? '';
-    const tracks = isLiked ? snapshot.liked : detail?.tracks ?? [];
-    const loading = !isLiked && !detail;
     return (
-      <div className="activity-library-panel">
-        <div className="activity-library-detail-head">
-          <button type="button" className="activity-library-back" onClick={() => setOpenId(null)} aria-label="Back to library">
-            <ArrowLeft size={16} />
-          </button>
-          <div>
-            <strong>{name}</strong>
-            <span>{plural(tracks.length, 'track')}</span>
-          </div>
-          <div className="activity-history-actions">
-            <button type="button" disabled={!canQueue || tracks.length === 0 || Boolean(busy)} onClick={() => play(openId, false)} aria-label={`Play ${name}`} title="Play">
-              <Play size={15} />
-            </button>
-            <button type="button" disabled={!canQueue || tracks.length === 0 || Boolean(busy)} onClick={() => play(openId, true)} aria-label={`Shuffle ${name}`} title="Shuffle">
-              <Shuffle size={15} />
-            </button>
-            {!isLiked && (
-              <button
-                type="button"
-                className={detail?.shareCode ? 'is-active' : ''}
-                disabled={loading || Boolean(busy)}
-                onClick={() => (detail?.shareCode ? copyCode(detail.shareCode) : setShared(true))}
-                aria-label={detail?.shareCode ? `Copy share code for ${name}` : `Share ${name}`}
-                title={detail?.shareCode ? 'Copy share code' : 'Share'}
-              >
-                <Share2 size={15} />
-              </button>
-            )}
-            {!isLiked && (
-              <button
-                type="button"
-                className={confirmDelete ? 'is-danger' : ''}
-                disabled={loading || Boolean(busy)}
-                onClick={() => (confirmDelete ? deleteOpen() : setConfirmDelete(true))}
-                aria-label={confirmDelete ? `Confirm deleting ${name}` : `Delete ${name}`}
-                title={confirmDelete ? 'Click again to delete' : 'Delete playlist'}
-              >
-                <Trash2 size={15} />
-              </button>
-            )}
-          </div>
-        </div>
-        {detail?.shareCode && (
-          <div className="activity-library-share" role="group" aria-label="Share code">
-            <div>
-              <span>Share code</span>
-              <code>{detail.shareCode}</code>
-              <small>Others paste it into Import or use /playlist import. They get their own copy.</small>
-            </div>
-            <button type="button" onClick={() => copyCode(detail.shareCode as string)} aria-label="Copy share code" title="Copy">
-              <Copy size={15} />
-            </button>
-            <button type="button" disabled={Boolean(busy)} onClick={() => setShared(false)}>Stop sharing</button>
-          </div>
-        )}
-        {loading ? (
-          <div className="activity-empty"><ActivitySpinner /> Loading playlist</div>
-        ) : tracks.length === 0 ? (
-          <div className="activity-empty">
-            {isLiked ? <Heart size={20} /> : <ListMusic size={20} />}
-            <span>{isLiked ? 'Like a track with the heart on the player to keep it here' : 'This playlist is empty'}</span>
-          </div>
-        ) : (
-          <div className="activity-history-list">
-            {tracks.map((entry, index) => (
-              <div className="activity-queue-row activity-history-row activity-card" key={`${entry.key}-${index}`} style={{ '--stagger-index': Math.min(index, 12) } as CSSProperties}>
-                <ActivityArtwork src={entry.artwork} />
-                <div className="activity-queue-copy">
-                  <strong>{entry.title}</strong>
-                  <span>{entry.author}</span>
-                </div>
-                <time>{formatDuration(entry.duration)}</time>
-                <div className="activity-history-actions">
-                  {(canQueue || canDj) && (
-                    <button type="button" disabled={Boolean(busy)} onClick={() => playTrack(openId, entry, 'queue')} aria-label={`Add ${entry.title} to queue`} title="Add to queue">
-                      <SquarePlus size={15} />
-                    </button>
-                  )}
-                  {canDj && hasTrack && (
-                    <button type="button" disabled={Boolean(busy)} onClick={() => playTrack(openId, entry, 'next')} aria-label={`Play ${entry.title} next`} title="Play next">
-                      <ListStart size={15} />
-                    </button>
-                  )}
-                  {canDj && (
-                    <button type="button" disabled={Boolean(busy)} onClick={() => playTrack(openId, entry, 'now')} aria-label={`Play ${entry.title} now`} title="Play now">
-                      <Play size={15} />
-                    </button>
-                  )}
-                  <button type="button" disabled={Boolean(busy)} onClick={() => removeTrack(entry, index)} aria-label={`Remove ${entry.title}`} title="Remove">
-                    <X size={15} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      <ActivityPlaylistDetail
+        key={openId}
+        playlist={isLiked ? { id: LIKED_ID, name: 'Liked', tracks: snapshot.liked } : detail}
+        isLiked={isLiked}
+        nameLimit={snapshot.limits?.name ?? 60}
+        canQueue={canQueue}
+        canDj={canDj}
+        hasTrack={hasTrack}
+        busy={Boolean(busy)}
+        removed={removed?.listId === openId ? removed.title : null}
+        onBack={() => setOpenId(null)}
+        onPlay={(shuffle, fromKey) => void play(openId, shuffle, fromKey)}
+        onPlayTrack={(entry, mode) => void playTrack(openId, entry, mode)}
+        onRemove={removeTrack}
+        onUndo={undoRemove}
+        onMove={moveTrack}
+        onRename={renameOpen}
+        onShare={setShared}
+        onCopyCode={copyCode}
+        onDelete={() => { if (detail) void deletePlaylist(detail); }}
+      />
     );
   }
+
+  const listMenu = (id: string, name: string, trackCount: number, own?: LibraryPlaylistSummary): ActivityMenuContent => ({
+    title: name,
+    groups: [
+      [
+        { label: 'Open', icon: FolderOpen, onSelect: () => setOpenId(id) },
+        canQueue && { label: 'Play', icon: Play, disabled: !trackCount, onSelect: () => play(id, false) },
+        canQueue && { label: 'Shuffle', icon: Shuffle, disabled: !trackCount, onSelect: () => play(id, true) },
+      ],
+      own ? [
+        hasTrack && { label: 'Add the current track', icon: ListPlus, onSelect: () => addCurrent(own) },
+        { label: own.shareCode ? 'Copy share code' : 'Share', icon: own.shareCode ? Copy : Share2, onSelect: () => shareFromList(own) },
+      ] : [],
+      own ? [{ label: 'Delete playlist', icon: Trash2, danger: true, confirm: 'Click again to delete', onSelect: () => deletePlaylist(own) }] : [],
+    ],
+  });
 
   const likedArtwork = snapshot.liked[0]?.artwork ?? null;
   return (
@@ -387,7 +390,7 @@ export function ActivityLibraryPanel({ canQueue, canDj, hasTrack, refreshKey, re
       </form>
 
       <div className="activity-history-list">
-        <div className="activity-library-row activity-library-liked activity-card" style={{ '--stagger-index': 0 } as CSSProperties}>
+        <div className="activity-library-row activity-library-liked activity-card" style={{ '--stagger-index': 0 } as CSSProperties} {...menu.menuProps(() => listMenu(LIKED_ID, 'Liked', snapshot.liked.length))}>
           <button type="button" className="activity-library-open" onClick={() => setOpenId(LIKED_ID)} aria-label="Open Liked">
             {likedArtwork ? <ActivityArtwork src={likedArtwork} /> : <span className="activity-library-heart"><Heart size={18} /></span>}
             <span className="activity-queue-copy">
@@ -418,9 +421,14 @@ export function ActivityLibraryPanel({ canQueue, canDj, hasTrack, refreshKey, re
         )}
 
         {snapshot.playlists.map((playlist, index) => (
-          <div className="activity-library-row activity-card" key={playlist.id} style={{ '--stagger-index': Math.min(index + 2, 12) } as CSSProperties}>
+          <div
+            className="activity-library-row activity-card"
+            key={playlist.id}
+            style={{ '--stagger-index': Math.min(index + 2, 12) } as CSSProperties}
+            {...menu.menuProps(() => listMenu(playlist.id, playlist.name, playlist.trackCount, playlist))}
+          >
             <button type="button" className="activity-library-open" onClick={() => setOpenId(playlist.id)} aria-label={`Open ${playlist.name}`}>
-              <ActivityArtwork src={playlist.artwork} />
+              <ActivityPlaylistCover artworks={playlist.artworks} artwork={playlist.artwork} />
               <span className="activity-queue-copy">
                 <strong>{playlist.name}</strong>
                 <span>{plural(playlist.trackCount, 'track')} - {formatDuration(playlist.duration)}</span>
@@ -435,6 +443,9 @@ export function ActivityLibraryPanel({ canQueue, canDj, hasTrack, refreshKey, re
               </button>
               <button type="button" disabled={!canQueue || playlist.trackCount === 0 || Boolean(busy)} onClick={() => play(playlist.id, true)} aria-label={`Shuffle ${playlist.name}`} title="Shuffle">
                 <Shuffle size={15} />
+              </button>
+              <button type="button" onClick={(event) => menu.openFrom(event, () => listMenu(playlist.id, playlist.name, playlist.trackCount, playlist))} aria-label={`More options for ${playlist.name}`} aria-haspopup="menu" title="More">
+                <MoreHorizontal size={15} />
               </button>
             </div>
           </div>

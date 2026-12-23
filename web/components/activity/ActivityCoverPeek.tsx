@@ -26,7 +26,12 @@ type Stage = {
   bread: Bread;
   met: Boss[];
 };
-type Act = { lasts: number; draw: (stage: Stage, t: number) => void };
+type Act = {
+  lasts: number;
+  draw: (stage: Stage, t: number) => void;
+  /** Which way out is behind the card: down by default, sideways for the one that leans out. */
+  hides?: { x: number; y: number };
+};
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 const between = (from: number, to: number) => from + Math.random() * (to - from);
@@ -63,6 +68,7 @@ function lean(size: number): Act {
   const feet = between(size * 0.35, size * 0.8);
   return {
     lasts: 2.3,
+    hides: { x: left ? 1 : -1, y: 0 },
     draw: (stage, t) => {
       const out = Math.round(showing(t, 0, 2, 0.35) * 9);
       if (out > 0) toast(stage, left ? -out : size - TOAST_WIDTH + out, feet, 'stand', t > 1.1 && t < 1.7 ? 'happy' : 'calm', blinks(t + 0.9));
@@ -170,6 +176,21 @@ const CHEER: Act = {
   },
 };
 
+/** Cut short in the middle of something: whatever is out ducks back behind the card. */
+function duck(act: Act, at: number): Act {
+  const { x, y } = act.hides ?? { x: 0, y: 1 };
+  return {
+    lasts: 0.2,
+    draw: (stage, t) => {
+      const gone = clamp(t / 0.2) ** 2 * ABOVE;
+      stage.ctx.save();
+      stage.ctx.translate(Math.round(x * gone), Math.round(y * gone));
+      act.draw(stage, at);
+      stage.ctx.restore();
+    },
+  };
+}
+
 function pick(stage: Stage, last: string): [string, Act] {
   const acts: [string, () => Act][] = [
     ['look', () => look(stage.size)],
@@ -221,6 +242,7 @@ export function ActivityCoverPeek() {
     let frame = 0;
     let timer = 0;
     let wanted = false;
+    let ducking = false;
 
     const paint = (draw?: () => void) => {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -232,14 +254,14 @@ export function ActivityCoverPeek() {
       window.cancelAnimationFrame(frame);
       window.clearTimeout(timer);
       act = null;
+      ducking = false;
     };
     const tick = (now: number) => {
       const current = act;
       if (!current) return;
       const t = Math.max(0, (now - started) / 1000);
       if (t >= current.lasts) {
-        paint();
-        rest(between(...AWAY));
+        begin();
         return;
       }
       paint(() => current.draw(stage, t));
@@ -272,7 +294,15 @@ export function ActivityCoverPeek() {
       const now = cover.matches(':focus-visible') || (cover.matches(':hover') && window.matchMedia('(hover: hover)').matches);
       if (now === wanted) return;
       wanted = now;
-      begin();
+      // Already on its way down; what comes after that is decided at the bottom.
+      if (ducking) return;
+      if (!act || calm.matches) {
+        begin();
+        return;
+      }
+      last ||= 'look';
+      play(duck(act, (performance.now() - started) / 1000));
+      ducking = true;
     };
 
     const measure = () => {

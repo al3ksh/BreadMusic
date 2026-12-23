@@ -1,7 +1,8 @@
-import { ChevronDown, FileAudio, ListPlus, Play, Search, Upload } from 'lucide-react';
+import { ChevronDown, FileAudio, ListPlus, ListStart, Play, Search, SquarePlus, Upload } from 'lucide-react';
 import type { CSSProperties, ChangeEvent } from 'react';
 import type { QueueTrack } from '@/lib/api';
 import { ActivityArtwork, ActivitySpinner } from '@/components/activity/ActivityArtwork';
+import { useActivityMenu } from '@/components/activity/ActivityMenu';
 
 type SearchTrack = QueueTrack & { encoded?: string; origin?: string };
 type SearchPlaylist = { key: string; name: string; trackCount: number; totalDuration: number; artwork?: string | null; truncated?: boolean };
@@ -24,7 +25,7 @@ type ActivitySearchPanelProps = {
   handleUploadSelection: (event: ChangeEvent<HTMLInputElement>) => void;
   handleUpload: () => void | Promise<unknown>;
   addSearchPlaylist: () => void | Promise<unknown>;
-  playSearchResult: (track: SearchTrack, mode: 'now' | 'queue') => void | Promise<unknown>;
+  playSearchResult: (track: SearchTrack, mode: 'now' | 'next' | 'queue') => void | Promise<unknown>;
 };
 
 export function ActivitySearchPanel({
@@ -47,6 +48,7 @@ export function ActivitySearchPanel({
   addSearchPlaylist,
   playSearchResult,
 }: ActivitySearchPanelProps) {
+  const menu = useActivityMenu();
   return (
     <div className="activity-search-panel">
       <div className="activity-search-box">
@@ -94,7 +96,22 @@ export function ActivitySearchPanel({
             </div>
           )}
           {searchResults.map((track, index) => (
-            <div key={`${track.uri}-${index}`} className="activity-search-result activity-card" style={{ '--stagger-index': Math.min(index + (searchPlaylist ? 1 : 0), 12) } as CSSProperties}>
+            <div
+              key={`${track.uri}-${index}`}
+              className="activity-search-result activity-card"
+              style={{ '--stagger-index': Math.min(index + (searchPlaylist ? 1 : 0), 12) } as CSSProperties}
+              {...menu.menuProps(() => ({
+                title: track.title,
+                groups: [
+                  [
+                    canDj && { label: 'Play now', icon: Play, onSelect: () => playSearchResult(track, 'now') },
+                    canDj && hasTrack && { label: 'Play next', icon: ListStart, onSelect: () => playSearchResult(track, 'next') },
+                    canQueue && (hasTrack || !canDj) && { label: 'Add to queue', icon: SquarePlus, onSelect: () => playSearchResult(track, 'queue') },
+                  ],
+                  track.isStream ? [] : menu.trackItems(track),
+                ],
+              }))}
+            >
               <ActivityArtwork src={track.artwork} />
               <span><strong>{track.title}</strong><small>{track.author} - {formatMs(track.duration)}</small></span>
               <div className="activity-search-actions">

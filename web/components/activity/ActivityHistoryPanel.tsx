@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { Heart, History, ListPlus, Play, Plus, SquarePlus } from 'lucide-react';
+import { Heart, History, ListPlus, ListStart, Play, Plus, SquarePlus } from 'lucide-react';
 import type { HistoryPage } from '@/lib/api';
 import { ActivityArtwork, ActivitySpinner } from '@/components/activity/ActivityArtwork';
-import type { LibraryPlaylistSummary, LibrarySnapshot } from '@/components/activity/ActivityLibraryPanel';
-
-type LibraryRequest = <T>(path: string, body?: Record<string, unknown>) => Promise<T>;
+import { useActivityMenu } from '@/components/activity/ActivityMenu';
+import type { LibraryRequest } from '@/components/activity/ActivityLibraryPanel';
 
 type ActivityHistoryPanelProps = {
   canDj: boolean;
@@ -14,6 +13,7 @@ type ActivityHistoryPanelProps = {
   fetchHistoryPage: (page: number) => Promise<HistoryPage>;
   onRequeue: (uri: string) => void | Promise<unknown>;
   onPlayNow: (uri: string) => void | Promise<unknown>;
+  onPlayNext: (uri: string) => void | Promise<unknown>;
   libraryRequest: LibraryRequest;
   onLibraryChange: () => void;
   notify: (message: string, tone: 'success' | 'error' | 'info') => void;
@@ -46,6 +46,7 @@ export function ActivityHistoryPanel({
   fetchHistoryPage,
   onRequeue,
   onPlayNow,
+  onPlayNext,
   libraryRequest,
   onLibraryChange,
   notify,
@@ -57,9 +58,7 @@ export function ActivityHistoryPanel({
   const [error, setError] = useState<string | null>(null);
   const [busyUri, setBusyUri] = useState<string | null>(null);
   const [likedUris, setLikedUris] = useState<Set<string>>(() => new Set());
-  const [menuId, setMenuId] = useState<string | null>(null);
-  const [playlists, setPlaylists] = useState<LibraryPlaylistSummary[] | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
+  const menu = useActivityMenu();
 
   useEffect(() => {
     let cancelled = false;
@@ -89,32 +88,15 @@ export function ActivityHistoryPanel({
     return () => { cancelled = true; };
   }, [fetchHistoryPage, page]);
 
-  // The playlist menu closes on an outside press or Escape.
-  useEffect(() => {
-    if (!menuId) return undefined;
-    const close = (event: PointerEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setMenuId(null);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuId(null);
-    };
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('pointerdown', close);
-      document.removeEventListener('keydown', escape);
-    };
-  }, [menuId]);
-
-  const replay = useCallback(async (uri: string, mode: 'queue' | 'now') => {
+  const replay = useCallback(async (uri: string, mode: 'queue' | 'next' | 'now') => {
     if (busyUri || actionBusy) return;
     setBusyUri(uri);
     try {
-      await (mode === 'now' ? onPlayNow(uri) : onRequeue(uri));
+      await (mode === 'now' ? onPlayNow(uri) : mode === 'next' ? onPlayNext(uri) : onRequeue(uri));
     } finally {
       setBusyUri(null);
     }
-  }, [actionBusy, busyUri, onPlayNow, onRequeue]);
+  }, [actionBusy, busyUri, onPlayNext, onPlayNow, onRequeue]);
 
   const like = useCallback(async (uri: string) => {
     if (busyUri) return;
@@ -130,34 +112,6 @@ export function ActivityHistoryPanel({
       setBusyUri(null);
     }
   }, [busyUri, libraryRequest, notify, onLibraryChange]);
-
-  const toggleMenu = useCallback(async (id: string) => {
-    if (menuId === id) {
-      setMenuId(null);
-      return;
-    }
-    setMenuId(id);
-    try {
-      setPlaylists((await libraryRequest<LibrarySnapshot>('')).playlists);
-    } catch (cause) {
-      setMenuId(null);
-      notify(errorMessage(cause, 'Your library is unavailable.'), 'error');
-    }
-  }, [libraryRequest, menuId, notify]);
-
-  const addToPlaylist = useCallback(async (uri: string, playlist: LibraryPlaylistSummary) => {
-    setMenuId(null);
-    setBusyUri(uri);
-    try {
-      const result = await libraryRequest<{ added: number }>(`/playlists/${encodeURIComponent(playlist.id)}/add`, { from: 'uri', uri });
-      onLibraryChange();
-      notify(result.added ? `Added to ${playlist.name}` : `Already in ${playlist.name}`, result.added ? 'success' : 'info');
-    } catch (cause) {
-      notify(errorMessage(cause, 'Could not add this track.'), 'error');
-    } finally {
-      setBusyUri(null);
-    }
-  }, [libraryRequest, notify, onLibraryChange]);
 
   if (loading) {
     return <div className="activity-empty"><ActivitySpinner /> Loading history</div>;
@@ -179,12 +133,22 @@ export function ActivityHistoryPanel({
         const rowBusy = busyUri === uri;
         const busy = rowBusy || Boolean(actionBusy);
         const liked = likedUris.has(uri);
-        const menuOpen = menuId === entry.id;
         return (
           <div
-            className={`activity-queue-row activity-history-row activity-card${menuOpen ? ' has-menu' : ''}`}
+            className="activity-queue-row activity-history-row activity-card"
             key={entry.id}
             style={{ '--stagger-index': Math.min(index, 12) } as CSSProperties}
+            {...(replayable ? menu.menuProps(() => ({
+              title: entry.track.title,
+              groups: [
+                [
+                  canDj && { label: 'Play now', icon: Play, onSelect: () => replay(uri, 'now') },
+                  canDj && { label: 'Play next', icon: ListStart, onSelect: () => replay(uri, 'next') },
+                  (canDj || canQueue) && { label: 'Add to queue', icon: SquarePlus, onSelect: () => replay(uri, 'queue') },
+                ],
+                [!liked && { label: 'Save to Liked', icon: Heart, onSelect: () => like(uri) }, ...menu.trackItems(entry.track, { like: false })],
+              ],
+            })) : {})}
           >
             <ActivityArtwork src={entry.track.artwork} />
             <div className="activity-queue-copy">
@@ -213,29 +177,16 @@ export function ActivityHistoryPanel({
                 >
                   <Heart size={15} fill={liked ? 'currentColor' : 'none'} />
                 </button>
-                <div className="activity-history-menu" ref={menuOpen ? menuRef : undefined}>
-                  <button
-                    type="button"
-                    disabled={rowBusy}
-                    onClick={() => toggleMenu(entry.id)}
-                    aria-label={`Add ${entry.track.title} to a playlist`}
-                    aria-expanded={menuOpen}
-                    title="Add to playlist"
-                  >
-                    <ListPlus size={15} />
-                  </button>
-                  {menuOpen && (
-                    <div className="activity-history-popover" role="menu" aria-label="Add to playlist">
-                      {playlists === null && <span className="activity-history-popover-note"><ActivitySpinner /> Loading</span>}
-                      {playlists?.length === 0 && <span className="activity-history-popover-note">No playlists yet. Create one in Library.</span>}
-                      {playlists?.map((playlist) => (
-                        <button type="button" role="menuitem" key={playlist.id} onClick={() => addToPlaylist(uri, playlist)}>
-                          {playlist.name}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  disabled={rowBusy}
+                  onClick={(event) => menu.openFrom(event, () => ({ title: entry.track.title, groups: [], playlistsFor: uri }))}
+                  aria-label={`Add ${entry.track.title} to a playlist`}
+                  aria-haspopup="menu"
+                  title="Add to playlist"
+                >
+                  <ListPlus size={15} />
+                </button>
                 {(canDj || canQueue) && (
                   <button
                     type="button"
