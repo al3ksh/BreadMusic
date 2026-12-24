@@ -5,7 +5,7 @@ export default function PrivacyPage() {
     <LegalLayout active="/privacy">
       <div className="max-w-3xl mx-auto rounded-xl border border-border bg-bg-card p-6 sm:p-8">
         <h1 className="text-2xl font-bold mt-2 text-text-primary">Privacy Policy</h1>
-        <p className="text-sm text-text-secondary mt-2">Last updated: 2026-12-23</p>
+        <p className="text-sm text-text-secondary mt-2">Last updated: 2026-12-24</p>
 
         <div className="mt-6 space-y-5 text-sm text-text-secondary leading-relaxed">
           <section>
@@ -70,9 +70,10 @@ export default function PrivacyPage() {
               last worked or tried a crime, a robbery or a heist.
             </p>
             <p className="mt-2">
-              Nobody can rob you unless you join in with <span className="font-mono text-text-primary">/rob join</span>.
-              From then on Bread also keeps when you last used it, so people who are away are left alone, and who
-              robbed whom lately, so nobody is picked on. Balances with savings appear on the server&apos;s BREAD
+              Others on a server can rob you in the game, play harmless pranks on you or mention you in its paper.
+              Turn that off for a server with <span className="font-mono text-text-primary">/rob peace</span>.
+              Bread keeps when you last used it, so people who are away are left alone, and who robbed whom
+              lately, so nobody is picked on. Balances with savings appear on the server&apos;s BREAD
               leaderboard. Results of robberies, heists and gifts are posted in the channel where they happen.
               A lottery winner is named only on servers they are a member of.
             </p>

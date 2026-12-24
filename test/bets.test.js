@@ -100,7 +100,7 @@ test('the owner can end every wait of a player, and nobody else\'s', () => {
   }
   assert.equal(heist.open('g1', ada, 'Ada').reason, 'guild-cooldown');
   for (const id of [ada, bob]) {
-    robbery.join('g1', id);
+    robbery.seen(id);
     robbery.seen(id);
     assert.equal(economy.claimHourly(id).success, true);
     for (let shift = getWork().start(id); shift.ok; shift = getWork().start(id)) getWork().expire(id, shift.view.id);

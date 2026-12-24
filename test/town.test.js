@@ -209,7 +209,7 @@ test('/notice charges only for a notice that was booked, about yourself or a pla
   let balance = 700;
   const economy = { hasBalance: (_, amount) => balance >= amount, removeBalance: (_, amount) => { balance -= amount; } };
   const [command] = createNoticeCommands({
-    ...discord, town, economy, robbery: { isJoined: (userId) => userId === 'player' },
+    ...discord, town, economy, robbery: { isFairGame: (userId) => userId === 'player' },
   });
   assert.equal(command.data.toJSON().options[0].choices.length, Object.keys(NOTICES).length);
   const run = async (userId, about = null) => {
@@ -226,7 +226,7 @@ test('/notice charges only for a notice that was booked, about yourself or a pla
     return reply.content;
   };
 
-  assert.match(await run('a', 'bystander'), /joined the robbing game/);
+  assert.match(await run('a', 'bystander'), /has not asked for peace/);
   config.townChannelId = null;
   assert.match(await run('a'), /no town channel/);
   config.townChannelId = 'paper';

@@ -12,7 +12,7 @@ const REFUSALS = {
   daily: 'One notice a day per person. The editor has a limit, and it is you.',
   full: 'The box is booked up: three notices are already waiting. Try again after the next paper.',
   bot: 'Bots do not read the paper and will not be written about in it.',
-  stranger: 'You can only print things about yourself, or about somebody who joined the robbing game here (`/rob join`).',
+  stranger: 'You can only print things about yourself, or about somebody here who uses Bread and has not asked for peace (`/rob peace`).',
   funds: `A notice costs ${NOTICE_PRICE} BREAD and you do not have it.`,
 };
 
@@ -31,7 +31,7 @@ const createNoticeCommands = (context) => {
       .setDMPermission(false)
       .addStringOption((option) => option.setName('template').setDescription('What kind of notice.').setRequired(true)
         .addChoices(...Object.entries(NOTICES).map(([value, { label }]) => ({ name: label, value }))))
-      .addUserOption((option) => option.setName('about').setDescription('Yourself, or somebody in the robbing game. Empty means you.')),
+      .addUserOption((option) => option.setName('about').setDescription('Yourself, or somebody here who uses Bread. Empty means you.')),
     async execute(interaction) {
       const { guildId, user } = interaction;
       const byName = interaction.member?.displayName || user.username;
@@ -40,8 +40,8 @@ const createNoticeCommands = (context) => {
       if (about && about.id !== user.id) {
         if (about.bot) return whisper(interaction, REFUSALS.bot);
         const member = interaction.options.getMember('about');
-        // Joining the game is how somebody says they can be picked on; leaving the server ends that.
-        if (!member || !robbery.isJoined(about.id, guildId)) return whisper(interaction, REFUSALS.stranger);
+        // Asking for peace or leaving the server puts somebody out of the paper's reach.
+        if (!member || !robbery.isFairGame(about.id, guildId)) return whisper(interaction, REFUSALS.stranger);
         aboutName = member.displayName || about.username;
       }
       if (!town().channelOf(guildId)) return whisper(interaction, REFUSALS.off);

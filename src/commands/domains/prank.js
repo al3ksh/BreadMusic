@@ -17,8 +17,8 @@ const REFUSALS = {
   bot: () => 'Bots have no shame, so there is nothing to work with.',
   gone: () => 'They are not on this server any more. That is one way to avoid a goose.',
   self: () => 'You can embarrass yourself for free.',
-  'not-joined': () => 'Pranks are for people in the robbing game. `/rob join`, and then they can prank you back.',
-  'victim-out': () => 'They have not joined the robbing game here, so they are off limits. Even to geese.',
+  'in-peace': () => 'You asked for peace here, and it works both ways. `/rob peace`, and then they can prank you back.',
+  'victim-out': () => 'They asked for peace, or have not used Bread in a month. Off limits, even to geese.',
   received: () => 'Somebody got to them first today. One prank a day is all a person has to take.',
   played: () => `${LIMITS.played} pranks a day is the limit. You have been busy. Go and look innocent.`,
   invoices: () => `${LIMITS.invoices} invoices went out today and the printer is lying down. Try again tomorrow.`,
@@ -75,13 +75,13 @@ const createPrankCommands = (context) => {
     await interaction.editReply({ content: `Paid ${played.price} BREAD. The invoice for ${name} is in <#${channelId}>. ${from}`, allowedMentions: QUIET }).catch(() => {});
   }
 
-  const victim = (option) => option.setName('user').setDescription('Somebody in the robbing game here.').setRequired(true);
+  const victim = (option) => option.setName('user').setDescription('Somebody here who uses Bread.').setRequired(true);
   const signature = (option) => option.setName('signed').setDescription('Say it was you. Otherwise nobody admits to it.');
 
   return [{
     data: new SlashCommandBuilder()
       .setName('prank')
-      .setDescription('Harmless jokes on people in the robbing game. You pay, they put up with it.')
+      .setDescription('Harmless jokes on people here. You pay, they put up with it.')
       .setDMPermission(false)
       .addSubcommand((sub) => sub
         .setName('goose')
@@ -107,7 +107,7 @@ const createPrankCommands = (context) => {
       if (!guildId) return refuse('server');
       const target = options.getUser('user', true);
       if (target.bot) return refuse('bot');
-      // Joining the game outlives membership, and nobody should be teased behind their back.
+      // Nobody should be teased behind their back.
       const member = options.getMember('user');
       if (!member) return refuse('gone');
       const signed = options.getBoolean('signed') === true;

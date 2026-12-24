@@ -12,6 +12,7 @@ const economy = require('../src/games/economy');
 const { createBank } = require('../src/games/bank');
 const { createRobbery, RULES, LINES } = require('../src/games/robbery');
 const { createRobberyCommands } = require('../src/commands/domains/robbery');
+const { FileStore } = require('../src/state/fileStore');
 const { closeDatabases } = require('../src/state/sqliteStore');
 
 after(() => {
@@ -27,80 +28,105 @@ let next = 0;
 function world() {
   const clock = { at: Date.parse('2026-06-10T12:00:00Z'), roll: 0 };
   const bank = createBank();
-  const robbery = createRobbery({ bank, now: () => clock.at, random: () => clock.roll });
-  const player = (hand, joined = true) => {
+  const store = new FileStore('robbery.json', {});
+  const robbery = createRobbery({ store, bank, now: () => clock.at, random: () => clock.roll });
+  const player = (hand, around = true) => {
     next += 1;
     const id = `p${next}`;
     economy.addBalance(id, hand);
-    if (joined) robbery.join(G, id);
+    if (around) robbery.seen(id);
     return id;
   };
-  return { clock, bank, robbery, player };
+  return { clock, bank, store, robbery, player };
 }
 
-test('only people who joined, on that server, and were seen lately', () => {
+test('everybody who was around lately is in, without joining anything', () => {
   const { clock, robbery, player } = world();
   const robber = player(1000);
-  const outsider = player(1000, false);
-  robbery.seen(outsider);
-  assert.equal(robbery.wasSeen(outsider), false, 'nothing is kept about people who never joined');
-  assert.equal(robbery.rob(G, robber, outsider).reason, 'victim-out');
-  assert.equal(robbery.rob(G, outsider, robber).reason, 'not-joined');
+  const stranger = player(1000, false);
+  assert.equal(robbery.rob(G, robber, stranger).reason, 'away');
+  assert.equal(robbery.isFairGame(stranger, G), false, 'no jokes about people who never used the bot');
   const victim = player(1000);
-  assert.equal(robbery.rob('elsewhere', robber, victim).reason, 'not-joined');
   assert.equal(robbery.rob(G, robber, robber).reason, 'self');
   clock.at += RULES.seenFor;
   assert.equal(robbery.rob(G, robber, victim).reason, 'away');
+  assert.equal(robbery.isFairGame(victim, G), true);
   robbery.seen(victim);
   assert.equal(robbery.check(G, robber, victim).ok, true);
-  assert.equal(robbery.wasSeen('never'), false);
+  clock.at += RULES.knownFor;
+  assert.equal(robbery.isFairGame(victim, G), false);
 });
 
-test('odds stay between 25 and 60 percent and count the bank', () => {
+test('when somebody was here is written down once an hour at most', () => {
+  const { clock, store, robbery, player } = world();
+  const id = player(0);
+  const first = store.get(id).seenAt;
+  clock.at += RULES.seenEvery - 1;
+  robbery.seen(id);
+  assert.equal(store.get(id).seenAt, first);
+  clock.at += 1;
+  robbery.seen(id);
+  assert.equal(store.get(id).seenAt, clock.at);
+});
+
+test('odds stay between 30 and 65 percent and count the bank', () => {
   const { bank, robbery, player } = world();
   const rich = player(100_000);
   const poor = player(200);
-  assert.equal(robbery.oddsFor(rich, poor), 0.25);
-  assert.equal(robbery.oddsFor(poor, rich), 0.6);
+  assert.equal(robbery.oddsFor(rich, poor), 0.3);
+  assert.equal(robbery.oddsFor(poor, rich), 0.65);
   const even = player(200);
-  assert.equal(robbery.oddsFor(poor, even), 0.43);
+  assert.equal(robbery.oddsFor(poor, even), 0.48);
   bank.deposit(rich, 'all');
-  assert.equal(robbery.oddsFor(rich, poor), 0.25);
+  assert.equal(robbery.oddsFor(rich, poor), 0.3);
 });
 
 test('success takes a share of the hand, never the bank, at most 500', () => {
   const { clock, bank, robbery, player } = world();
-  const robber = player(200);
+  const robber = player(500);
   const victim = player(10_000);
   bank.deposit(victim, 4000);
   const result = robbery.rob(G, robber, victim);
   assert.equal(result.outcome, 'success');
   assert.equal(result.amount, 500);
-  assert.equal(economy.getBalance(robber), 700);
+  assert.equal(economy.getBalance(robber), 1000);
   assert.equal(economy.getBalance(victim), 5500);
   assert.equal(bank.getSaved(victim), 4000);
   assert.ok(result.line.includes(`<@${victim}>`));
 
-  const other = player(200);
+  const other = player(500);
   assert.equal(robbery.rob(G, other, victim).reason, 'shielded');
   assert.equal(robbery.rob(G, robber, victim).reason, 'cooldown');
   clock.at += RULES.victimShield;
   assert.equal(robbery.rob(G, other, victim).ok, true);
 });
 
-test('a failed attempt pays the victim within its limits', () => {
+test('getting caught costs what the robber was reaching for, within what they were told', () => {
   const { clock, robbery, player } = world();
   clock.roll = 0.99;
-  for (const [hand, fine] of [[200, 100], [999, 100], [2000, 200], [9000, 300]]) {
-    const robber = player(hand);
-    const victim = player(300);
+  for (const [hand, fine] of [[200, 100], [1000, 248], [9000, 500]]) {
+    const robber = player(5000);
+    const victim = player(hand);
+    const { risk } = robbery.check(G, robber, victim);
     const result = robbery.rob(G, robber, victim);
-    assert.deepEqual([result.outcome, result.amount], ['fail', fine]);
-    assert.equal(economy.getBalance(robber), hand - fine);
-    assert.equal(economy.getBalance(victim), 300 + fine);
+    assert.deepEqual([result.outcome, result.amount, result.risk], ['fail', fine, risk]);
+    assert.ok(fine <= risk);
+    assert.equal(economy.getBalance(robber), 5000 - fine);
+    assert.equal(economy.getBalance(victim), hand + fine);
   }
-  assert.equal(robbery.rob(G, player(199), player(300)).reason, 'poor-robber');
   assert.equal(robbery.rob(G, player(500), player(199)).reason, 'poor-victim');
+});
+
+test('a robber has to carry what they could lose, so nobody robs for free or into debt', () => {
+  const { robbery, player } = world();
+  const needs = (hand, victimHand) => {
+    const { reason, need } = robbery.check(G, player(hand), player(victimHand));
+    return [reason, need];
+  };
+  assert.deepEqual(needs(199, 300), ['poor-robber', 200]);
+  assert.deepEqual(needs(249, 1000), ['poor-robber', 250]);
+  assert.deepEqual(needs(499, 90_000), ['poor-robber', 500]);
+  assert.equal(robbery.check(G, player(500), player(90_000)).ok, true);
 });
 
 test('the same person at most twice a week', () => {
@@ -119,19 +145,30 @@ test('the same person at most twice a week', () => {
   assert.equal(robbery.rob(G, robber, victim).ok, true);
 });
 
-test('leaving waits after a robbery, rejoining waits a day', () => {
+test('peace works both ways, and robbers cannot hide in it the same day', () => {
   const { clock, robbery, player } = world();
-  const robber = player(200);
+  const robber = player(500);
   const victim = player(1000);
   robbery.rob(G, robber, victim);
-  assert.equal(robbery.leave(G, robber).reason, 'just-robbed');
-  assert.equal(robbery.leave(G, victim).ok, true);
-  assert.equal(robbery.join(G, victim).reason, 'rejoin');
-  assert.equal(robbery.join('elsewhere', victim).ok, true);
+  assert.equal(robbery.togglePeace(G, robber).reason, 'just-robbed');
+  assert.deepEqual(robbery.togglePeace(G, victim), { ok: true, peace: true });
+  assert.equal(robbery.isFairGame(victim, G), false);
+  assert.equal(robbery.check(G, player(500), victim).reason, 'victim-out');
+  assert.equal(robbery.check(G, victim, player(500)).reason, 'in-peace');
+  assert.equal(robbery.buyLock(G, victim).reason, 'in-peace');
+  assert.equal(robbery.takesPart(victim, 'elsewhere'), true, 'only on that server');
+  assert.equal(robbery.togglePeace(G, victim).reason, 'return');
   clock.at += 24 * HOUR;
-  assert.equal(robbery.join(G, victim).ok, true);
-  assert.equal(robbery.leave(G, robber).ok, true);
-  assert.equal(robbery.leave(G, robber).reason, 'not-joined');
+  assert.deepEqual(robbery.togglePeace(G, victim), { ok: true, peace: false });
+  assert.equal(robbery.isFairGame(victim, G), true);
+  assert.equal(robbery.togglePeace(G, robber).peace, true);
+});
+
+test('somebody who used the old /rob leave is still out', () => {
+  const { store, robbery, player } = world();
+  const gone = player(1000);
+  store.set(gone, { ...store.get(gone), guilds: { [G]: { joined: false, leftAt: 0 } } });
+  assert.equal(robbery.rob(G, player(500), gone).reason, 'victim-out');
 });
 
 test('one padlock, used up by the next successful attempt', () => {
@@ -158,7 +195,7 @@ test('there are enough lines and none has a stray placeholder or long dash', () 
 
 test('two /rob at once pay once, and the odds come before the outcome', async () => {
   const { robbery, player } = world();
-  const robber = player(200);
+  const robber = player(300);
   const victim = player(1000);
   const [command] = createRobberyCommands({
     ...discord, BRAND_COLORS: { primary: '#5a5494' }, robbery, sleep: async () => {},
@@ -180,14 +217,14 @@ test('two /rob at once pay once, and the odds come before the outcome', async ()
   const first = fire();
   const second = fire();
   await Promise.all([first.done, second.done]);
-  assert.equal(economy.getBalance(robber) + economy.getBalance(victim), 1200);
-  assert.equal(economy.getBalance(robber), 300);
+  assert.equal(economy.getBalance(robber) + economy.getBalance(victim), 1300);
+  assert.equal(economy.getBalance(robber), 400);
   assert.deepEqual(first.calls.map(([kind]) => kind), ['reply', 'edit']);
-  assert.match(first.calls[0][1].embeds[0].data.description, /Odds: \*\*\d+%/);
+  assert.match(first.calls[0][1].embeds[0].data.description, /\*\*57%\*\* to get away with up to 250 .*\*\*43%\*\* to get caught and pay up to 250/);
   assert.deepEqual(second.calls.map(([kind]) => kind), ['reply', 'delete', 'followUp']);
 });
 
-test('somebody who left the server is refused, though they joined while there', async () => {
+test('somebody who left the server is refused, though they used the bot while there', async () => {
   const { robbery, player } = world();
   const robber = player(500);
   const victim = player(1000);
@@ -205,4 +242,25 @@ test('somebody who left the server is refused, though they joined while there', 
   assert.equal(replies[0].flags, discord.MessageFlags.Ephemeral);
   assert.equal(economy.getBalance(robber), 500);
   assert.equal(economy.getBalance(victim), 1000);
+});
+
+test('/rob peace says what it does, both ways', async () => {
+  const { clock, robbery, player } = world();
+  const id = player(500);
+  const [command] = createRobberyCommands({ ...discord, BRAND_COLORS: { primary: '#5a5494' }, robbery });
+  const run = async (action) => {
+    let reply;
+    await command.execute({
+      guildId: G, user: { id }, options: { getSubcommand: () => action }, reply: async (message) => { reply = message; },
+    });
+    assert.equal(reply.flags, discord.MessageFlags.Ephemeral);
+    return reply.content;
+  };
+  assert.deepEqual(command.data.toJSON().options.map(({ name }) => name), ['user', 'lock', 'peace']);
+  assert.match(await run('peace'), /^Peace\./);
+  assert.match(await run('lock'), /asked for peace/);
+  assert.match(await run('peace'), /come back <t:\d+:R>/);
+  clock.at += RULES.returnWait;
+  assert.match(await run('peace'), /^You are back/);
+  assert.match(await run('lock'), /^Padlock on/);
 });

@@ -8,6 +8,7 @@ const {
   MessageFlags,
   Partials,
 } = require('discord.js');
+const { Agent } = require('undici');
 // @ts-expect-error lavalink-client publishes ESM-only types for its CommonJS build.
 const { LavalinkManager } = require('lavalink-client');
 const path = require('node:path');
@@ -120,6 +121,9 @@ const client = /** @type {BreadClient} */ (new Client({
     GatewayIntentBits.MessageContent,
   ],
   partials: [Partials.Channel],
+  // Kept open for two minutes instead of four seconds: a new connection makes the first answer after a quiet
+  // moment 50 to 70 ms slower.
+  rest: { agent: new Agent({ keepAliveTimeout: 120_000, keepAliveMaxTimeout: 120_000 }) },
 }));
 
 const dmPersona = createDmPersona();

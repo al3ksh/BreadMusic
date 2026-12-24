@@ -30,7 +30,7 @@ const person = (id) => ({ id, name: id.toUpperCase() });
 
 let files = 0;
 function setup({ balance = 5000 } = {}) {
-  const world = { at: NOON, channel: 'paper', out: new Set(), balances: {}, file: `pranks-${files += 1}.json` };
+  const world = { at: NOON, channel: 'paper', out: new Set(), strangers: new Set(), balances: {}, file: `pranks-${files += 1}.json` };
   const balanceOf = (id) => world.balances[id] ?? balance;
   const economy = {
     hasBalance: (id, sum) => balanceOf(id) >= sum,
@@ -39,7 +39,7 @@ function setup({ balance = 5000 } = {}) {
   };
   const options = {
     economy,
-    robbery: { isJoined: (id) => !world.out.has(id) },
+    robbery: { takesPart: (id) => !world.out.has(id), isFairGame: (id) => !world.out.has(id) && !world.strangers.has(id) },
     town: { channelOf: () => world.channel },
     now: () => world.at,
   };
@@ -82,12 +82,14 @@ function commandFor(base, { fail = null, renderInvoice: render = async () => Buf
   return { command, posts, drawn, run };
 }
 
-test('both have to be in the robbing game, on a server with a town channel', () => {
+test('not with somebody who asked for peace or is a stranger, and only with a town channel', () => {
   const { world, play, balanceOf } = setup();
   const reason = (...args) => play(...args).reason;
   world.out.add('ola');
-  assert.equal(reason('goose', 'ola', 'jan'), 'not-joined');
+  assert.equal(reason('goose', 'ola', 'jan'), 'in-peace');
   assert.equal(reason('goose', 'jan', 'ola'), 'victim-out');
+  world.strangers.add('bystander');
+  assert.equal(reason('goose', 'jan', 'bystander'), 'victim-out');
   assert.equal(reason('goose', 'jan', 'jan'), 'self');
   world.channel = null;
   assert.equal(reason('goose', 'jan', 'kasia'), 'off');
@@ -206,8 +208,8 @@ test('/prank refuses politely, for free, and in private', async () => {
   assert.match(await run('goose', { member: null }), /not on this server any more/);
   assert.match(await run('goose', { to: 'ola' }), /yourself for free/);
   base.world.out.add('jan');
-  assert.match(await run('invoice'), /off limits/);
-  assert.match(await run('invoice', { from: 'jan', to: 'ola' }), /`\/rob join`/);
+  assert.match(await run('invoice'), /off limits/i);
+  assert.match(await run('invoice', { from: 'jan', to: 'ola' }), /`\/rob peace`/);
   base.world.channel = null;
   assert.match(await run('invoice', { to: 'kasia' }), /no town channel/);
   assert.equal(base.balanceOf('ola'), 5000);

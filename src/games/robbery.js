@@ -1,5 +1,6 @@
 // @ts-check
-// Robbing among people who asked for it. Somebody who never ran `/rob join` is out of reach.
+// Robbing each other's BREAD. Everybody who uses Bread is fair game until they ask for peace with `/rob peace`,
+// and a robber always puts up as much as they are reaching for.
 const { FileStore } = require('../state/fileStore');
 const defaultEconomy = require('./economy');
 const defaultBank = require('./bank');
@@ -11,21 +12,21 @@ const DAY = 24 * HOUR;
 const RULES = {
   victimMin: 200,
   robberMin: 200,
-  oddsMin: 0.25,
-  oddsMax: 0.6,
+  oddsMin: 0.3,
+  oddsMax: 0.65,
   takeMin: 0.1,
   takeMax: 0.25,
   takeCap: 500,
-  fineShare: 0.1,
   fineMin: 100,
-  fineMax: 300,
   cooldown: 2 * HOUR,
   victimShield: 6 * HOUR,
   seenFor: 3 * DAY,
+  knownFor: 30 * DAY,
+  seenEvery: HOUR,
   pairLimit: 2,
   pairWindow: 7 * DAY,
-  leaveWait: DAY,
-  rejoinWait: DAY,
+  peaceWait: DAY,
+  returnWait: DAY,
   lockPrice: 300,
 };
 
@@ -101,43 +102,47 @@ function createRobbery({
   const read = (userId) => store.get(userId) || {};
   const change = (userId, patch) => store.set(userId, { ...read(userId), ...patch });
   const membership = (userId, guildId) => read(userId).guilds?.[guildId];
-  const isJoined = (userId, guildId) => membership(userId, guildId)?.joined === true;
+  const takesPart = (userId, guildId) => membership(userId, guildId)?.joined !== false;
   const setMembership = (userId, guildId, value) =>
     change(userId, { guilds: { ...read(userId).guilds, [guildId]: value } });
 
-  /** The bot calls this when somebody uses a command, plays or listens. Nothing is kept about people who never joined. */
+  /** The bot calls this when somebody uses a command, plays or listens. Once an hour is precise enough. */
   function seen(userId) {
-    if (Object.values(read(userId).guilds || {}).some((member) => member.joined)) change(userId, { seenAt: now() });
+    if (now() - (read(userId).seenAt ?? -Infinity) >= RULES.seenEvery) change(userId, { seenAt: now() });
   }
-  const wasSeen = (userId) => now() - (read(userId).seenAt || -Infinity) < RULES.seenFor;
+  const seenWithin = (userId, time) => now() - (read(userId).seenAt ?? -Infinity) < time;
+  const wasSeen = (userId) => seenWithin(userId, RULES.seenFor);
 
-  function join(guildId, userId) {
-    const member = membership(userId, guildId);
-    if (member?.joined) return { ok: false, reason: 'already' };
-    const until = (member?.leftAt ?? -Infinity) + RULES.rejoinWait;
-    if (now() < until) return { ok: false, reason: 'rejoin', until };
+  /** Whether jokes about somebody are fine here: they use Bread and did not ask for peace. */
+  const isFairGame = (userId, guildId) => takesPart(userId, guildId) && seenWithin(userId, RULES.knownFor);
+
+  /** Out of the game on this server, or back into it. A robber cannot hide the same day. */
+  function togglePeace(guildId, userId) {
+    if (takesPart(userId, guildId)) {
+      const until = (read(userId).robbedSomebodyAt ?? -Infinity) + RULES.peaceWait;
+      if (now() < until) return { ok: false, reason: 'just-robbed', until };
+      setMembership(userId, guildId, { joined: false, leftAt: now() });
+      return { ok: true, peace: true };
+    }
+    const until = (membership(userId, guildId)?.leftAt ?? -Infinity) + RULES.returnWait;
+    if (now() < until) return { ok: false, reason: 'return', until };
     setMembership(userId, guildId, { joined: true });
-    seen(userId);
-    return { ok: true };
-  }
-
-  function leave(guildId, userId) {
-    if (!isJoined(userId, guildId)) return { ok: false, reason: 'not-joined' };
-    const until = (read(userId).robbedSomebodyAt ?? -Infinity) + RULES.leaveWait;
-    if (now() < until) return { ok: false, reason: 'just-robbed', until };
-    setMembership(userId, guildId, { joined: false, leftAt: now() });
-    return { ok: true };
+    return { ok: true, peace: false };
   }
 
   const wealth = (userId) => economy.getBalance(userId) + bank.getSaved(userId);
 
-  /** 25% to 60%: the richer the robber is next to the victim, the worse. */
+  /** 30% to 65%: the richer the robber is next to the victim, the worse. */
   function oddsFor(robberId, victimId) {
     const robber = wealth(robberId);
     const victim = wealth(victimId);
     const share = robber + victim > 0 ? victim / (robber + victim) : 0;
     return Math.round((RULES.oddsMin + (RULES.oddsMax - RULES.oddsMin) * share) * 100) / 100;
   }
+
+  /** What a hand reaches in the victim's pocket: 10% of it at `roll` 0, 25% at 1. */
+  const reach = (victimId, roll) => Math.min(RULES.takeCap,
+    Math.floor(economy.getBalance(victimId) * (RULES.takeMin + roll * (RULES.takeMax - RULES.takeMin))));
 
   const recentHits = (robberId, victimId) =>
     (read(robberId).hits?.[victimId] || []).filter((at) => now() - at < RULES.pairWindow);
@@ -146,8 +151,8 @@ function createRobbery({
   function check(guildId, robberId, victimId) {
     const no = (reason, until) => ({ ok: false, reason, until });
     if (robberId === victimId) return no('self');
-    if (!isJoined(robberId, guildId)) return no('not-joined');
-    if (!isJoined(victimId, guildId)) return no('victim-out');
+    if (!takesPart(robberId, guildId)) return no('in-peace');
+    if (!takesPart(victimId, guildId)) return no('victim-out');
     const readyAt = (read(robberId).triedAt ?? -Infinity) + RULES.cooldown;
     if (now() < readyAt) return no('cooldown', readyAt);
     const safeUntil = (read(victimId).robbedAt ?? -Infinity) + RULES.victimShield;
@@ -157,8 +162,11 @@ function createRobbery({
     if (!wasSeen(victimId)) return no('away');
     if (economy.getBalance(victimId) < RULES.victimMin) return no('poor-victim');
     // Without something to lose, banking everything would make every attempt free.
-    if (economy.getBalance(robberId) < RULES.robberMin) return no('poor-robber');
-    return { ok: true, odds: oddsFor(robberId, victimId) };
+    const win = reach(victimId, 1);
+    const risk = Math.max(RULES.fineMin, win);
+    const need = Math.max(RULES.robberMin, risk);
+    if (economy.getBalance(robberId) < need) return { ...no('poor-robber'), need };
+    return { ok: true, odds: oddsFor(robberId, victimId), win, risk };
   }
 
   const pick = (kind, values) => {
@@ -175,9 +183,7 @@ function createRobbery({
       cut = (alley || getAlley()).use(robberId, 'cutters');
       if (!cut) return { outcome: 'lock', amount: 0 };
     }
-    const hand = economy.getBalance(victimId);
-    const share = RULES.takeMin + random() * (RULES.takeMax - RULES.takeMin);
-    const amount = Math.min(RULES.takeCap, Math.floor(hand * share));
+    const amount = reach(victimId, random());
     economy.removeBalance(victimId, amount);
     economy.addBalance(robberId, amount);
     change(victimId, { robbedAt: now() });
@@ -185,10 +191,9 @@ function createRobbery({
     return { outcome: 'success', amount, cut };
   }
 
+  /** Caught: the robber pays what they were reaching for, out of their own hand. Never into debt. */
   function fail(robberId, victimId) {
-    const hand = economy.getBalance(robberId);
-    const share = Math.floor(hand * RULES.fineShare);
-    const amount = Math.min(hand, Math.max(RULES.fineMin, Math.min(RULES.fineMax, share)));
+    const amount = Math.min(economy.getBalance(robberId), Math.max(RULES.fineMin, reach(victimId, random())));
     economy.removeBalance(robberId, amount);
     economy.addBalance(victimId, amount);
     return { outcome: 'fail', amount };
@@ -205,7 +210,7 @@ function createRobbery({
     const values = { robber: `<@${robberId}>`, victim: `<@${victimId}>`, amount: result.amount };
     const line = pick(result.outcome, values);
     const cutting = result.cut ? `${values.victim} had a padlock. ${values.robber} had bolt cutters. ` : '';
-    return { ok: true, odds: allowed.odds, ...result, line: `${cutting}${line}` };
+    return { ...allowed, ...result, line: `${cutting}${line}` };
   }
 
   /** The robber's own waits, the limit per victim included. A victim's shield is not theirs to lose. */
@@ -214,8 +219,7 @@ function createRobbery({
   }
 
   function buyLock(guildId, userId) {
-    if (!isJoined(userId, guildId)) return { ok: false, reason: 'not-joined' };
-    seen(userId);
+    if (!takesPart(userId, guildId)) return { ok: false, reason: 'in-peace' };
     if (read(userId).padlock) return { ok: false, reason: 'has-lock' };
     if (!economy.hasBalance(userId, RULES.lockPrice)) return { ok: false, reason: 'short' };
     economy.removeBalance(userId, RULES.lockPrice);
@@ -223,7 +227,7 @@ function createRobbery({
     return { ok: true };
   }
 
-  return { seen, wasSeen, join, leave, isJoined, oddsFor, check, rob, buyLock, clearCooldown };
+  return { seen, wasSeen, takesPart, isFairGame, togglePeace, oddsFor, check, rob, buyLock, clearCooldown };
 }
 
 module.exports = { createRobbery, RULES, LINES, ...createRobbery() };

@@ -352,7 +352,7 @@ test('bolt cutters are only spent on a padlock that is there', () => {
   });
   const player = () => {
     const id = rich(2000);
-    robbery.join('g', id);
+    robbery.seen(id);
     return id;
   };
   const robber = player();

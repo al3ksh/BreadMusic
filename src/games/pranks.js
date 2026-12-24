@@ -1,5 +1,5 @@
 // @ts-check
-// Pranks between people who joined the robbing game: a goose on somebody's card, a sign on their plot, or an
+// Pranks between people who did not ask for peace (`/rob peace`): a goose on somebody's card, a sign on their plot, or an
 // invoice in the town channel. They cost the prankster BREAD, the victim nothing, and a day later they are gone.
 const { currentMonthKey, monthClock } = require('../state/analyticsStore');
 const { FileStore } = require('../state/fileStore');
@@ -88,13 +88,13 @@ function createPranks({
   }
 
   /**
-   * What stands on somebody's card here right now. Leaving the robbing game takes it all away.
+   * What stands on somebody's card here right now. Asking for peace takes it all away.
    * @param {string | null} guildId
    * @param {string} userId
    * @returns {ActivePranks}
    */
   function active(guildId, userId) {
-    if (!guildId || !robbery.isJoined(userId, guildId)) return {};
+    if (!guildId || !robbery.takesPart(userId, guildId)) return {};
     return read(guildId).active[userId] || {};
   }
 
@@ -102,8 +102,8 @@ function createPranks({
     if (!(town || getTown()).channelOf(guildId)) return 'off';
     if (!Object.hasOwn(PRICES, kind) || (kind === 'sign' && !Object.hasOwn(SIGNS, sign))) return 'unknown';
     if (from.id === to.id) return 'self';
-    if (!robbery.isJoined(from.id, guildId)) return 'not-joined';
-    if (!robbery.isJoined(to.id, guildId)) return 'victim-out';
+    if (!robbery.takesPart(from.id, guildId)) return 'in-peace';
+    if (!robbery.isFairGame(to.id, guildId)) return 'victim-out';
     if ((state.received[to.id] || 0) >= LIMITS.received) return 'received';
     if ((state.played[from.id] || 0) >= LIMITS.played) return 'played';
     if (kind === 'invoice' && state.invoices >= LIMITS.invoices) return 'invoices';
