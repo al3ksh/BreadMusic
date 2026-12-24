@@ -3,6 +3,8 @@
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
+export const rangeClass = 'w-full min-w-24 h-1.5 rounded-full appearance-none cursor-pointer bg-border accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card';
+
 export function Spinner() {
   return <span role="status" aria-label="Loading" className="inline-block h-4 w-4 rounded-full border-2 border-current border-t-transparent animate-spin" />;
 }

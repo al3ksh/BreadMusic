@@ -1,6 +1,7 @@
 'use client';
 
 import { Sidebar, useAuth } from '@/components/dashboard/Sidebar';
+import { UnsavedChangesProvider } from '@/components/dashboard/UnsavedChanges';
 import { ArrowLeft } from 'lucide-react';
 
 export default function DashboardLayout({
@@ -55,13 +56,15 @@ export default function DashboardLayout({
   }
 
   return (
-    <div className="min-h-screen bg-bg-primary">
-      <Sidebar user={user} onLogout={logout} />
-      <main className="md:ml-[260px] min-h-screen">
-        <div className="px-4 pb-5 md:p-8">
-          {children}
-        </div>
-      </main>
-    </div>
+    <UnsavedChangesProvider>
+      <div className="min-h-screen bg-bg-primary">
+        <Sidebar user={user} onLogout={logout} />
+        <main className="md:ml-[260px] min-h-screen">
+          <div className="px-4 pb-5 md:p-8">
+            {children}
+          </div>
+        </main>
+      </div>
+    </UnsavedChangesProvider>
   );
 }

@@ -12,6 +12,8 @@ import { dashboardViews, isDashboardView, type DashboardView } from '@/component
 import { DashboardPlayerControls } from '@/components/dashboard/DashboardPlayerControls';
 import { DashboardQueue } from '@/components/dashboard/DashboardQueue';
 import { DashboardSettings } from '@/components/dashboard/DashboardSettings';
+import { SetupGuide } from '@/components/dashboard/setup/SetupGuide';
+import { useGuardedRouter } from '@/components/dashboard/UnsavedChanges';
 import { DashboardStatus, Music2 } from '@/components/dashboard/DashboardStatus';
 import { DashboardLibrary } from '@/components/dashboard/DashboardLibrary';
 import { DashboardSound } from '@/components/dashboard/DashboardSound';
@@ -27,6 +29,7 @@ type Tab = DashboardView;
 export default function GuildPage() {
   const params = useParams();
   const router = useRouter();
+  const { push } = useGuardedRouter();
   const searchParams = useSearchParams();
   const guildId = params.guildId as string;
   const rawView = searchParams.get('view');
@@ -47,12 +50,12 @@ export default function GuildPage() {
       else toast.error('Replay failed', message);
     }
   }, [guildId, toast]);
-  const openView = useCallback((view: DashboardView) => router.push(`/dashboard/${guildId}?view=${view}`), [router, guildId]);
+  const openView = useCallback((view: DashboardView) => push(`/dashboard/${guildId}?view=${view}`), [push, guildId]);
   const invalidView = rawView && !isDashboardView(rawView) ? rawView : null;
   const defaultTab: Tab = capabilities?.canManageConfig ? 'settings' : 'player';
   const activeTab = invalidView ? defaultTab : ((rawView as Tab) || defaultTab);
   const restrictedView = (
-    (activeTab === 'settings' && !capabilities?.canManageConfig) ||
+    ((activeTab === 'settings' || activeTab === 'setup') && !capabilities?.canManageConfig) ||
     (activeTab === 'economy' && !capabilities?.canManageEconomy) ||
     (activeTab === 'control' && !capabilities?.canUseRemoteControl)
   );
@@ -94,11 +97,12 @@ export default function GuildPage() {
       <ViewHeader
         view={invalidView ? null : activeTab}
         missing={invalidView}
-        onBack={() => router.push('/dashboard')}
+        onBack={() => push('/dashboard')}
       />
 
       <div key={invalidView ?? activeTab} className="animate-view-in">
-        {!invalidView && !restrictedView && activeTab === 'settings' && <DashboardSettings guildId={guildId} />}
+        {!invalidView && !restrictedView && activeTab === 'settings' && <DashboardSettings guildId={guildId} onOpenSetup={() => openView('setup')} />}
+        {!invalidView && !restrictedView && activeTab === 'setup' && <SetupGuide guildId={guildId} onOpenView={openView} />}
         {!invalidView && activeTab === 'status' && <DashboardStatus guildId={guildId} onOpenPlayer={() => openView('player')} />}
         {!invalidView && activeTab === 'player' && <PlayerTab guildId={guildId} capabilities={capabilities} onOpenSound={() => openView('sound')} />}
         {!invalidView && activeTab === 'sound' && <DashboardSound guildId={guildId} capabilities={capabilities} onOpenPlayer={() => openView('player')} />}

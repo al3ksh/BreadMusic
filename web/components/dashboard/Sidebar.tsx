@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { useRouter, usePathname, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { apiFetch, type DiscordUser, type DashboardCapabilities, getUserAvatar } from '@/lib/api';
 import {
   LayoutDashboard,
@@ -11,6 +11,7 @@ import {
   Home,
 } from 'lucide-react';
 import { dashboardViews, type DashboardView } from '@/components/dashboard/dashboardViews';
+import { useGuardedRouter } from '@/components/dashboard/UnsavedChanges';
 
 interface SidebarProps {
   user: DiscordUser;
@@ -18,16 +19,17 @@ interface SidebarProps {
 }
 
 export function Sidebar({ user, onLogout }: SidebarProps) {
-  const router = useRouter();
+  const router = useGuardedRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const botName = 'Bread';
   const [mobileOpen, setMobileOpen] = useState(false);
   const [capabilities, setCapabilities] = useState<DashboardCapabilities | null>(null);
 
-  // Close mobile menu on route change
+  // Close the mobile menu on arrival, or when unsaved changes hold the move back: their bar is behind it.
   useEffect(() => {
     setMobileOpen(false);
-  }, [pathname]);
+  }, [pathname, searchParams, router.held]);
 
   // Escape closes the drawer, and the page behind it stays put while it is open.
   useEffect(() => {
@@ -42,7 +44,6 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
     };
   }, [mobileOpen]);
 
-  const searchParams = useSearchParams();
   const currentView = searchParams.get('view') || (capabilities?.canManageConfig ? 'settings' : 'player');
 
   const isActive = (path: string, view?: string) => {
@@ -80,7 +81,7 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
   ];
 
   const guildViews: DashboardView[] = [
-    ...(capabilities?.canManageConfig ? ['settings' as const] : []),
+    ...(capabilities?.canManageConfig ? ['settings' as const, 'setup' as const] : []),
     'status', 'player', 'sound', 'library', 'history', 'lyrics',
     ...(capabilities?.canManageEconomy ? ['economy' as const] : []),
     ...(capabilities?.canUseRemoteControl ? ['control' as const] : []),
@@ -234,7 +235,7 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
               </div>
             </div>
             <button
-              onClick={onLogout}
+              onClick={() => router.attempt(onLogout)}
               className="p-1.5 text-text-muted hover:text-danger rounded-md transition-colors cursor-pointer"
               title="Logout"
             >

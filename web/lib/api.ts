@@ -92,6 +92,9 @@ export interface GuildConfig {
   heistMole: boolean;
   recapChannelId: string | null;
   recapChannelName: string | null;
+  /** Missing when the API is older than the setting. */
+  townChannelId?: string | null;
+  townChannelName?: string | null;
   dashboardAccess: 'admin' | 'mod' | 'members';
 }
 

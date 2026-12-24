@@ -1,0 +1,16 @@
+.stage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-family: inherit;
+  user-select: none;
+}
+
+.stage [data-m] {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.stage [data-pivot='feet'] { transform-origin: 50% 100%; }
+.stage [data-pivot='left'] { transform-origin: 0 50%; }
+.stage [data-pivot='top'] { transform-origin: 50% 0; }
