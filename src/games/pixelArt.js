@@ -56,6 +56,33 @@ function createCanvas(width, height, fill = '') {
     }
   }
 
+  /** A gradient from top to bottom, broken up into pixels where two colours meet. */
+  function fade(x, y, w, h, colors) {
+    for (let row = Math.max(0, y); row < Math.min(height, y + h); row += 1) {
+      const at = ((row - y) / Math.max(1, h - 1)) * (colors.length - 1);
+      for (let column = Math.max(0, x); column < Math.min(width, x + w); column += 1) {
+        const step = Math.floor(at) + (at % 1 > DITHER[(row % 4) * 4 + (column % 4)] ? 1 : 0);
+        cells[row * width + column] = colors[step];
+      }
+    }
+  }
+
+  const at = (x, y) => (x >= 0 && y >= 0 && x < width && y < height ? cells[y * width + x] : '');
+
+  /** Changes every colour that is there, once for each colour. */
+  function recolor(change) {
+    const known = new Map([['', '']]);
+    cells.forEach((color, index) => {
+      if (!known.has(color)) known.set(color, change(color));
+      cells[index] = known.get(color);
+    });
+  }
+
+  /** Lays another canvas of the same size on top; its clear cells stay clear. */
+  function stamp(other) {
+    for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) dot(x, y, other.at(x, y));
+  }
+
   /** One path for each colour, made of horizontal runs. */
   function svg({ x = 0, y = 0, size = 1 } = {}) {
     /** @type {Map<string, string[]>} */
@@ -65,7 +92,12 @@ function createCanvas(width, height, fill = '') {
         const color = cells[row * width + start];
         let end = start + 1;
         while (end < width && cells[row * width + end] === color) end += 1;
-        if (color) runs.set(color, [...(runs.get(color) || []), `M${start} ${row}h${end - start}v1h${start - end}z`]);
+        if (color) {
+          const run = `M${start} ${row}h${end - start}v1h${start - end}z`;
+          const known = runs.get(color);
+          if (known) known.push(run);
+          else runs.set(color, [run]);
+        }
         start = end;
       }
     }
@@ -73,7 +105,7 @@ function createCanvas(width, height, fill = '') {
     return `<g transform="translate(${x} ${y}) scale(${size})" shape-rendering="crispEdges">${paths}</g>`;
   }
 
-  return { width, height, dot, rect, box, sprite, glow, svg };
+  return { width, height, dot, rect, box, sprite, glow, fade, at, recolor, stamp, svg };
 }
 
 const breadRows = (id) => (BREADS.find((bread) => bread.id === id) || BREADS[0]).rows;

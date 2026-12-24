@@ -1,5 +1,6 @@
 // @ts-check
 const { getCrime, OPEN_MS } = require('../../games/crime');
+const { getPlot } = require('../../games/plot');
 const { getTown } = require('../../games/town');
 
 const PREFIX = 'crime:';
@@ -39,7 +40,10 @@ const createCrimeCommands = (context) => {
   function report(interaction, { amount, balance, wonder, text }) {
     const about = { userId: interaction.user.id, name: interaction.member?.displayName || interaction.user.username };
     town().record(interaction.guildId, { type: 'crime', ...about, amount, miracle: wonder, line: text });
-    if (balance < 0 && balance - amount >= 0) town().record(interaction.guildId, { type: 'debt', ...about, amount: -balance });
+    if (balance < 0 && balance - amount >= 0) {
+      town().record(interaction.guildId, { type: 'debt', ...about, amount: -balance });
+      (context.plot || getPlot()).owes(about.userId);
+    }
   }
 
   const whisper = (interaction, content) => interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });

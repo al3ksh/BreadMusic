@@ -74,9 +74,10 @@ const HELP_CATEGORIES = [
     commands: [
       { name: '/hourly', value: 'Claim hourly reward.' },
       { name: '/work', value: 'Shifts at the bakery, each a small game, until you are tired. Good ones get you promoted.' },
-      { name: '/balance', value: 'See your balance, what today earned you and what you are carrying.' },
+      { name: '/balance', value: 'Your card: BREAD, bank, job, bakery, what you carry and your plot.' },
       { name: '/leaderboard', value: 'See who has the most BREAD here.' },
       { name: '/shop', value: 'New breads for the running game, for you or as a gift.' },
+      { name: '/plot', value: 'Your land behind the town, and expensive things to put on it that do nothing at all.' },
       { name: '/bakery', value: 'A bakery that makes BREAD while you are away.' },
       { name: '/bank', value: 'Put BREAD away where no robbery or crime can touch it.' },
       { name: '/crime', value: 'A strange situation with bad options. It can leave you in debt, or with something a heist crew could use.' },

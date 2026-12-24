@@ -4,6 +4,8 @@ const defaultHeist = require('../../games/heist');
 const { ROLES, WIRES, PETS, list, tell } = require('../../games/heistStories');
 const { renderHeistPaper: defaultRender } = require('../../games/heistPaperRenderer');
 const { defaultShop } = require('../../games/shop');
+const defaultEconomy = require('../../games/economy');
+const { getPlot } = require('../../games/plot');
 const { getTown } = require('../../games/town');
 const { getConfig } = require('../../state/guildConfig');
 
@@ -24,11 +26,13 @@ const createHeistCommands = (context) => {
     renderHeistPaper = defaultRender,
     outfitOf = defaultShop.outfit,
     town = getTown(),
+    economy = defaultEconomy,
     withMole = (guildId) => getConfig(guildId).heistMole,
     schedule = (run, ms) => setTimeout(run, ms),
     unschedule = clearTimeout,
   } = context;
   const { RULES, JOBS } = defaultHeist;
+  const plot = () => context.plot || getPlot();
   const bread = (amount) => `${Math.round(amount).toLocaleString('en-US')} 🍞`;
   const jobOf = (crew) => JOBS[crew.job] || JOBS.quick;
   /**
@@ -323,6 +327,12 @@ const createHeistCommands = (context) => {
     town.record(guildId, {
       type: 'heist', userId: leader.userId, name: leader.name, jobLabel: game.target.name, haul: result.haul, crew: game.members.length, ok: result.haul > 0,
     });
+    for (const { userId, name, bill } of game.members) {
+      const balance = bill ? economy.getBalance(userId) : 0;
+      if (balance >= 0 || balance + bill < 0) continue;
+      town.record(guildId, { type: 'debt', userId, name, amount: -balance });
+      plot().owes(userId);
+    }
     // A paid notice gets the advert box of whichever paper comes out first.
     result.paper.advert = town.nextNotice(guildId) || result.paper.advert;
     const payload = await ending(result);

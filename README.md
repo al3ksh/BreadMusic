@@ -339,6 +339,7 @@ every member counts as a DJ.
 | `/work` · `/hourly` · `/balance` · `/leaderboard` · `/bank` | Your BREAD |
 | `/shop` · `/bakery` · `/market` · `/lottery` | Ways to spend it, grow it or lose it slowly |
 | `/heist` | Two to eight people rob a bank together: secret pieces of the code, a shared alarm, and the front page of The Daily Crumb at the end. Three sizes, from 100 to 2,000 BREAD to join, and nobody knows how full the vault is |
+| `/plot` | A piece of land behind the town and 24 things to put on it, from plastic flamingos to a second moon. None of them does anything. Stay in debt for three days and the bailiff takes one until you pay |
 | `/alley` | A black market with three things a day: a lawyer, a blueprint, a goose for hire. Each one helps once |
 | `/notice` | A paid notice in The Daily Crumb. With a town channel set (`/config set town_channel`), the paper comes out every evening something happened |
 | `/crime` · `/rob` | Ways to lose it faster. A bad day can end up to 1,000 BREAD in debt. Odd things you bring home from `/crime` help in a `/heist`; `/rob` only touches people who joined it |

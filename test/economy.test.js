@@ -88,7 +88,6 @@ test('the economy cards use BREAD, the brand colour and grouped numbers', async 
   const { createEconomyCommands } = require('../src/commands/domains/economy');
   t.mock.method(console, 'error', () => {});
   let board = [{ userId: '900000000000000001', balance: 12_500 }];
-  let bag = [];
   const commands = Object.fromEntries(createEconomyCommands({
     ...discord,
     BRAND_COLORS: { primary: '#5a5494' },
@@ -100,7 +99,6 @@ test('the economy cards use BREAD, the brand colour and grouped numbers', async 
     LISTENING_DAILY_CAP,
     RUN_DAILY_CAP,
     getLeaderboard: () => board,
-    crime: { bag: () => bag }, alley: { held: () => [] },
   }).map((command) => [command.data.name, command]));
 
   const run = async (name, guildName = 'Toast Club') => {
@@ -123,16 +121,6 @@ test('the economy cards use BREAD, the brand colour and grouped numbers', async 
   assert.equal(hourly.embeds[0].data.title, '💰 Hourly reward');
   assert.equal(hourly.embeds[0].data.color, 0x5a5494);
   assert.equal(hourly.embeds[0].data.fields[0].value, `${(12_550).toLocaleString()} 🍞`);
-  const [balance] = await run('balance');
-  assert.equal(balance.embeds[0].data.description, `**${(12_500).toLocaleString()}** 🍞`);
-
-  assert.match(balance.embeds[0].data.fields.at(-1).value, /Nothing yet/);
-  bag = [{ id: 'plan', label: 'a raccoon with a floor plan', left: null }, { id: 'duck', label: 'a debt to a duck', left: 1 }, { id: 'respect', label: 'respect', left: 3 }];
-  const [carrying] = await run('balance');
-  const things = carrying.embeds[0].data.fields.at(-1).value;
-  assert.match(things, /🦝 \*\*a raccoon with a floor plan\*\*\n-# In a `\/heist` it steals/);
-  assert.match(things, /🦆 .*\(1 more story\)/);
-  assert.match(things, /respect\*\* \(3 more stories\)$/);
 
   const [leaderboard] = await run('leaderboard');
   const card = leaderboard.embeds[0].toJSON();

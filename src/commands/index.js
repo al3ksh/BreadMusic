@@ -146,6 +146,8 @@ const { createLibraryCommands } = require('./domains/library');
 const { createConfigCommands } = require('./domains/config');
 const { createSystemCommands } = require('./domains/system');
 const { createBlackjackCommands } = require('./domains/games');
+const { createBalanceCommands } = require('./domains/balance');
+const { createPlotCommands } = require('./domains/plot');
 const { createEconomyCommands } = require('./domains/economy');
 const { createArcadeCommands } = require('./domains/arcade');
 const { createShopCommands } = require('./domains/shop');
@@ -278,6 +280,8 @@ const commands = [
   ...createSystemCommands(commandContext),
   ...createBlackjackCommands(commandContext),
   ...createEconomyCommands(commandContext),
+  ...createBalanceCommands(commandContext),
+  ...createPlotCommands(commandContext),
   ...createShopCommands(commandContext),
   ...createBakeryCommands(commandContext),
   ...createBankCommands(commandContext),

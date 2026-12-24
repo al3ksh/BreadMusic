@@ -271,6 +271,12 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     rank: RANKS[rankIndex(record.good)], streak: streakOf(record), energy: energyOf(record),
   });
 
+  /** Somebody's place at the bakery, for a card that shows it. */
+  function job(userId) {
+    const { good } = read(userId);
+    return { rank: RANKS[rankIndex(good)].title, shifts: good };
+  }
+
   /** Fully rested, and the coffee machine is free again. */
   function clearCooldown(userId) {
     const record = read(userId);
@@ -457,7 +463,7 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     return { ok: true, done: false, view: view(record) };
   }
 
-  return { start, act, expire, coffee, clockOut, clearCooldown, energy: (userId) => energyOf(read(userId)) };
+  return { start, act, expire, coffee, clockOut, job, clearCooldown, energy: (userId) => energyOf(read(userId)) };
 }
 
 /** @type {ReturnType<typeof createWork> | undefined} */

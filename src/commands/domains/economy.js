@@ -1,7 +1,4 @@
 // @ts-check
-const { getCrime, helperOf } = require('../../games/crime');
-const { PETS } = require('../../games/heistStories');
-const { getAlley } = require('../../games/alley');
 
 const createEconomyCommands = (context) => {
   const {
@@ -10,27 +7,10 @@ const createEconomyCommands = (context) => {
     MessageFlags,
     getBalance,
     claimHourly,
-    getListeningEarned,
-    getRunEarned,
-    LISTENING_DAILY_CAP,
-    RUN_DAILY_CAP,
     getSaved,
     getLeaderboard,
     BRAND_COLORS,
   } = context;
-  /** What somebody has with them from /crime and /alley, and what each thing is good for. */
-  function belongings(userId) {
-    const things = (context.crime || getCrime()).bag(userId).map(({ id, label, left }) => {
-      const helper = PETS[helperOf(id)];
-      const stays = left ? ` (${left} more ${left === 1 ? 'story' : 'stories'})` : '';
-      return `${helper?.emoji || '▫️'} **${label}**${stays}${helper ? `\n-# In a \`/heist\` it ${helper.does}.` : ''}`;
-    });
-    const bought = (context.alley || getAlley()).held(userId);
-    const all = [...things, ...bought.map(({ emoji, name, does }) => `${emoji} **${name}**\n-# ${does}`)].join('\n');
-    if (!all) return 'Nothing yet. Some `/crime` stories leave you with something, and it helps in a `/heist`.';
-    // Discord refuses a field over 1024 characters, and a full pocket can get there: then the names have to do.
-    return all.length <= 1024 ? all : [...things.map((thing) => thing.split('\n')[0]), ...bought.map(({ emoji, name }) => `${emoji} **${name}**`)].join('\n').slice(0, 1024);
-  }
 
   return [
   {
@@ -55,32 +35,6 @@ const createEconomyCommands = (context) => {
         .setColor(BRAND_COLORS.primary)
         .setDescription(`You received **${result.reward}** 🍞!`)
         .addFields({ name: 'New balance', value: `${result.newBalance.toLocaleString()} 🍞` });
-
-      await interaction.reply({ embeds: [embed] });
-    },
-  },
-  {
-    data: new SlashCommandBuilder()
-      .setName('balance')
-      .setDescription('Check your balance.')
-      .addUserOption((option) =>
-        option.setName('user').setDescription('User to check (optional)'),
-      ),
-    async execute(interaction) {
-      const targetUser = interaction.options.getUser('user') || interaction.user;
-      const balance = getBalance(targetUser.id);
-
-      const embed = new EmbedBuilder()
-        .setTitle(`💰 Balance - ${targetUser.username}`)
-        .setColor(BRAND_COLORS.primary)
-        .setDescription(`**${balance.toLocaleString()}** 🍞${balance < 0 ? '\n-# In debt. Whatever comes in next pays it off.' : ''}`)
-        .addFields(
-          { name: 'In the bank', value: `${getSaved(targetUser.id).toLocaleString()} 🍞` },
-          { name: 'Earned by listening today', value: `${getListeningEarned(targetUser.id)} / ${LISTENING_DAILY_CAP} 🍞` },
-          { name: 'Earned by playing today', value: `${getRunEarned(targetUser.id)} / ${RUN_DAILY_CAP} 🍞` },
-          { name: 'Carrying', value: belongings(targetUser.id) },
-        )
-        .setThumbnail(targetUser.displayAvatarURL());
 
       await interaction.reply({ embeds: [embed] });
     },
