@@ -11,6 +11,7 @@ RUN npm ci --omit=dev
 COPY src/ ./src/
 COPY assets/breadarcade-logo.png assets/help-banner.jpg ./assets/
 COPY assets/discord-player-icons/ ./assets/discord-player-icons/
+COPY assets/bread-emojis/ ./assets/bread-emojis/
 RUN mkdir -p /app/data
 
 EXPOSE 3001

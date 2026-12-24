@@ -8,12 +8,12 @@ test('search accepts only supported HTTPS providers and safe search prefixes', (
   assert.equal(validateQuery('https://youtu.be/example'), 'https://youtu.be/example');
   for (const value of ['http://127.0.0.1', 'file:///etc/passwd', 'https://youtube.com.evil.test/a', 'https://user:pass@youtube.com/a', 'https://youtube.com:8443/a', 'spsearch:artist', 'https://open.spotify.com/track/x', 'x', 'x'.repeat(201), null, 'hello\nthere']) assert.throws(() => validateQuery(value));
 });
-test('real presenters receive metadata, cache works, no encoded track is exposed', async () => {
+test('results carry metadata, cache works, no encoded track is exposed', async () => {
   let calls = 0;
   const service = createSearchService({ request: async url => { calls++; assert.match(url, /\/v4\/loadtracks\?identifier=ytsearch/); return Response.json({ loadType: 'search', data: [track] }); } });
   const result = await service.search('an artist');
   assert.equal(result.tracks[0].duration, '2:00');
-  assert.match(result.tracks[0].embeds.added.description, /Actual track/);
+  assert.equal(result.tracks[0].label, 'Actual track');
   assert.match(result.tracks[0].artwork, /^\/demo\/api\/artwork\?id=[a-f0-9]{32}$/);
   assert.equal(result.tracks[0].encoded, undefined);
   assert.deepEqual(await service.search('an artist'), result); assert.equal(calls, 1);
@@ -37,7 +37,6 @@ test('arbitrary remote artwork is never accepted', async () => {
   const service = createSearchService({ request: async () => Response.json({ loadType: 'search', data: [{ info: { ...track.info, artworkUrl: 'http://localhost/private' } }] }) });
   const result = await service.search('query');
   assert.equal(result.tracks[0].artwork, undefined);
-  assert.equal(result.tracks[0].embeds.added.thumbnail, undefined);
 });
 
 test('artwork is cached with a bounded lifetime and rejects large payloads', async () => {

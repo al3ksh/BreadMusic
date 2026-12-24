@@ -2,7 +2,7 @@
 const { tagOrigin } = require('../../music/trackOrigin');
 const { queueRequestedTracks, fitQueueLimit } = require('../../music/queueInsert');
 const library = require('../../music/library');
-const { buildPlaylistEmbed } = require('../../music/embeds');
+const { buildPlaylistCard } = require('../../music/trackCards');
 
 const CREATE_FAILURES = {
   name: 'Give the playlist a name.',
@@ -42,7 +42,7 @@ const createLibraryCommands = (context) => {
   // Queues saved entries before any autoplay suggestions, like /play does.
   async function queueEntries(interaction, name, entries, shuffle) {
     if (entries.length === 0) throw new CommandError(`**${name}** is empty.`);
-    const { player, voiceChannelId, config } = await ensureVoice(interaction, { requireSameChannel: true, createPlayer: true });
+    const { player, config } = await ensureVoice(interaction, { requireSameChannel: true, createPlayer: true });
     const ordered = shuffle ? library.shuffled(entries) : entries;
     const { tracks, skipped } = fitQueueLimit(
       player,
@@ -54,13 +54,12 @@ const createLibraryCommands = (context) => {
     if (!player.playing && !player.paused) await player.play();
     await queuePersist(player);
 
-    const embed = buildPlaylistEmbed(tracks, interaction.user, voiceChannelId, {
-      title: shuffle ? 'Playlist shuffled in' : 'Playlist queued',
+    await interaction.editReply(buildPlaylistCard(player, tracks, {
+      ...(shuffle ? { title: 'Playlist shuffled into the queue' } : {}),
       name,
       skipped,
       limit: config?.maxQueuedPerUser,
-    });
-    await interaction.editReply({ embeds: [embed] });
+    }));
   }
 
   function currentTracks(interaction, withQueue) {

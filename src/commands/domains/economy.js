@@ -1,15 +1,17 @@
 // @ts-check
+const { escapeMarkdown } = require('discord.js');
+const { card, text, withPicture } = require('../../cards');
+const { HOURLY_COOLDOWN } = require('../../games/economy');
+
+const PLACES = ['👑', '🥈', '🥉'];
+const bread = (amount) => `${amount.toLocaleString('en-US')} 🍞`;
 
 const createEconomyCommands = (context) => {
   const {
     SlashCommandBuilder,
-    EmbedBuilder,
     MessageFlags,
-    getBalance,
     claimHourly,
-    getSaved,
     getLeaderboard,
-    BRAND_COLORS,
   } = context;
 
   return [
@@ -21,22 +23,18 @@ const createEconomyCommands = (context) => {
       const result = claimHourly(interaction.user.id);
 
       if (!result.success) {
-        const minutes = Math.floor(result.remaining / 60000);
-        const seconds = Math.floor((result.remaining % 60000) / 1000);
-        await interaction.reply({
-          content: `⏰ You need to wait **${minutes}m ${seconds}s** for your next reward.`,
-          flags: MessageFlags.Ephemeral,
-        });
+        const readyAt = Math.ceil((Date.now() + result.remaining) / 1000);
+        await interaction.reply({ content: `⏰ The next one is ready <t:${readyAt}:R>.`, flags: MessageFlags.Ephemeral });
         return;
       }
 
-      const embed = new EmbedBuilder()
-        .setTitle('💰 Hourly reward')
-        .setColor(BRAND_COLORS.primary)
-        .setDescription(`You received **${result.reward}** 🍞!`)
-        .addFields({ name: 'New balance', value: `${result.newBalance.toLocaleString()} 🍞` });
-
-      await interaction.reply({ embeds: [embed] });
+      const { reward, newBalance } = result;
+      const readyAt = Math.ceil((Date.now() + HOURLY_COOLDOWN) / 1000);
+      await interaction.reply(card([text([
+        `### 💰 +${bread(reward)}`,
+        newBalance < 0 ? `You still owe **${bread(-newBalance)}**` : `You have **${bread(newBalance)}**`,
+        `-# ⏰ The next one is ready <t:${readyAt}:R>`,
+      ].join('\n'))]));
     },
   },
   {
@@ -55,63 +53,26 @@ const createEconomyCommands = (context) => {
           memberIds = new Set(interaction.guild.members.cache.keys());
         }
 
-        const allUsers = getLeaderboard(1000);
-        const guildTop = allUsers
-          .filter((entry) => memberIds.has(entry.userId))
-          .slice(0, 10);
-
-        if (guildTop.length === 0) {
+        const ranking = getLeaderboard(1000).filter((entry) => memberIds.has(entry.userId));
+        if (ranking.length === 0) {
           await interaction.editReply('Nobody on this server has any BREAD yet.');
           return;
         }
 
-        const medals = ['👑', '🥈', '🥉', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟'];
+        const lines = await Promise.all(ranking.slice(0, 10).map(async (entry, index) => {
+          const user = await interaction.client.users.fetch(entry.userId).catch(() => null);
+          return `${PLACES[index] ?? `\`${index + 1}\``} **${user ? escapeMarkdown(user.username) : 'Somebody'}** · ${bread(entry.balance)}`;
+        }));
+        const own = ranking.findIndex((entry) => entry.userId === interaction.user.id);
+        const ownLine = own === -1
+          ? 'You are not on it yet. Listen with Bread or take your `/hourly` to start.'
+          : `You are number ${own + 1}${own >= 10 ? ` with ${bread(ranking[own].balance)}` : ''}.`;
+        const total = ranking.reduce((sum, entry) => sum + entry.balance, 0);
 
-        const lines = await Promise.all(
-          guildTop.map(async (entry, i) => {
-            try {
-              const user = await interaction.client.users.fetch(entry.userId);
-              const medal = medals[i] || `${i + 1}.`;
-              const balanceFormatted = entry.balance.toLocaleString();
-              const isRequester = entry.userId === interaction.user.id;
-              const name = isRequester ? `**${user.username}** ⬅️` : `**${user.username}**`;
-              return `${medal} │ ${name} │ \`${balanceFormatted}\` 🍞`;
-            } catch {
-              const balanceFormatted = entry.balance.toLocaleString();
-              return `${medals[i] || `${i + 1}.`} │ Unknown │ \`${balanceFormatted}\` 🍞`;
-            }
-          }),
-        );
-
-        const allGuildUsers = allUsers.filter((entry) => memberIds.has(entry.userId));
-        const requesterIndex = allGuildUsers.findIndex((e) => e.userId === interaction.user.id);
-        const requesterBalance = getBalance(interaction.user.id) + getSaved(interaction.user.id);
-
-        let yourPositionText;
-        if (requesterIndex === -1 || requesterBalance === 0) {
-          yourPositionText = `You're not ranked yet! Listen with Bread or use \`/hourly\` to start.`;
-        } else if (requesterIndex < 10) {
-          yourPositionText = `You're in the **top 10**! 🎉`;
-        } else {
-          yourPositionText = `#${requesterIndex + 1} │ \`${requesterBalance.toLocaleString()}\` 🍞`;
-        }
-
-        // Calculate total bread on server
-        const totalBread = allGuildUsers.reduce((sum, e) => sum + e.balance, 0).toLocaleString();
-
-        const embed = new EmbedBuilder()
-          .setTitle('🏆 BREAD leaderboard')
-          .setColor(BRAND_COLORS.primary)
-          .setAuthor({ name: interaction.guild.name })
-          .setDescription(lines.join('\n'))
-          .addFields(
-            { name: '📍 Your position', value: yourPositionText, inline: true },
-            { name: '💰 Total server BREAD', value: `\`${totalBread}\` 🍞`, inline: true },
-          )
-          .setThumbnail(interaction.guild.iconURL({ dynamic: true }))
-          .setTimestamp();
-
-        await interaction.editReply({ embeds: [embed] });
+        await interaction.editReply(card([
+          withPicture(`### 🏆 BREAD leaderboard\n${lines.join('\n')}`, interaction.guild.iconURL({ size: 128 })),
+          text(`-# ${ownLine} The whole server has ${bread(total)}`),
+        ]));
       } catch (error) {
         console.error('Leaderboard error:', error);
         // A public deferred reply cannot turn private, so it is removed and followed up.

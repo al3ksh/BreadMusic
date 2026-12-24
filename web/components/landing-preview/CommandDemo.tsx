@@ -1,34 +1,64 @@
 'use client';
 
 import { useEffect, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowUp, BookOpen, Check, Dices, Hash, Headphones, Heart, MonitorPlay, ListMusic, LoaderCircle, Pause, Play, Plus, Repeat2, RotateCcw, Shuffle, SkipBack, SkipForward, Square, Star, ThumbsDown, ThumbsUp, Volume2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUp, BookOpen, Check, Dices, Hash, Headphones, Heart, MonitorPlay, ListMusic, LoaderCircle, Pause, Play, Plus, Repeat2, RotateCcw, Shuffle, SkipBack, SkipForward, Square, Star, ThumbsDown, ThumbsUp, Volume2 } from 'lucide-react';
 import { artwork, asset, commands, demoTracks, quickCommands, soundPresets, statsViews, type DemoTrack } from './demo';
-import { autoplayNext, demoReducer, initialState, queueEmbed, soundEmbed, trackEmbed, trackKey, type DemoAction, type DemoState, type Embed, type Message } from './demo-state';
+import { QUEUE_PAGE_SIZE, playerCard, queueCard, type Card } from './demo-cards';
+import { autoplayNext, demoReducer, initialState, soundEmbed, trackKey, type DemoAction, type DemoState, type Embed, type Message } from './demo-state';
 import contract from './bot-contract.json';
 import styles from './preview.module.css';
 import type { DemoHost } from './demo-backend';
 import { usePreviewSearch } from './usePreviewSearch';
 
+const ownEmojis = contract.emojis as Record<string, string>;
+const TOKENS = new RegExp(`\\[([^\\]]+)\\]\\((https:\\/\\/[^\\s)]+)\\)|\`([^\`]+)\`|\\*\\*([^*]+)\\*\\*|<:bread_(\\w+):0>|(${Object.keys(ownEmojis).join('|')})`, 'gu');
+
+function OwnEmoji({ name, spin }: { name: string; spin?: boolean }) {
+  return <img className={spin ? `${styles.ownEmoji} ${styles.record}` : styles.ownEmoji} src={`/assets/bread-emojis/${name}.png`} alt="" width={22} height={22} />;
+}
+
 function Text({ value }: { value: string }) {
   const parts: ReactNode[] = [];
-  const pattern = /\[([^\]]+)\]\((https:\/\/[^\s)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|<#\d+>/g;
   let end = 0;
-  for (const match of value.matchAll(pattern)) {
-    parts.push(value.slice(end, match.index));
-    parts.push(match[1] ? <a key={match.index} href={match[2]} target="_blank" rel="noreferrer">{match[1]}</a> : match[3] ? <code key={match.index}>{match[3]}</code> : match[4] ? <b key={match.index}>{match[4]}</b> : <span className={styles.channelMention} key={match.index}><Volume2 size={13} /> listening room</span>);
-    end = match.index! + match[0].length;
+  for (const match of value.matchAll(TOKENS)) {
+    const [whole, label, href, code, bold, picture, character] = match;
+    const key = match.index;
+    parts.push(value.slice(end, key));
+    parts.push(label ? <a key={key} href={href} target="_blank" rel="noreferrer">{label}</a>
+      : code ? <code key={key}>{code}</code>
+      : bold ? <b key={key}>{bold}</b>
+      : <OwnEmoji key={key} name={picture ?? ownEmojis[character]} spin={character === '💿'} />);
+    end = key + whole.length;
   }
   parts.push(value.slice(end));
   return <>{parts}</>;
 }
 
-function DiscordEmbed({ embed, live }: { embed: Embed; live?: boolean }) {
-  return <div className={styles.discordEmbed} style={{ borderLeftColor: `#${embed.color.toString(16).padStart(6, '0')}` }} data-live-player={live || undefined}>
-    {embed.thumbnail && <img className={styles.embedThumb} src={embed.thumbnail.url} alt="Album artwork" width={76} height={76} />}
-    <h3>{embed.title}</h3>
-    {embed.description && <div className={styles.embedDescription}>{embed.description.split('\n').map((line, index) => <div key={index} className={line.includes('\u25ac') ? styles.embedProgress : line.startsWith('-# ') ? styles.embedSubtext : undefined}><Text value={line.replace(/^-# /, '') || '\u00a0'} /></div>)}</div>}
-    {embed.fields && <div className={styles.embedFields}>{embed.fields.map((field) => <div key={field.name} className={!field.inline ? styles.fullField : undefined}><b>{field.name}</b><div><Text value={field.value} /></div></div>)}</div>}
+function Markdown({ value }: { value: string }) {
+  return <>{value.split('\n').map((line, index) => {
+    if (line.startsWith('### ')) return <h3 key={index}><Text value={line.slice(4)} /></h3>;
+    const bar = line.startsWith('<:bread_bar');
+    return <div key={index} className={bar ? styles.progressBar : line.startsWith('-# ') ? styles.subtext : undefined}><Text value={line.replace(/^-# /, '') || '\u00a0'} /></div>;
+  })}</>;
+}
+
+const accent = (color: number) => ({ borderLeftColor: `#${color.toString(16).padStart(6, '0')}` });
+
+function DiscordEmbed({ embed }: { embed: Embed }) {
+  return <div className={styles.discordEmbed} style={accent(embed.color)}>
+    <h3><Text value={embed.title} /></h3>
+    {embed.description && <Markdown value={embed.description} />}
     {embed.footer && <div className={styles.embedFooter}>{embed.footer.text} <span>• Today at 20:41</span></div>}
+  </div>;
+}
+
+function DiscordCard({ card, live, children }: { card: Card; live?: boolean; children?: ReactNode }) {
+  return <div className={styles.discordCard} style={accent(card.color)} data-live-player={live || undefined}>
+    {card.parts.map((part, index) => 'divider' in part ? <hr key={index} /> : <div key={index} className={styles.cardPart}>
+      <div><Markdown value={part.text} /></div>
+      {part.picture && <img src={part.picture} alt="Album artwork" width={76} height={76} />}
+    </div>)}
+    {children}
   </div>;
 }
 
@@ -72,19 +102,22 @@ function BotReply({ message, state, dispatch, live, busy, run, openActivity }: {
   const [view, setView] = useState(message.view || 'overview');
   const player = live ? state : message.snapshot;
   const liveSound = message.kind === 'sound' && message.id === state.soundId;
-  const embed = message.kind === 'player' ? player.current ? trackEmbed('nowPlaying', player.current, player, live && state.autoplay ? { upNext: autoplayNext(state) } : undefined) : contract.empty : message.kind === 'sound' ? soundEmbed(liveSound ? state.preset : message.preset || 'off') : message.embed?.title === contract.queue.title ? queueEmbed(message.snapshot, page) : message.embed;
-  const pages = Math.max(1, Math.ceil(message.snapshot.queue.length / 10));
+  const card = message.kind === 'player' ? playerCard(player, live && state.autoplay ? { upNext: autoplayNext(state) } : undefined) : message.kind === 'queue' ? queueCard(message.snapshot, page) : message.card;
+  const embed = message.kind === 'sound' ? soundEmbed(liveSound ? state.preset : message.preset || 'off') : message.embed;
+  const pages = message.kind === 'queue' ? Math.ceil(message.snapshot.queue.length / QUEUE_PAGE_SIZE) : 1;
   return <article className={styles.botMessage} data-message={message.id}>
     <img src="/assets/breadicon.png?v=4" alt="" width={36} height={36} />
     <div className={styles.botContent}>
       {message.command && <div className={styles.commandInvocation}><span>You</span> used <code>{message.command.split(' ')[0]}</code><span>{message.command.split(' ').slice(1).join(' ')}</span></div>}
       <strong>Bread <span className={styles.appTag}><Check size={10} /> APP</span><small>Today at 20:41</small></strong>
       <div className={styles.reply}>
-        {embed && <DiscordEmbed embed={embed} live={live} />}
-        {message.text && <p>{message.text}</p>}
-        {message.kind === 'player' && live && state.current && <PlayerButtons state={state} busy={busy} run={run} openActivity={openActivity} dispatch={dispatch} />}
-        {message.embed?.title === contract.queue.title && <div className={styles.queuePagination}><button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button><button type="button" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</button></div>}
-        {message.stationId && <button type="button" className={styles.playAgain} disabled={busy} onClick={() => dispatch({ type: 'saveStation', id: message.stationId! })}><Star size={14} fill={state.savedStations.includes(message.stationId) ? 'currentColor' : 'none'} /> {state.savedStations.includes(message.stationId) ? 'Saved' : 'Save station'}</button>}
+        {card && <DiscordCard card={card} live={live}>
+          {live && state.current && <><hr /><PlayerButtons state={state} busy={busy} run={run} openActivity={openActivity} dispatch={dispatch} /></>}
+          {pages > 1 && <div className={styles.queuePagination}><button type="button" aria-label="Previous page" disabled={page === 0} onClick={() => setPage(page - 1)}><ArrowLeft size={18} /></button><button type="button" aria-label="Next page" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}><ArrowRight size={18} /></button></div>}
+          {message.stationId && <button type="button" className={styles.playAgain} disabled={busy} onClick={() => dispatch({ type: 'saveStation', id: message.stationId! })}><Star size={14} fill={state.savedStations.includes(message.stationId) ? 'currentColor' : 'none'} /> {state.savedStations.includes(message.stationId) ? 'Saved' : 'Save station'}</button>}
+        </DiscordCard>}
+        {embed && <DiscordEmbed embed={embed} />}
+        {message.text && <p><Text value={message.text} /></p>}
         {liveSound && <select className={styles.discordSelect} aria-label="Sound preset" value={state.preset} onChange={event => dispatch({ type: 'preset', preset: event.target.value })}>{soundPresets.map(preset => <option key={preset.id} value={preset.id}>{preset.label} - {preset.description}</option>)}</select>}
         {message.kind === 'stats' && <><img className={styles.statsReply} src={asset(`stats-${view}.png`)} alt={`Bread stats: ${statsViews.find(item => item.id === view)?.label}`} width={1200} height={700} /><select className={styles.discordSelect} aria-label="Stats view" value={view} onChange={event => setView(event.target.value)}>{statsViews.map(item => <option key={item.id} value={item.id}>{item.emoji} {item.label}</option>)}</select></>}
         {message.kind === 'slots' && <><picture><source media="(prefers-reduced-motion: reduce)" srcSet={asset(`slots-${message.round ?? 0}.png`)} /><img className={styles.gameReply} src={`${asset(`slots-${message.round ?? 0}.gif`)}?round=${message.id}`} alt="Bread Arcade slots result" /></picture><button className={styles.playAgain} disabled={busy} onClick={() => run('/slots')}><RotateCcw size={14} /> Play again</button></>}

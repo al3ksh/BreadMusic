@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { textOf, controlsOf } = require('./helpers/cards');
 const discord = require('discord.js');
 
 const radioModule = require('../src/music/radio');
@@ -166,7 +167,6 @@ function setupCommand({ current = null, playing = false } = {}) {
   };
   const [command] = createRadioCommands({
     ...discord,
-    BRAND_COLORS: { primary: 0x123456 },
     ensureVoice: async () => ({ player, voiceChannelId: 'voice-1' }),
     classifyPlaybackError: () => ({ title: 'x', description: 'y' }),
     describeSearchFailure: () => ({ title: 'x', description: 'y' }),
@@ -199,14 +199,14 @@ test('/radio dresses the stream with the station details and starts it', async (
   assert.equal(track.info.artworkUrl, RMF.favicon);
   assert.deepEqual(calls.map(([name]) => name), ['search', 'add', 'play', 'report', 'persist']);
   assert.equal(calls[0][1], RMF.url_resolved);
-  assert.equal(reply.embeds[0].data.title, '📻 Live radio');
+  assert.match(textOf(reply), /^-# 📻 Live radio\n### RMF FM\n/);
 });
 
 test('/radio switches straight away when radio is already playing', async () => {
   const { run, calls } = setupCommand({ current: { info: { isStream: true } }, playing: true });
   const reply = await run();
   assert.deepEqual(calls.slice(0, 3), [['search', RMF.url_resolved], ['add', 0], ['skip']]);
-  assert.equal(reply.embeds[0].data.title, '📻 Switched station');
+  assert.match(textOf(reply), /^-# 📻 Switched station\n/);
 });
 
 test('/radio autocomplete lists stations and echoes pasted links', async () => {
@@ -223,7 +223,7 @@ test('/radio autocomplete lists stations and echoes pasted links', async () => {
 test('/radio reply carries a save button that toggles the station for the clicker', async () => {
   const { command, run, saved } = setupCommand();
   const reply = await run();
-  const button = reply.components[0].components[0].toJSON();
+  const button = controlsOf(reply)[0][0];
   assert.equal(button.custom_id, `radio:save:${RMF.stationuuid}`);
 
   const click = async () => {

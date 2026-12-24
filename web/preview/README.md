@@ -26,7 +26,7 @@ at a closed local port. Preview routes require `BREAD_LANDING_PREVIEW=1`.
 ## Working Demo
 
 - `/play` uses the bot's `applyPreferredSource` helper, Lavalink's loadtracks
-  endpoint and actual `buildTrackEmbed` / `buildNowPlayingEmbed` presenters.
+  endpoint and the bot's own title rules.
   It does not create a Lavalink player, invoke Discord commands or fetch audio.
 - Text search defaults to YouTube. YouTube and SoundCloud links work, as does
   `scsearch:artist title`. Spotify resolution is deliberately not configured:

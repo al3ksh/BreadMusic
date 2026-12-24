@@ -7,6 +7,7 @@ const {
   AttachmentBuilder,
 } = require('discord.js');
 const { getBalance, hasBalance, placeStake, settleStake } = require('./economy');
+const { shortOfBread } = require('./bets');
 const { renderBlackjackImage } = require('./blackjackRenderer');
 const { recordArcadeGame } = require('./arcadeStats');
 
@@ -114,7 +115,7 @@ function startGame(userId, bet = 0, guildId = null) {
   }
   if (bet > 0) {
     if (!hasBalance(userId, bet)) {
-      return { error: "You don't have enough 🍞!" };
+      return { error: shortOfBread(userId) };
     }
     placeStake(userId, bet);
   }
@@ -328,7 +329,7 @@ function doubleDown(userId) {
   }
 
   if (!hasBalance(userId, game.bet)) {
-    return { error: "You don't have enough 🍞 to double!" };
+    return { error: shortOfBread(userId) };
   }
 
   placeStake(userId, game.bet);

@@ -1,5 +1,7 @@
 // @ts-check
-const { buildPlaylistEmbed } = require('../../music/embeds');
+const { card, row, text, withoutButtons } = require('../../cards');
+const { BRAND_COLORS } = require('../../theme');
+const { buildPlaylistCard, formatTitleLink } = require('../../music/trackCards');
 const { classifyQuery, tagOrigin } = require('../../music/trackOrigin');
 const { queueRequestedTracks, fitQueueLimit, findQueuedCopy, describeQueuedCopy } = require('../../music/queueInsert');
 const { createSelection } = require('../../state/searchCache');
@@ -20,19 +22,17 @@ const createMusicCommands = (context) => {
   const {
     SlashCommandBuilder,
     MessageFlags,
-    ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
     ensureVoice,
     ensurePlayer,
     CommandError,
-    buildTrackEmbed,
+    buildTrackCard,
     buildNowPlayingMessage,
     assertDJ,
     getConfig,
     hasDJPermissions,
-    buildQueueEmbed,
-    buildQueueComponents,
+    buildQueueCard,
     formatDuration,
     parseTimecode,
     isTrackSeekable,
@@ -57,25 +57,29 @@ const createMusicCommands = (context) => {
 
   // Whoever added a single track can take it back while it is still waiting. The button goes
   // away after a couple of minutes so old confirmations do not keep controls around.
-  function undoComponents(interaction, player, track) {
-    if (!track || player.queue.current === track) return [];
+  function addedCard(interaction, player, track, next) {
+    if (player.queue.current === track) return buildTrackCard(player, track, { next });
     const selectionId = createSelection([track], interaction.user.id, interaction.guildId, UNDO_WINDOW_MS);
+    const added = buildTrackCard(player, track, {
+      next,
+      buttons: [new ButtonBuilder().setCustomId(`${UNDO_PREFIX}${selectionId}`).setLabel('Undo').setEmoji('↩️').setStyle(ButtonStyle.Secondary)],
+    });
     const timeout = setTimeout(() => {
       if (!getSelection(selectionId)) return;
       deleteSelection(selectionId);
-      interaction.editReply({ components: [] }).catch(() => {});
+      interaction.editReply({ ...added, components: withoutButtons(added.components) }).catch(() => {});
     }, UNDO_WINDOW_MS);
     timeout.unref?.();
-    return [new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(`${UNDO_PREFIX}${selectionId}`).setLabel('Undo').setStyle(ButtonStyle.Secondary),
-    )];
+    return added;
   }
+
+  const dropButtons = (interaction) => interaction.update({ components: withoutButtons(interaction.message.components) });
 
   async function handleUndo(interaction) {
     const selectionId = interaction.customId.slice(UNDO_PREFIX.length);
     const selection = getSelection(selectionId);
     if (!selection || selection.guildId !== interaction.guildId) {
-      await interaction.update({ components: [] });
+      await dropButtons(interaction);
       return;
     }
     if (selection.userId !== interaction.user.id) {
@@ -87,7 +91,7 @@ const createMusicCommands = (context) => {
     const index = player ? player.queue.tracks.indexOf(track) : -1;
     deleteSelection(selectionId);
     if (index === -1) {
-      await interaction.update({ components: [] });
+      await dropButtons(interaction);
       await interaction.followUp({
         content: player?.queue.current === track ? 'It is already playing. Skip it instead.' : 'That track is no longer in the queue.',
         flags: MessageFlags.Ephemeral,
@@ -97,7 +101,7 @@ const createMusicCommands = (context) => {
     player.queue.tracks.splice(index, 1);
     await queuePersist(player);
     await interaction.client.musicUI?.refresh(player).catch(() => {});
-    await interaction.update({ content: `Took **${track.info?.title ?? 'that track'}** back out of the queue.`, embeds: [], components: [] });
+    await interaction.update(card([text(`-# ↩️ Taken back out of the queue\n### ${formatTitleLink(track)}`)], BRAND_COLORS.secondary));
   }
   return [
   {
@@ -148,7 +152,7 @@ const createMusicCommands = (context) => {
       }
 
       await interaction.deferReply();
-      const { player, voiceChannelId, config } = await ensureVoice(interaction, {
+      const { player, config } = await ensureVoice(interaction, {
         requireSameChannel: true,
         createPlayer: true,
       });
@@ -197,12 +201,11 @@ const createMusicCommands = (context) => {
       const copyPosition = isPlaylist ? null : findQueuedCopy(player, tracksToAdd[0]);
       if (copyPosition !== null) {
         const selectionId = createSelection(tracksToAdd, interaction.user.id, interaction.guildId, 120_000);
-        await interaction.editReply({
-          content: describeQueuedCopy(tracksToAdd[0], copyPosition),
-          components: [new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId(`${DUPLICATE_PREFIX}${selectionId}${playNext ? ':next' : ''}`).setLabel('Add anyway').setStyle(ButtonStyle.Secondary),
-          )],
-        });
+        // A card from the start, because Discord cannot turn a plain message into one later.
+        await interaction.editReply(card([
+          text(describeQueuedCopy(tracksToAdd[0], copyPosition)),
+          row(new ButtonBuilder().setCustomId(`${DUPLICATE_PREFIX}${selectionId}${playNext ? ':next' : ''}`).setLabel('Add anyway').setEmoji('➕').setStyle(ButtonStyle.Secondary)),
+        ], BRAND_COLORS.secondary));
         return;
       }
 
@@ -218,19 +221,15 @@ const createMusicCommands = (context) => {
 
       await queuePersist(player);
       if (isPlaylist) {
-        const playlistEmbed = buildPlaylistEmbed(tracksToAdd, interaction.user, voiceChannelId, {
+        await interaction.editReply(buildPlaylistCard(player, tracksToAdd, {
           name: playlist?.name,
           url: playlist?.uri || rawQuery.trim(),
           artworkUrl: playlist?.thumbnail,
           skipped: fitted.skipped,
           limit: config.maxQueuedPerUser,
-        });
-        await interaction.editReply({ embeds: [playlistEmbed] });
+        }));
       } else {
-        await interaction.editReply({
-          embeds: [buildTrackEmbed(tracksToAdd[0], interaction.user, voiceChannelId, { next: playNext })],
-          components: undoComponents(interaction, player, tracksToAdd[0]),
-        });
+        await interaction.editReply(addedCard(interaction, player, tracksToAdd[0], playNext));
       }
     },
     componentPrefix: 'play:',
@@ -244,14 +243,14 @@ const createMusicCommands = (context) => {
       const playNext = flag === 'next';
       const selection = getSelection(selectionId);
       if (!selection || selection.guildId !== interaction.guildId) {
-        await interaction.update({ content: 'That question expired. Run /play again to add it.', components: [] });
+        await interaction.update(card([text('That question expired. Run `/play` again to add it.')], BRAND_COLORS.secondary));
         return;
       }
       if (selection.userId !== interaction.user.id) {
         await interaction.reply({ content: 'Only the person who asked for this track can add it.', flags: MessageFlags.Ephemeral });
         return;
       }
-      const { player, voiceChannelId, config } = await ensureVoice(interaction, { requireSameChannel: true, createPlayer: true });
+      const { player, config } = await ensureVoice(interaction, { requireSameChannel: true, createPlayer: true });
       if (playNext) assertDJ(interaction, config);
       const { tracks } = fitQueueLimit(player, selection.tracks, { userId: interaction.user.id, member: interaction.member, config });
       deleteSelection(selectionId);
@@ -259,11 +258,7 @@ const createMusicCommands = (context) => {
       await queueRequestedTracks(player, tracks[0], { fair: config.fairQueue, next: playNext });
       if (!player.playing && !player.paused) await player.play();
       await queuePersist(player);
-      await interaction.update({
-        content: '',
-        embeds: [buildTrackEmbed(tracks[0], interaction.user, voiceChannelId, { next: playNext })],
-        components: undoComponents(interaction, player, tracks[0]),
-      });
+      await interaction.update(addedCard(interaction, player, tracks[0], playNext));
     },
   },
   {
@@ -383,16 +378,7 @@ const createMusicCommands = (context) => {
         return;
       }
 
-      const page = buildQueueEmbed(player, 0);
-      await interaction.editReply({
-        embeds: [page.embed],
-        components: buildQueueComponents(
-          interaction.guildId,
-          page.page,
-          page.totalPages,
-          interaction.user.id,
-        ),
-      });
+      await interaction.editReply(buildQueueCard(player, 0, { guildId: interaction.guildId, userId: interaction.user.id }));
     },
   },
   {

@@ -1,8 +1,6 @@
 const crypto = require('node:crypto');
-const path = require('node:path');
-const fs = require('node:fs');
-const vm = require('node:vm');
 const { applyPreferredSource } = require('../../../src/music/searchUtils');
+const { formatTrackTitle } = require('../../../src/music/trackLabels');
 const { readProviderJson } = require('./responseBody.cjs');
 
 function validateQuery(value) {
@@ -17,23 +15,6 @@ function validateQuery(value) {
   }
   return applyPreferredSource(query);
 }
-
-// Only presentation code runs here: no bot startup, database or Discord client.
-const root = path.resolve(__dirname, '../../..');
-function loadPresenter(relative) {
-  if (!['src/music/embeds.js', 'src/music/sourceNames.js', 'src/music/trackLabels.js', 'src/utils/time.js', 'src/theme.js', 'src/music/autoplay/normalize.js', 'src/utils/trackTitles.js'].includes(relative)) throw new Error('Unexpected presenter dependency');
-  const filename = path.join(root, relative);
-  const module = { exports: {} };
-  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { module, exports: module.exports, process: { env: {} }, require(name) {
-    if (name === 'discord.js') return require('discord.js');
-    if (name === './autoplay') return { isAutoplayEnabled: () => false, getAutoplayNext: () => null };
-    if (name === './uploadArtworkUrls') return { uploadArtworkUrl: () => null };
-    return loadPresenter(path.relative(root, path.resolve(path.dirname(filename), `${name}.js`)).replaceAll('\\', '/'));
-  } }, { filename });
-  return module.exports;
-}
-const presenters = loadPresenter('src/music/embeds.js');
-const clean = embed => { const result = embed.toJSON(); delete result.timestamp; return result; };
 
 function createSearchService({ request = fetch, address = 'http://lavalink:2333', password = 'local-preview-search-only', now = Date.now } = {}) {
   const cache = new Map();
@@ -72,14 +53,9 @@ function createSearchService({ request = fetch, address = 'http://lavalink:2333'
         if (payload.loadType === 'error') throw new Error('The music source could not resolve this search. Try another query or source.');
         const raw = payload.loadType === 'playlist' ? payload.data.tracks : payload.loadType === 'track' ? [payload.data] : payload.loadType === 'search' ? payload.data : [];
         const tracks = raw.slice(0, payload.loadType === 'playlist' ? 50 : 10).map(track => {
-          const info = { ...track.info, duration: track.info.length };
-          const item = { info, requester: { username: 'You' } };
-          const player = { guildId: 'preview', voiceChannelId: '123456789012345678', queue: { current: item, tracks: [] }, position: 0, volume: 100, repeatMode: 'off', paused: false };
-          const artwork = artworkUrl(info.artworkUrl);
-          const embeds = { added: clean(presenters.buildTrackEmbed(item, item.requester, player.voiceChannelId)), nowPlaying: clean(presenters.buildNowPlayingEmbed(player, item)) };
-          for (const embed of Object.values(embeds)) { if (artwork) embed.thumbnail = { url: artwork }; else delete embed.thumbnail; }
-          const seconds = Math.max(0, Math.floor(info.duration / 1000));
-          return { title: info.title, artist: info.author, uri: info.uri, source: info.sourceName, seekable: info.isSeekable && !info.isStream, duration: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`, artwork, cover: '', embeds };
+          const { info } = track;
+          const seconds = Math.max(0, Math.floor(info.length / 1000));
+          return { title: info.title, label: formatTrackTitle(track), artist: info.author, uri: info.uri, source: info.sourceName, seekable: info.isSeekable && !info.isStream, duration: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`, artwork: artworkUrl(info.artworkUrl), cover: '' };
         });
         const result = { tracks, playlist: payload.loadType === 'playlist' ? { name: payload.data.info.name, total: raw.length, truncated: raw.length > 50 } : null };
         if (cache.size >= 60) cache.delete(cache.keys().next().value);

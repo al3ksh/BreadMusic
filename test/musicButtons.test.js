@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { textOf } = require('./helpers/cards');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -229,7 +230,7 @@ test('queue pages only turn for the person who opened the queue', async () => {
   const owner = ctx.interaction(`queue:next:${ctx.guildId}:0:owner`, { userId: 'owner' });
   await ctx.buttons.handleQueueButton(owner);
   assert.equal(owner.replies[0].name, 'update');
-  assert.ok(owner.replies[0].payload.embeds.length > 0);
+  assert.match(textOf(owner.replies[0].payload), /page 2 of 3$/);
 });
 
 test('a vote-skip button for a track that already ended is refused', async () => {

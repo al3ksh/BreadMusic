@@ -4,7 +4,7 @@ const { buildNowPlayingMessage } = require('./nowPlayingMessage');
 const { buildPlaybackErrorEmbed, buildReplacementEmbed } = require('./playbackErrors');
 const { isAutoplayEnabled, getAutoplayNext } = require('./autoplay');
 const { isStreamTrack } = require('./autoplay/normalize');
-const { playerEmoji } = require('./playerEmojis');
+const { playerEmoji } = require('../emojis');
 const { canHeartTrack } = require('./library');
 
 const BUTTON_PREFIX = 'music';

@@ -36,6 +36,20 @@ function readBet(interaction, economy = defaultEconomy) {
 }
 
 /**
+ * What everybody reads when something costs more than they hold.
+ * @param {string} userId
+ * @param {{ getBalance: (userId: string) => number }} [economy]
+ */
+function shortOfBread(userId, economy = defaultEconomy) {
+  const balance = economy.getBalance(userId);
+  return balance < 0
+    ? `That is more than you have. You are **${(-balance).toLocaleString('en-US')}** 🍞 in debt.`
+    : `That is more than you have. You have **${balance.toLocaleString('en-US')}** 🍞 in hand.`;
+}
+
+const opponentShortOfBread = (name) => `**${name}** does not have that much 🍞 in hand.`;
+
+/**
  * Offers "all" with what it comes to. A number being typed is offered first, so Enter never picks "all" instead.
  * @param {any} interaction
  * @param {{ getBalance: (userId: string) => number }} [economy]
@@ -50,4 +64,4 @@ async function suggestBet(interaction, economy = defaultEconomy) {
   await interaction.respond(choices).catch(() => {});
 }
 
-module.exports = { betOption, parseAmount, readBet, suggestBet };
+module.exports = { betOption, parseAmount, readBet, suggestBet, shortOfBread, opponentShortOfBread };

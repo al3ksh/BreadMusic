@@ -1,5 +1,5 @@
 // @ts-check
-const { betOption, readBet, suggestBet } = require('../../games/bets');
+const { betOption, readBet, suggestBet, shortOfBread } = require('../../games/bets');
 
 const createBlackjackCommands = (context) => {
   const {
@@ -27,7 +27,7 @@ const createBlackjackCommands = (context) => {
       }
 
       if (bet > 0 && !hasBalance(interaction.user.id, bet)) {
-        await interaction.reply({ content: `You don't have enough 🍞! Your balance: ${getBalance(interaction.user.id)} 🍞`, flags: MessageFlags.Ephemeral });
+        await interaction.reply({ content: shortOfBread(interaction.user.id, { getBalance }), flags: MessageFlags.Ephemeral });
         return;
       }
 

@@ -1,8 +1,8 @@
 import type { ActivityBackend } from '@/components/activity/ActivityApp';
 import { DEFAULT_SOUND, type SavedSound } from '@/components/activity/ActivitySoundPanel';
 import type { DashboardCapabilities, HistoryEntry, LyricsResult, PlayerStatus, SoundState } from '@/lib/api';
-import { artwork, autoplayPool, demoStations, demoTracks, soundPresets, stationTrack, type DemoTrack } from './demo';
-import { autoplayNext, demoReducer, duration, initialState, trackKey, type DemoAction, type DemoState } from './demo-state';
+import { artwork, autoplayPool, demoStations, demoTracks, duration, soundPresets, stationTrack, type DemoTrack } from './demo';
+import { autoplayNext, demoReducer, initialState, trackKey, type DemoAction, type DemoState } from './demo-state';
 
 // The landing page owns the shared demo state; the Activity iframe reads and changes it through this bridge.
 export type DemoHost = {

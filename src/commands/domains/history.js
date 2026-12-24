@@ -1,8 +1,12 @@
 // @ts-check
+const { escapeMarkdown } = require('discord.js');
+const { BRAND_COLORS } = require('../../theme');
 const { tagOrigin } = require('../../music/trackOrigin');
 const { queueRequestedTracks, fitQueueLimit } = require('../../music/queueInsert');
 const { getGuildHistory } = require('../../state/analyticsStore');
-const { formatTitleLink } = require('../../music/embeds');
+const { card, row, text } = require('../../cards');
+const { formatTitleLink } = require('../../music/trackCards');
+const { pageArrows } = require('../../music/queueFormatter');
 
 const COMPONENT_PREFIX = 'history:';
 const PAGE_SIZE = 10;
@@ -13,7 +17,7 @@ function clip(text, length) {
 }
 
 function buildHistoryPanel(context, guildId, requestedPage = 0, { history = getGuildHistory } = {}) {
-  const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, BRAND_COLORS } = context;
+  const { StringSelectMenuBuilder } = context;
   let result = history(guildId, { page: requestedPage, limit: PAGE_SIZE });
   if (requestedPage > 0 && result.items.length === 0 && result.total > 0) {
     result = history(guildId, { page: result.totalPages - 1, limit: PAGE_SIZE });
@@ -21,19 +25,12 @@ function buildHistoryPanel(context, guildId, requestedPage = 0, { history = getG
   const { items, page, totalPages, total } = result;
 
   const description = items.map((item, index) => {
-    const tag = item.autoplay ? ' · 🤖' : '';
+    const tag = item.autoplay ? ' · 🤖 autoplay' : '';
     const when = item.playedAt ? ` · <t:${Math.floor(item.playedAt / 1000)}:R>` : '';
-    const title = formatTitleLink({ info: item.track }, { max: 70 });
-    return `\`${page * PAGE_SIZE + index + 1}.\` **${title}** · ${clip(item.track.author || 'Unknown artist', 40)}${when}${tag}`;
+    const title = formatTitleLink({ info: item.track }, { max: 70, link: 150 });
+    return `\`${page * PAGE_SIZE + index + 1}.\` ${title}\n-# ${escapeMarkdown(clip(item.track.author || 'Unknown artist', 40))}${when}${tag}`;
   }).join('\n');
 
-  const embed = new EmbedBuilder()
-    .setTitle('🕘 Recently played')
-    .setDescription(description || 'Nothing has been played here yet.')
-    .setColor(BRAND_COLORS.secondary)
-    .setFooter({ text: `Page ${page + 1}/${totalPages} · ${total} ${total === 1 ? 'play' : 'plays'} · 🤖 = autoplay pick` });
-
-  const components = [];
   const options = items
     .map((item, index) => ({ item, index }))
     .filter(({ item }) => item.track.uri && item.playedAt)
@@ -44,27 +41,18 @@ function buildHistoryPanel(context, guildId, requestedPage = 0, { history = getG
     }));
   // The same moment can only hold one play, but guard against duplicate values anyway.
   const unique = options.filter((option, index) => options.findIndex((other) => other.value === option.value) === index);
-  if (unique.length) {
-    components.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder()
+  const summary = [`${total} ${total === 1 ? 'play' : 'plays'}`];
+  if (totalPages > 1) summary.push(`page ${page + 1} of ${totalPages}`);
+  return card([
+    text('### 🕘 Recently played'),
+    text(description || 'Nothing has been played here yet.'),
+    total > 0 && text(`-# ${summary.join(' · ')}`),
+    unique.length > 0 && row(new StringSelectMenuBuilder()
       .setCustomId(`${COMPONENT_PREFIX}${guildId}:play:${page}`)
       .setPlaceholder('Queue one of these again')
-      .addOptions(unique)));
-  }
-  if (totalPages > 1) {
-    components.push(new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`${COMPONENT_PREFIX}${guildId}:page:${page - 1}`)
-        .setLabel('Newer')
-        .setStyle(ButtonStyle.Secondary)
-        .setDisabled(page === 0),
-      new ButtonBuilder()
-        .setCustomId(`${COMPONENT_PREFIX}${guildId}:page:${page + 1}`)
-        .setLabel('Older')
-        .setStyle(ButtonStyle.Secondary)
-        .setDisabled(page >= totalPages - 1),
-    ));
-  }
-  return { embeds: [embed], components };
+      .addOptions(unique)),
+    pageArrows((step) => `${COMPONENT_PREFIX}${guildId}:page:${page + step}`, page, totalPages),
+  ], BRAND_COLORS.secondary);
 }
 
 // New plays push entries further back, so the picked one is on its page or the next one.
@@ -84,7 +72,7 @@ const createHistoryCommands = (context) => {
     CommandError,
     ensureVoice,
     addManualSeed,
-    buildTrackEmbed,
+    buildTrackCard,
     classifyPlaybackError,
     queuePersist,
     history = getGuildHistory,
@@ -95,7 +83,7 @@ const createHistoryCommands = (context) => {
     if (!item?.track.uri) throw new CommandError('That play is no longer in the history.');
 
     await interaction.deferReply();
-    const { player, voiceChannelId, config } = await ensureVoice(interaction, { requireSameChannel: true, createPlayer: true });
+    const { player, config } = await ensureVoice(interaction, { requireSameChannel: true, createPlayer: true });
     fitQueueLimit(player, [item], { userId: interaction.user.id, member: interaction.member, config });
     let track;
     try {
@@ -118,7 +106,7 @@ const createHistoryCommands = (context) => {
     await queueRequestedTracks(player, track);
     if (!player.playing && !player.paused) await player.play();
     await queuePersist(player);
-    await interaction.editReply({ embeds: [buildTrackEmbed(track, interaction.user, voiceChannelId)] });
+    await interaction.editReply(buildTrackCard(player, track));
   }
 
   return [
@@ -129,7 +117,8 @@ const createHistoryCommands = (context) => {
         .setDescription('Recently played tracks on this server; queue any of them again.'),
       async execute(interaction) {
         if (!interaction.guildId) throw new CommandError('History is only available in a server.');
-        await interaction.reply({ ...buildHistoryPanel(context, interaction.guildId, 0, { history }), flags: MessageFlags.Ephemeral });
+        const panel = buildHistoryPanel(context, interaction.guildId, 0, { history });
+        await interaction.reply({ ...panel, flags: panel.flags | MessageFlags.Ephemeral });
       },
       async handleComponent(interaction) {
         const [guildId, action, rawPage] = interaction.customId.slice(COMPONENT_PREFIX.length).split(':');

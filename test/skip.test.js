@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Collection } = require('discord.js');
 const { handleSkipRequest, clearVoteSkip } = require('../src/music/skipManager');
+const { textOf, pictureOf, controlsOf } = require('./helpers/cards');
 
 function createMember(id, voiceChannel) {
   return {
@@ -25,12 +26,12 @@ test('listener votes share one message and skip at the configured threshold', as
   let edits = 0;
   const cards = [];
   const message = {
-    edit: async (payload) => { edits += 1; cards.push(payload.embeds[0].toJSON()); },
+    edit: async (payload) => { edits += 1; cards.push(payload); },
     delete: async () => {},
   };
   const channel = {
     isTextBased: () => true,
-    send: async (payload) => { sends += 1; cards.push(payload.embeds[0].toJSON()); return message; },
+    send: async (payload) => { sends += 1; cards.push(payload); return message; },
   };
   const guild = { channels: { cache: new Map([['voice', voiceChannel]]) } };
   const player = {
@@ -73,13 +74,15 @@ test('listener votes share one message and skip at the configured threshold', as
   assert.match(notices[0].payload.message, /Vote passed/);
   const [voting] = cards;
   const passed = cards.at(-1);
-  assert.equal(voting.title, 'Vote to skip');
-  assert.equal(voting.fields[0].value, '1/2');
-  assert.equal(passed.title, 'Vote skip passed');
-  assert.equal(passed.fields[0].value, '2/2 · track skipped');
+  assert.match(textOf(voting), /^-# 🗳️ Vote to skip\n/);
+  assert.match(textOf(voting), /\n\*\*1 of 2\*\* votes\n-# <@alice>$/);
+  assert.match(controlsOf(voting)[0][0].custom_id, /^voteskip:skip-guild:/);
+  assert.match(textOf(passed), /^-# ⏭️ The vote passed, skipped\n/);
+  assert.match(textOf(passed), /\n\*\*2 of 2\*\* votes\n-# <@alice>, <@bob>$/);
+  assert.deepEqual(controlsOf(passed), [], 'nothing left to press');
   for (const card of [voting, passed]) {
-    assert.equal(card.description, '[Track One](https://youtu.be/one)');
-    assert.equal(card.thumbnail.url, 'https://img.example/one.jpg');
+    assert.match(textOf(card), /\n### \[Track One\]\(https:\/\/youtu\.be\/one\)\n/);
+    assert.equal(pictureOf(card), 'https://img.example/one.jpg');
   }
   await clearVoteSkip(guildId);
 });

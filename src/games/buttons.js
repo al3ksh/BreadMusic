@@ -8,7 +8,8 @@ const {
   doubleDown: doubleBlackjack,
   buildMessage: buildBlackjackMessage,
 } = require('./blackjack');
-const { hasBalance, addBalance, removeBalance, getBalance } = require('./economy');
+const { hasBalance, addBalance, removeBalance } = require('./economy');
+const { shortOfBread, opponentShortOfBread } = require('./bets');
 const {
   playSlots,
   playRoulette,
@@ -256,11 +257,11 @@ async function handleRPSButton(interaction) {
 
     if (bet > 0) {
       if (!hasBalance(challengerId, bet)) {
-        await interaction.update({ content: `You don't have enough 🍞! Your balance: ${getBalance(challengerId)} 🍞`, embeds: [], components: [] }).catch(() => {});
+        await interaction.update({ content: shortOfBread(challengerId), embeds: [], components: [] }).catch(() => {});
         return;
       }
       if (!hasBalance(targetId, bet)) {
-        await interaction.update({ content: `**${opponent.username}** doesn't have enough 🍞 for this bet!`, embeds: [], components: [] }).catch(() => {});
+        await interaction.update({ content: opponentShortOfBread(opponent.username), embeds: [], components: [] }).catch(() => {});
         return;
       }
     }
@@ -350,12 +351,12 @@ async function handleRPSButton(interaction) {
   const { bet } = challenge;
   if (bet > 0 && !hasBalance(challenge.challengerId, bet)) {
     closeChallenge(challengeId, 'cancelled');
-    await closeWith(`Challenge cancelled - **${challenge.challengerName}** no longer has enough 🍞!`);
+    await closeWith(`The duel is off. ${opponentShortOfBread(challenge.challengerName)}`);
     return;
   }
   if (bet > 0 && !hasBalance(challenge.targetId, bet)) {
     closeChallenge(challengeId, 'cancelled');
-    await closeWith(`Challenge cancelled - **${challenge.targetName}** doesn't have enough 🍞!`);
+    await closeWith(`The duel is off. ${opponentShortOfBread(challenge.targetName)}`);
     return;
   }
 

@@ -1,73 +1,18 @@
 import contract from './bot-contract.json';
-import { artwork, autoplayPool, demoStations, demoTracks, soundPresets, stationTrack, statsViews, type DemoTrack } from './demo';
+import { autoplayPool, demoStations, demoTracks, duration, soundPresets, stationTrack, statsViews, type DemoTrack } from './demo';
+import { stationCard, trackCard, type Card } from './demo-cards';
 
-export type Embed = { title: string; description?: string; color: number; fields?: { name: string; value: string; inline?: boolean }[]; footer?: { text: string }; thumbnail?: { url: string } };
+export type Embed = { title: string; description?: string; color: number; footer?: { text: string } };
 export type Playback = { current: DemoTrack | null; queue: DemoTrack[]; previous: DemoTrack[]; paused: boolean; position: number; volume: number; loop: 'off' | 'track' | 'queue' };
-export type Message = { id: number; command?: string; kind: 'player' | 'embed' | 'text' | 'slots' | 'stats' | 'sound'; embed?: Embed; text?: string; snapshot: Playback; private?: boolean; round?: number; view?: string; stationId?: string; preset?: string };
+export type Message = { id: number; command?: string; kind: 'player' | 'card' | 'queue' | 'embed' | 'text' | 'slots' | 'stats' | 'sound'; card?: Card; embed?: Embed; text?: string; snapshot: Playback; private?: boolean; round?: number; view?: string; stationId?: string; preset?: string };
 export type Dislike = { title: string; artist: string; blockedArtist: boolean };
 export type DemoState = Playback & { messages: Message[]; sequence: number; playerId: number; soundId: number; autoplay: boolean; autoplayCursor: number; liked: DemoTrack[]; tasteLiked: string[]; disliked: Dislike[]; preset: string; savedStations: string[] };
 export const trackKey = (track: Pick<DemoTrack, 'artist' | 'title'>) => `${track.artist}|${track.title}`.toLowerCase();
-export const duration = (track: DemoTrack) => track.duration.split(':').reduce((total, part) => total * 60 + Number(part), 0);
-export const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
-const trackUrl = (track: DemoTrack) => track.uri || `https://www.youtube.com/results?search_query=${encodeURIComponent(`${track.artist} ${track.title}`)}`;
-const link = (track: DemoTrack) => `[${track.title}](${trackUrl(track)})`;
-const VOICE_CHANNEL = '<#123456789012345678>';
 
 // What autoplay would play once the queue runs out, skipping the current track and anything disliked.
 export function autoplayNext(state: Pick<DemoState, 'current' | 'disliked' | 'autoplayCursor'>): DemoTrack | null {
   const options = autoplayPool.filter(track => track.title !== state.current?.title && !state.disliked.some(entry => entry.blockedArtist ? entry.artist === track.artist : entry.title === track.title));
   return options.length ? options[state.autoplayCursor % options.length] : null;
-}
-
-export function trackEmbed(kind: 'nowPlaying' | 'added', track: DemoTrack, state: Playback, autoplay?: { upNext: DemoTrack | null }): Embed {
-  const embed: Embed = structuredClone(track.embeds?.[kind] || contract[kind]);
-  embed.description = embed.description!.replaceAll('TRACK_ARTIST', track.artist).replaceAll('TRACK_TITLE', track.title).replaceAll('https://example.invalid/track', trackUrl(track));
-  embed.thumbnail = { url: artwork(track) };
-  embed.fields![0].value = track.artist;
-  embed.fields![1].value = track.live ? 'Live' : track.duration;
-  if (kind === 'nowPlaying') {
-    const index = Math.round(Math.min(1, state.position / Math.max(1, duration(track))) * 18);
-    const progress = track.live ? '🔴 Live' : `${'▬'.repeat(index)}🔘${'▬'.repeat(18 - index)}\n${time(state.position)} / ${track.duration}`;
-    embed.description = `${embed.description.split('\n')[0]}\n${progress}`;
-    if (autoplay) embed.title = 'Now Playing · Autoplay';
-    embed.color = state.paused ? contract.empty.color : contract.nowPlaying.color;
-    embed.fields![2].value = `${state.volume}%`;
-    embed.fields![3].value = state.loop[0].toUpperCase() + state.loop.slice(1);
-    if (track.live) embed.fields![4].value = 'Radio';
-    if (track.autoplay) embed.footer = { text: 'Picked by autoplay' };
-    // The real bot only shows this while nothing else is queued and the track is not a stream.
-    if (autoplay && !state.queue.length && !track.live) {
-      const next = autoplay.upNext;
-      embed.fields!.push({ name: '📻 Up next', value: next ? `[${next.artist} - ${next.title}](${trackUrl(next)})` : '*Picking a track…*', inline: false });
-    }
-  }
-  return embed;
-}
-
-export function queueEmbed(state: Playback, page = 0): Embed {
-  const embed: Embed = structuredClone(contract.queue);
-  const pages = Math.max(1, Math.ceil(state.queue.length / 10));
-  const currentPage = Math.max(0, Math.min(page, pages - 1));
-  const left = state.current && !state.current.live ? Math.max(0, duration(state.current) - state.position) : 0;
-  let startsIn = state.current?.live ? null : left;
-  let total = left;
-  // Mirrors buildQueueEmbed: nothing behind a live stream has a start time.
-  const rows = state.queue.map((track, index) => {
-    const details = [track.artist, track.live ? '🔴 Live' : track.duration];
-    if (startsIn) details.push(`in ${time(startsIn)}`);
-    if (track.live) startsIn = null;
-    else {
-      total += duration(track);
-      if (startsIn !== null) startsIn += duration(track);
-    }
-    return `\`${index + 1}.\` ${link(track)}\n-# ${details.join(' · ')}`;
-  });
-  const nowPlaying = state.current ? `${link(state.current)}\n-# ${state.current.artist} · ${state.current.live ? '🔴 Live' : `${time(left)} left`}` : 'Nothing is playing.';
-  const upNext = rows.slice(currentPage * 10, currentPage * 10 + 10).join('\n') || contract.emptyQueue.description.split('\n').at(-1);
-  embed.description = `**Now playing**\n${nowPlaying}\n\n**Up next**\n${upNext}`;
-  embed.thumbnail = state.current ? { url: artwork(state.current) } : undefined;
-  embed.footer = { text: [`Page ${currentPage + 1}/${pages}`, `${state.queue.length} ${state.queue.length === 1 ? 'track' : 'tracks'} queued`, ...(total > 0 ? [`${time(total)} left`] : [])].join(' · ') };
-  return embed;
 }
 
 export function soundEmbed(presetId: string): Embed {
@@ -149,7 +94,7 @@ function reduce(state: DemoState, action: DemoAction): DemoState {
     const start = !state.current || action.mode === 'now';
     const queued = action.mode === 'next' ? [...action.tracks, ...state.queue] : [...state.queue, ...action.tracks];
     const next = start ? { ...state, current: track, queue: [...state.queue, ...rest], previous: remember(state), position: 0, paused: false } : { ...state, queue: queued };
-    const added = post(next, { kind: 'embed', command: action.command, embed: trackEmbed('added', track, next) });
+    const added = post(next, { kind: 'card', command: action.command, card: trackCard(track, next, start ? undefined : action.mode === 'next' ? 0 : state.queue.length) });
     return start ? post(added, { kind: 'player' }) : added;
   }
   if (action.type === 'tick') {
@@ -167,7 +112,7 @@ function reduce(state: DemoState, action: DemoAction): DemoState {
     if (!track) return response('No match in the preview catalog. Choose a track from the /play suggestions.');
     if (state.queue.length >= 50) return response('Preview queue is full (50 tracks). Skip or clear a track first.');
     const next = state.current ? { ...state, queue: [...state.queue, track] } : { ...state, current: track, paused: false, position: 0 };
-    const added = post(next, { kind: 'embed', command, embed: trackEmbed('added', track, next) });
+    const added = post(next, { kind: 'card', command, card: trackCard(track, next, state.current ? state.queue.length : undefined) });
     return state.current ? added : post(added, { kind: 'player' });
   }
   if (name === '/radio') {
@@ -177,8 +122,7 @@ function reduce(state: DemoState, action: DemoAction): DemoState {
     if (!station) return response('No station matched. Choose one from the /radio suggestions.');
     const replaced = Boolean(state.current?.live);
     const next = { ...state, current: stationTrack(station), previous: remember(state), position: 0, paused: false };
-    const embed: Embed = { title: replaced ? '📻 Switched station' : '📻 Live radio', description: `**${station.name}**\n${station.details}`, color: contract.nowPlaying.color, fields: [{ name: 'Voice channel', value: VOICE_CHANNEL, inline: true }], footer: { text: 'Requested by You · autoplay and lyrics pause on radio' }, thumbnail: { url: station.artwork } };
-    return post(post(next, { kind: 'embed', command, embed, stationId: station.id }), { kind: 'player' });
+    return post(post(next, { kind: 'card', command, card: stationCard(station, replaced), stationId: station.id }), { kind: 'player' });
   }
   if (name === '/sound') {
     const wanted = query.toLowerCase();
@@ -226,7 +170,7 @@ function reduce(state: DemoState, action: DemoAction): DemoState {
   if (name === '/help') return response('Preview commands: /play, /radio, /autoplay, /sound, /stats, /queue, /nowplaying, /pause, /resume, /skip, /back, /stop, /volume, /seek, /loop, /shuffle, /slots.');
   if (!['/queue', '/nowplaying', '/pause', '/resume', '/skip', '/stop', '/volume', '/seek', '/loop', '/shuffle', '/back', '/lyrics'].includes(name)) return response('This command is not in the local preview. Type /help for the available commands.');
   if (!state.current) return response(name === '/queue' ? 'The queue is empty.' : 'Nothing playing. Add a track with /play.');
-  if (name === '/queue') return post(state, { kind: 'embed', command, embed: queueEmbed(state), private: true });
+  if (name === '/queue') return post(state, { kind: 'queue', command, private: true });
   if (name === '/nowplaying') return post(state, { kind: 'player', command, private: true });
   if (name === '/pause' || name === '/resume') {
     const paused = name === '/pause';
@@ -261,7 +205,7 @@ function reduce(state: DemoState, action: DemoAction): DemoState {
     // Fisher-Yates with a per-command seed keeps the reducer deterministic.
     let seed = Math.floor((action.random ?? .5) * 2147483646) + 1;
     for (let i = queue.length - 1; i > 0; i--) { seed = seed * 16807 % 2147483647; const j = seed % (i + 1); [queue[i], queue[j]] = [queue[j], queue[i]]; }
-    return post({ ...state, queue }, { kind: 'embed', command, embed: queueEmbed({ ...state, queue }), private: true });
+    return post({ ...state, queue }, { kind: 'queue', command, private: true });
   }
   return response('Lyrics are not included in this preview catalog. Live lyrics are available in Bread.');
 }

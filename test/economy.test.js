@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { textOf } = require('./helpers/cards');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -90,7 +91,6 @@ test('the economy cards use BREAD, the brand colour and grouped numbers', async 
   let board = [{ userId: '900000000000000001', balance: 12_500 }];
   const commands = Object.fromEntries(createEconomyCommands({
     ...discord,
-    BRAND_COLORS: { primary: '#5a5494' },
     getBalance: () => 12_500,
     claimHourly: () => ({ success: true, reward: 50, newBalance: 12_550 }),
     getListeningEarned: () => 0,
@@ -118,16 +118,16 @@ test('the economy cards use BREAD, the brand colour and grouped numbers', async 
   };
 
   const [hourly] = await run('hourly');
-  assert.equal(hourly.embeds[0].data.title, '💰 Hourly reward');
-  assert.equal(hourly.embeds[0].data.color, 0x5a5494);
-  assert.equal(hourly.embeds[0].data.fields[0].value, `${(12_550).toLocaleString()} 🍞`);
+  assert.match(textOf(hourly), /^### 💰 \+50 🍞\nYou have \*\*12,550 🍞\*\*\n-# ⏰ The next one is ready <t:\d+:R>$/);
+  assert.equal(hourly.components[0].accent_color, 0x5a5494);
 
   const [leaderboard] = await run('leaderboard');
-  const card = leaderboard.embeds[0].toJSON();
-  assert.equal(card.title, '🏆 BREAD leaderboard');
-  assert.equal(card.color, 0x5a5494);
-  assert.equal(card.author.name, 'Toast Club');
-  assert.doesNotMatch(card.description, /```/);
+  assert.equal(textOf(leaderboard), [
+    '### 🏆 BREAD leaderboard',
+    '👑 **alex** · 12,500 🍞',
+    '-# You are number 1. The whole server has 12,500 🍞',
+  ].join('\n'));
+  assert.equal(leaderboard.components[0].accent_color, 0x5a5494);
 
   board = [];
   assert.deepEqual(await run('leaderboard'), ['Nobody on this server has any BREAD yet.']);

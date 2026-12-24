@@ -7,7 +7,7 @@ const { markPlayerStopping } = require('./playerLifecycle');
 const { savePlayerState } = require('../state/queueStore');
 const { withGuildMutex } = require('./guildMutex');
 const { getConfig, assertDJ, canActAsDJ } = require('../state/guildConfig');
-const { buildQueueEmbed, buildQueueComponents } = require('./queueFormatter');
+const { buildQueueCard } = require('./queueFormatter');
 const {
   handleAutoplay,
   clearAutoplayState,
@@ -65,13 +65,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
     const direction = action === 'next' ? 1 : -1;
 
     const { player } = await ensurePlayer(interaction, { allowCreate: false });
-    const nextPage = Math.max(0, page + direction);
-    const pageData = buildQueueEmbed(player, nextPage);
-
-    await interaction.update({
-      embeds: [pageData.embed],
-      components: buildQueueComponents(guildId, nextPage, pageData.totalPages, ownerId ?? interaction.user.id),
-    }).catch(() => {});
+    await interaction.update(buildQueueCard(player, page + direction, { guildId, userId: ownerId ?? interaction.user.id })).catch(() => {});
   }
 
   // Every change is told to the Activity and the dashboard first; redrawing the message takes longer.

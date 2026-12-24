@@ -13,7 +13,7 @@ const {
   TextInputStyle,
 } = require('discord.js');
 const { ensureVoice, ensurePlayer, CommandError } = require('../music/utils');
-const { buildTrackEmbed } = require('../music/embeds');
+const { buildTrackCard } = require('../music/trackCards');
 const { buildNowPlayingMessage } = require('../music/nowPlayingMessage');
 const { formatSourceLabel } = require('../music/sourceNames');
 const { savePlayerState } = require('../state/queueStore');
@@ -26,8 +26,7 @@ const {
   formatConfig,
 } = require('../state/guildConfig');
 const {
-  buildQueueEmbed,
-  buildQueueComponents,
+  buildQueueCard,
 } = require('../music/queueFormatter');
 const { formatDuration, parseTimecode } = require('../utils/time');
 const { cleanTrackTitle } = require('../utils/trackTitles');
@@ -183,7 +182,7 @@ const commandContext = {
   ensureVoice,
   ensurePlayer,
   CommandError,
-  buildTrackEmbed,
+  buildTrackCard,
   buildNowPlayingMessage,
   savePlayerState,
   getConfig,
@@ -192,8 +191,7 @@ const commandContext = {
   assertDJ,
   hasDJPermissions,
   formatConfig,
-  buildQueueEmbed,
-  buildQueueComponents,
+  buildQueueCard,
   formatDuration,
   parseTimecode,
   isTrackSeekable,

@@ -14,7 +14,7 @@ const { prepareUploadArtwork, storeUploadArtwork, runExtraction } = require('../
 const { artworkPath, groupUploadFiles, uploadArtworkUrl, verifyArtworkUrl } = require('../src/music/uploadArtworkUrls');
 const { createUploadRouter } = require('../src/routes/uploads');
 const { createSignedUploadUrl, hasValidUploadSignature } = require('../src/music/uploadUrls');
-const { resolveArtwork } = require('../src/music/embeds');
+const { resolveArtwork } = require('../src/music/trackCards');
 
 test.after(() => {
   require('../src/state/sqliteStore').closeDatabases();

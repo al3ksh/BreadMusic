@@ -8,7 +8,7 @@ const {
 } = require('discord.js');
 const { CommandError } = require('../utils/commandError');
 const { BRAND_COLORS } = require('../theme');
-const { resolveArtwork } = require('./embeds');
+const { resolveArtwork } = require('./trackCards');
 const {
   findActiveLyricIndex,
   findLyrics,

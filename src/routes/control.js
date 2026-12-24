@@ -1,5 +1,6 @@
 // @ts-check
 const express = require('express');
+const { plainEmojis } = require('../emojis');
 const { botCanView } = require('../utils/channelAccess');
 
 const CONTROL_MESSAGE_LIMIT = 50;
@@ -297,7 +298,7 @@ function componentText(components = []) {
 function formatControlMessage(message) {
   return {
     id: message.id,
-    content: message.content || componentText(message.components),
+    content: plainEmojis(message.content || componentText(message.components)),
     author: {
       username: message.author.username,
       avatar: message.author.displayAvatarURL() || null,
@@ -312,8 +313,8 @@ function formatControlMessage(message) {
       height: attachment.height || null,
     })),
     embeds: message.embeds.map((embed) => ({
-      title: embed.title || null,
-      description: embed.description || null,
+      title: embed.title ? plainEmojis(embed.title) : null,
+      description: embed.description ? plainEmojis(embed.description) : null,
       url: embed.url || null,
       image: embed.image?.url || embed.thumbnail?.url || null,
       provider: embed.provider?.name || null,

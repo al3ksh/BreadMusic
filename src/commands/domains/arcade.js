@@ -1,5 +1,5 @@
 // @ts-check
-const { betOption, readBet, suggestBet } = require('../../games/bets');
+const { betOption, readBet, suggestBet, shortOfBread, opponentShortOfBread } = require('../../games/bets');
 
 function arcadeOutcome(result) {
   return result === 'win' ? 'win' : result === 'draw' ? 'draw' : 'loss';
@@ -318,14 +318,14 @@ const createArcadeCommands = (context) => {
       if (bet > 0) {
         if (!hasBalance(interaction.user.id, bet)) {
           await interaction.reply({
-            content: `You don't have enough 🍞! Your balance: ${getBalance(interaction.user.id)} 🍞`,
+            content: shortOfBread(interaction.user.id, { getBalance }),
             flags: MessageFlags.Ephemeral
           });
           return;
         }
         if (!hasBalance(opponent.id, bet)) {
           await interaction.reply({
-            content: `**${opponent.username}** doesn't have enough 🍞 for this bet!`,
+            content: opponentShortOfBread(opponent.username),
             flags: MessageFlags.Ephemeral
           });
           return;

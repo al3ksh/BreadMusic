@@ -73,7 +73,7 @@ const INGREDIENTS = [
   { name: 'One sock', emoji: '🧦' },
   { name: 'A battery', emoji: '🔋' },
   { name: 'A tooth', emoji: '🦷' },
-  { name: 'Glitter', emoji: '✨' },
+  { name: 'Glitter', emoji: '🎊' },
   { name: 'A rubber duck', emoji: '🦆' },
   { name: 'Grandpa\'s tie', emoji: '👔' },
   { name: 'A live crab', emoji: '🦀' },

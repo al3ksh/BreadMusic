@@ -48,7 +48,7 @@ const {
   resumeAutoplayAfterPlaybackSuccess,
   autoplayEvents,
 } = require('./music/autoplay');
-const { syncPlayerEmojis } = require('./music/playerEmojis');
+const { installOwnEmojis, syncOwnEmojis } = require('./emojis');
 const { flush: flushAutoplayProfiles } = require('./music/autoplay/profileStore');
 const { flush: flushLibrary } = require('./music/library');
 const { flush: flushAutoplayUserTaste } = require('./music/autoplay/userTaste');
@@ -111,6 +111,7 @@ function safeEventHandler(label, handler) {
  *   lavalink: any,
  * }} BreadClient
  */
+installOwnEmojis();
 const client = /** @type {BreadClient} */ (new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -399,8 +400,10 @@ client.once(Events.ClientReady, safeEventHandler('ClientReady', async (readyClie
     }
   });
 
-  const addedIcons = await syncPlayerEmojis(readyClient.application).catch(() => 0);
-  if (addedIcons) console.log(`Uploaded ${addedIcons} player icons.`);
+  // The first start uploads over a hundred pictures, so nothing waits for it.
+  syncOwnEmojis(readyClient.application)
+    .then((added) => { if (added) console.log(`Uploaded ${added} emojis.`); })
+    .catch((error) => console.warn('Could not upload emojis:', error.message));
 
   startActivityRotation();
   startAlertMonitoring();

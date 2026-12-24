@@ -1,45 +1,23 @@
 // @ts-check
-const { ComponentType, MessageFlags, escapeMarkdown } = require('discord.js');
-const { formatDuration, buildProgressBar } = require('../utils/time');
+const { escapeMarkdown } = require('discord.js');
+const { card, divider, text, withPicture } = require('../cards');
+const { formatDuration } = require('../utils/time');
 const { isAutoplayEnabled, getAutoplayNext } = require('./autoplay');
 const { isStreamTrack } = require('./autoplay/normalize');
-const { formatTitleLink, resolveArtwork } = require('./embeds');
-const { playerEmoji } = require('./playerEmojis');
-const { formatTrackAuthor, isLocalUploadTrack } = require('./trackLabels');
+const { progressBar } = require('./progressBar');
+const { formatAuthor, formatTitleLink, resolveArtwork } = require('./trackCards');
 const { BRAND_COLORS } = require('../theme');
 
 const TITLE_MAX_LENGTH = 100;
 const UP_NEXT_MAX_LENGTH = 60;
 const LINE_MAX_LENGTH = 120;
-// Twelve emojis fill a phone. The knob has three places in each.
-const BAR_CELLS = 12;
-const KNOB_PLACES = 3;
 
-const text = (content) => ({ type: ComponentType.TextDisplay, content });
-const colorOf = (hex) => Number.parseInt(hex.slice(1), 16);
 const clip = (value, max) => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
-
-// The bar is drawn from uploaded emojis. Until all of them are there, plain characters stand in.
-function progressBar(position, duration) {
-  const places = BAR_CELLS * KNOB_PLACES;
-  const ratio = Math.max(0, Math.min(1, position / duration)) || 0;
-  const knob = Math.min(places - 1, Math.floor(ratio * places));
-  const knobCell = Math.floor(knob / KNOB_PLACES);
-  const cells = [];
-  for (let index = 0; index < BAR_CELLS; index += 1) {
-    const side = index === 0 ? 'left' : index === BAR_CELLS - 1 ? 'right' : 'mid';
-    const fill = index < knobCell ? 'full' : index > knobCell ? 'empty' : `knob${(knob % KNOB_PLACES) + 1}`;
-    const emoji = playerEmoji(`bar_${side}_${fill}`, null);
-    if (!emoji) return buildProgressBar(position, duration, 14);
-    cells.push(`<:${emoji.name}:${emoji.id}>`);
-  }
-  return cells.join('');
-}
 
 function timeline(player, track) {
   if (isStreamTrack(track)) {
     const onAir = track.radioStation?.nowPlaying;
-    const live = player.paused ? 'Paused' : '🔴 Live';
+    const live = player.paused ? 'Paused' : '⏺️ Live';
     return onAir ? `♪ ${escapeMarkdown(clip(onAir, LINE_MAX_LENGTH))}\n${live}` : live;
   }
   const duration = Number(track.info.duration ?? track.info.length) || 0;
@@ -66,7 +44,7 @@ function details(player, track) {
 }
 
 function named(track) {
-  return `${formatTitleLink(track, { max: UP_NEXT_MAX_LENGTH })} · ${escapeMarkdown(clip(formatTrackAuthor(track), UP_NEXT_MAX_LENGTH))}`;
+  return `${formatTitleLink(track, { max: UP_NEXT_MAX_LENGTH })} · ${formatAuthor(track, UP_NEXT_MAX_LENGTH)}`;
 }
 
 function upNext(player, track) {
@@ -83,36 +61,20 @@ function upNext(player, track) {
  * @param {any[]} [rows] Button rows, shown inside the card.
  */
 function buildNowPlayingMessage(player, track, rows = []) {
-  const components = [];
-  if (!track) {
-    components.push(text('### Nothing playing\nThe queue is empty.'));
-  } else {
-    const author = isLocalUploadTrack(track) ? 'Uploaded file' : escapeMarkdown(clip(formatTrackAuthor(track), LINE_MAX_LENGTH));
-    const extra = details(player, track);
-    const heading = text([
-      `### ${formatTitleLink(track, { max: TITLE_MAX_LENGTH })}`,
-      author,
+  if (!track) return card([text('### Nothing playing\nThe queue is empty.')], BRAND_COLORS.secondary);
+  const extra = details(player, track);
+  const next = upNext(player, track);
+  return card([
+    withPicture([
+      // The record spins while the music does.
+      `### ${player.paused ? '📀' : '💿'} ${formatTitleLink(track, { max: TITLE_MAX_LENGTH })}`,
+      formatAuthor(track, LINE_MAX_LENGTH),
       ...(extra ? [`-# ${extra}`] : []),
-    ].join('\n'));
-    const cover = resolveArtwork(track);
-    components.push(/^https?:\/\//i.test(cover ?? '')
-      ? { type: ComponentType.Section, components: [heading], accessory: { type: ComponentType.Thumbnail, media: { url: cover } } }
-      : heading);
-    components.push(text(timeline(player, track)));
-    const next = upNext(player, track);
-    if (next) components.push(text(`-# ${next}`));
-    if (rows.length) components.push({ type: ComponentType.Separator, divider: true, spacing: 1 }, ...rows);
-  }
-  return {
-    components: [{
-      type: ComponentType.Container,
-      accent_color: colorOf(!track || player.paused ? BRAND_COLORS.secondary : BRAND_COLORS.primary),
-      components,
-    }],
-    flags: /** @type {const} */ (MessageFlags.IsComponentsV2),
-    // Unlike an embed, this text could ping people from a song title.
-    allowedMentions: { parse: [] },
-  };
+    ].join('\n'), resolveArtwork(track)),
+    text(timeline(player, track)),
+    next && text(`-# ${next}`),
+    ...(rows.length ? [divider(), ...rows] : []),
+  ], player.paused ? BRAND_COLORS.secondary : BRAND_COLORS.primary);
 }
 
 module.exports = { buildNowPlayingMessage };

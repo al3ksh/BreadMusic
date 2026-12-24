@@ -8,7 +8,7 @@ assert.equal(response.status, 200);
 const result = await response.json();
 assert.ok(result.tracks.length > 0);
 assert.match(result.tracks[0].title, /tamagotchi/i);
-assert.ok(result.tracks[0].embeds.added.description.includes(result.tracks[0].title));
+assert.ok(result.tracks[0].title.includes(result.tracks[0].label));
 const artwork = await fetch(base + result.tracks[0].artwork);
 assert.equal(artwork.status, 200);
 assert.ok((await artwork.arrayBuffer()).byteLength > 0);

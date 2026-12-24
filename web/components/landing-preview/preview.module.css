@@ -194,26 +194,29 @@
 .reply { margin-top: 7px; animation: reply-in 180ms ease-out; }
 .reply > p { font-size: 14px; color: #dbdee1; margin-bottom: 12px; overflow-wrap: anywhere; }
 @keyframes reply-in { from { opacity: .6; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
-.discordEmbed { display: flow-root; border-left: 4px solid; border-radius: 4px; background: #2b2d31; max-width: 520px; padding: 14px 15px 12px; font-size: 14px; color: #dbdee1; overflow-wrap: anywhere; }
-.discordEmbed h3 { font-family: Arial, sans-serif; font-size: 16px; font-weight: 700; line-height: 1.3; margin-bottom: 9px; }
-.embedThumb { float: right; object-fit: cover; border-radius: 4px; margin: 0 0 12px 14px; }
-.embedDescription { white-space: pre-wrap; line-height: 1.4; }
-.embedProgress { white-space: nowrap; font-size: 12px; font-family: monospace; }
-.embedSubtext { margin-bottom: 3px; color: #a5a8ae; font-size: 12px; }
-.discordEmbed a { color: #79bfff; text-decoration: none; }
+.discordEmbed, .discordCard { border-left: 4px solid; border-radius: 4px; background: #2b2d31; max-width: 520px; padding: 14px 15px 12px; font-size: 14px; line-height: 1.4; color: #dbdee1; overflow-wrap: anywhere; }
+.discordCard { display: grid; gap: 8px; border-radius: 8px; }
+.discordEmbed h3, .discordCard h3 { font-family: Arial, sans-serif; font-size: 16px; font-weight: 700; line-height: 1.35; }
+.discordEmbed h3 { margin-bottom: 7px; }
+.discordCard hr { height: 1px; border: 0; background: #3f4147; }
+.cardPart { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; min-width: 0; }
+.cardPart > div { min-width: 0; }
+.cardPart > img { flex-shrink: 0; object-fit: cover; border-radius: 6px; }
+.subtext { color: #a5a8ae; font-size: 12px; }
+.ownEmoji { display: inline-block; width: 1.375em; height: 1.375em; vertical-align: -.3em; object-fit: contain; }
+.subtext .ownEmoji { width: 16px; height: 16px; vertical-align: -3px; }
+.record { animation: record-spin 1.8s linear infinite; }
+@keyframes record-spin { to { transform: rotate(360deg); } }
+.progressBar { display: flex; width: min(100%, 264px); margin-bottom: 2px; }
+.progressBar .ownEmoji { display: block; flex: 1 1 0; min-width: 0; width: auto; height: auto; }
+.discordEmbed a, .discordCard a { color: #79bfff; text-decoration: none; }
 @media (hover: hover) and (pointer: fine) {
-  .discordEmbed a:hover { text-decoration: underline; }
+  .discordEmbed a:hover, .discordCard a:hover { text-decoration: underline; }
 }
-.discordEmbed code { background: #1e1f22; padding: 0 3px; font-size: 12px; border-radius: 2px; }
-.embedFields { clear: both; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; margin-top: 14px; }
-.embedFields b { display: block; font-size: 13px; margin-bottom: 3px; font-weight: 700; }
-.embedFields > div > div { font-size: 13px; }
-.fullField { grid-column: 1 / -1; }
-.channelMention { display: inline; background: #3c4270; color: #d6ddff; border-radius: 3px; padding: 1px 3px; font-size: 12px; }
-.channelMention svg { display: inline; vertical-align: -2px; }
+.discordEmbed code, .discordCard code, .reply > p code { background: #1e1f22; padding: 0 3px; font-size: 12px; border-radius: 2px; }
 .embedFooter { margin-top: 14px; font-size: 10px; font-weight: 600; color: #dbdee1; }
 .embedFooter span { font-weight: 400; }
-.playerButtons { display: grid; gap: 6px; margin-top: 8px; width: min(100%, 304px); }
+.playerButtons { display: grid; gap: 6px; width: min(100%, 304px); }
 .playerButtons > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
 .playerButtons button { min-width: 0; height: 36px; display: grid; place-items: center; border-radius: 4px; background: #4e5058; color: #f2f3f5; transition: background 140ms; }
 @media (hover: hover) and (pointer: fine) {
@@ -225,11 +228,12 @@
 }
 .playerButtons button[data-style='success'] { background: #248046; }
 .playerButtons button[data-style='primary'] { background: #5865f2; }
-.queuePagination { display: flex; gap: 8px; margin-top: 8px; }
+.queuePagination { display: flex; gap: 8px; }
 .queuePagination button, .playAgain { min-height: 34px; padding: 6px 14px; color: #f2f3f5; border-radius: 4px; background: #4e5058; font-size: 12px; }
 .privateReply { display: block; font-size: 10px; color: #b5bac1; margin-top: 8px; }
 .gameReply { width: min(100%, 480px); border-radius: 6px; }
-.playAgain { display: flex; align-items: center; gap: 7px; margin-top: 8px; }
+.playAgain { display: flex; align-items: center; justify-self: start; gap: 7px; }
+.gameReply + .playAgain, picture + .playAgain { margin-top: 8px; }
 .statsReply { display: block; width: min(100%, 520px); height: auto; border-radius: 6px; }
 .discordSelect { display: block; width: min(100%, 520px); min-height: 40px; margin-top: 8px; padding: 0 12px; color: #dbdee1; background: #1e1f22; border: 1px solid #111214; border-radius: 4px; font: inherit; font-size: 13px; }
 .thinking { display: flex; gap: 12px; align-items: center; font-size: 12px; color: #b5bac1; }
@@ -359,8 +363,7 @@
   .playgroundBand h2 span { margin-left: 10px; }
   .chat { height: calc(100svh - 125px); }
   .chatMessages { padding: 12px 18px; }
-  .discordEmbed { padding: 10px 12px; }
-  .embedFields { margin-top: 10px; gap: 10px; }
+  .discordEmbed, .discordCard { padding: 10px 12px; }
   .embedFooter { margin-top: 10px; }
   .playerButtons button { height: 32px; }
   .commandChoices { margin-top: 12px; }
@@ -463,13 +466,10 @@
   .reply { grid-column: 1 / -1; grid-row: 3; margin-top: 6px; }
   .botContent > strong { font-size: 13px; }
   .botContent > strong small { font-size: 9px; }
-  .discordEmbed { padding: 8px 10px; font-size: 13px; }
-  .embedProgress { font-size: 10px; }
-  .discordEmbed h3 { font-size: 15px; margin-bottom: 5px; }
-  .embedThumb { width: 40px; height: 40px; margin: 0 0 6px 8px; }
-  .embedFields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; margin-top: 8px; }
-  .embedFields b, .embedFields > div > div { font-size: 12px; }
-  .embedFields b { margin-bottom: 1px; }
+  .discordEmbed, .discordCard { padding: 8px 10px; font-size: 13px; }
+  .discordEmbed h3, .discordCard h3 { font-size: 15px; }
+  .cardPart { gap: 8px; }
+  .cardPart > img { width: 48px; height: 48px; }
   .embedFooter { font-size: 10px; margin-top: 8px; }
   .embedFooter span { display: none; }
   .playerButtons button { height: 44px; }
@@ -495,11 +495,6 @@
 :global(html[data-motion='off']) .page :is(*, *::before, *::after) { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) {
   .page *, .page *::before, .page *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-}
-@media (min-width: 360px) and (max-width: 620px) {
-  .embedFields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .embedFields .channelMention { display: inline-flex; align-items: center; max-width: 100%; padding: 1px 2px; font-size: 11px; line-height: 1.2; }
-  .channelMention svg { flex-shrink: 0; }
 }
 .navLinks .mobileDashboard { display: none; }
 .demoModeBar { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:18px; }
@@ -540,11 +535,10 @@
   .composer { padding:6px 14px 8px; }
   .commandInput { min-height:34px; }
   .commandInput input { padding:8px 12px; }
-  .discordEmbed { font-size:13px; }
-  .embedDescription { line-height:1.35; }
-  .embedFields { gap:6px 10px; margin-top:6px; }
+  .discordEmbed, .discordCard { font-size:13px; }
+  .discordCard { gap:6px; }
   .embedFooter { margin-top:6px; }
-  .playerButtons { gap:4px; margin-top:4px; }
+  .playerButtons { gap:4px; }
 }
 @media (max-width:620px) {
   .navLinks .mobileDashboard { display: inline-flex; }

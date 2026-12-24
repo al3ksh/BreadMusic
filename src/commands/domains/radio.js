@@ -1,6 +1,8 @@
 // @ts-check
+const { escapeMarkdown } = require('discord.js');
 const defaultRadio = require('../../music/radio');
 const defaultLibrary = require('../../music/library');
+const { card, row, text, withPicture } = require('../../cards');
 const { playStation } = require('../../music/radioPlayback');
 
 const AUTOCOMPLETE_LIMIT = 15;
@@ -10,9 +12,7 @@ const SAVE_PREFIX = `${COMPONENT_PREFIX}save:`;
 const createRadioCommands = (context) => {
   const {
     SlashCommandBuilder,
-    EmbedBuilder,
     MessageFlags,
-    ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
     CommandError,
@@ -20,7 +20,6 @@ const createRadioCommands = (context) => {
     classifyPlaybackError,
     describeSearchFailure,
     queuePersist,
-    BRAND_COLORS,
     radio = defaultRadio,
     library = defaultLibrary,
   } = context;
@@ -30,30 +29,21 @@ const createRadioCommands = (context) => {
     await interaction.followUp({ content: `**${title}**\n${description}`, flags: MessageFlags.Ephemeral });
   }
 
-  function buildStationEmbed(station, user, voiceChannelId, replaced) {
+  function buildStationCard(station, replaced) {
     const details = [radio.describeStationLocation(station), station.tags.join(', '), station.bitrate ? `${station.bitrate} kbps ${station.codec}`.trim() : '']
       .filter(Boolean)
       .join(' · ');
-    const embed = new EmbedBuilder()
-      .setTitle(replaced ? '📻 Switched station' : '📻 Live radio')
-      .setDescription(`**${station.name}**${details ? `\n${details}` : ''}`)
-      .addFields({ name: 'Voice channel', value: voiceChannelId ? `<#${voiceChannelId}>` : 'Not connected', inline: true })
-      .setColor(BRAND_COLORS.primary)
-      .setFooter({ text: `Requested by ${user?.username ?? user?.id ?? 'someone'} · autoplay and lyrics pause on radio` })
-      .setTimestamp();
-    if (station.favicon) embed.setThumbnail(station.favicon);
-    return embed;
-  }
-
-  // Custom ids are capped at 100 characters, so very long pasted stream links get no button.
-  function buildSaveRow(station) {
+    // Custom ids are capped at 100 characters, so very long pasted stream links get no button.
     const customId = `${SAVE_PREFIX}${station.id}`;
-    if (!ActionRowBuilder || customId.length > 100) return [];
-    return [new ActionRowBuilder().addComponents(new ButtonBuilder()
-      .setCustomId(customId)
-      .setLabel('Save station')
-      .setEmoji('⭐')
-      .setStyle(ButtonStyle.Secondary))];
+    return card([
+      withPicture([
+        `-# 📻 ${replaced ? 'Switched station' : 'Live radio'}`,
+        `### ${escapeMarkdown(station.name)}`,
+        ...(details ? [escapeMarkdown(details)] : []),
+      ].join('\n'), station.favicon),
+      text('-# Autoplay and lyrics take a break on the radio.'),
+      customId.length <= 100 && row(new ButtonBuilder().setCustomId(customId).setLabel('Save station').setEmoji('⭐').setStyle(ButtonStyle.Secondary)),
+    ]);
   }
 
   function savedChoices(userId, term) {
@@ -133,7 +123,7 @@ const createRadioCommands = (context) => {
           return;
         }
 
-        const { player, voiceChannelId } = await ensureVoice(interaction, { requireSameChannel: true, createPlayer: true });
+        const { player } = await ensureVoice(interaction, { requireSameChannel: true, createPlayer: true });
 
         let played;
         try {
@@ -150,10 +140,7 @@ const createRadioCommands = (context) => {
         }
 
         await queuePersist(player);
-        await interaction.editReply({
-          embeds: [buildStationEmbed(station, interaction.user, voiceChannelId, played.replaced)],
-          components: buildSaveRow(station),
-        });
+        await interaction.editReply(buildStationCard(station, played.replaced));
       },
     },
   ];

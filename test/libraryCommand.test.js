@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { textOf } = require('./helpers/cards');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -87,7 +88,7 @@ test('/playlist play and /liked queue saved tracks', async () => {
   const { run, player, seeds } = setup(userId);
   library.createPlaylist(userId, 'Road', [track('R1', 'r1'), track('R2', 'r2')]);
   const reply = await run('playlist', 'play', { name: 'road' });
-  assert.equal(reply.embeds[0].data.description, '**Road**');
+  assert.match(textOf(reply), /\n### Road\n2 tracks · 6:40\n/);
   assert.deepEqual(player.queue.tracks.slice(1).map((entry) => entry.encoded), ['enc-r1', 'enc-r2']);
   assert.deepEqual(seeds, ['R1', 'R2']);
   assert.equal(player.playing, true);

@@ -16,7 +16,10 @@ function load(name) {
   cache.set(name, module.exports);
   return module.exports;
 }
-const { initialState, demoReducer, queueEmbed, trackEmbed } = load('./demo-state');
+const { initialState, demoReducer } = load('./demo-state');
+const { playerCard, queueCard, trackCard } = load('./demo-cards');
+const contract = load('./bot-contract.json');
+const textOf = card => card.parts.map(part => part.text).filter(Boolean).join('\n');
 const command = (state, value) => demoReducer(state, { type: 'command', value, random: .72 });
 test('resolved tracks share player, queue, seek capability and reorder state', () => {
   const track = { title: 'Real result', artist: 'Artist', duration: '4:00', cover: '', uri: 'https://youtu.be/example', seekable: false };
@@ -37,18 +40,17 @@ test('play queues without restarting or unpausing; historical queue replies stay
   state = command(state, '/play Kendrick Lamar');
   assert.equal(state.paused, true); assert.equal(state.position, 84); assert.equal(state.queue.length, 3);
   assert.equal(snapshot.queue.length, 2);
-  assert.match(state.messages.at(-1).embed.title, /Added to queue/);
+  assert.match(textOf(state.messages.at(-1).card), /^-# ➕ Added to the queue\n[\s\S]*\n-# Number 3 in line, plays in /);
 });
-test('volume and seek validate, clamp and update the embed', () => {
+test('volume and seek validate, clamp and update the player', () => {
   let state = command(initialState(), '/volume 0');
   assert.equal(state.volume, 0);
   state = command(state, '/volume 1000'); assert.equal(state.volume, 100);
   state = command(state, '/volume nope'); assert.equal(state.volume, 100);
   state = command(state, '/seek 2:10'); assert.equal(state.position, 130);
   state = command(state, '/seek 9:00'); assert.equal(state.position, 130);
-  const embed = trackEmbed('nowPlaying', state.current, state);
-  assert.match(embed.description, /2:10 \/ 5:37/);
-  assert.equal(embed.fields[2].value, '100%');
+  assert.match(textOf(playerCard(state)), /\n2:10 \/ 5:37\n/);
+  assert.match(textOf(playerCard(command(state, '/volume 30'))), /Requested by You · Volume 30%\n/);
 });
 test('Activity seek retains millisecond precision and rejects invalid or unseekable tracks', () => {
   const initial = initialState();
@@ -86,8 +88,8 @@ test('pagination, bounded history and unsupported query feedback', () => {
   let state = initialState();
   for (let i = 0; i < 45; i++) state = command(state, '/play Kendrick Lamar');
   assert.equal(state.messages.length, 40);
-  assert.match(queueEmbed(state, 1).footer.text, /Page 2\/5/);
-  assert.match(queueEmbed(state, 1).description, /`11\.`/);
+  assert.match(textOf(queueCard(state, 1)), /page 2 of 5$/);
+  assert.match(textOf(queueCard(state, 1)), /`11\.`/);
   const length = state.queue.length;
   state = command(state, '/play unknown'); assert.equal(state.queue.length, length);
   assert.match(state.messages.at(-1).text, /No match/);
@@ -100,15 +102,13 @@ test('autoplay picks a track when the queue runs out and shows it as up next', (
   state = command(command(state, '/skip'), '/skip');
   assert.equal(state.current.title, 'BUBBLETEA'); assert.equal(state.queue.length, 0);
   const upNext = autoplayNext(state);
-  const embed = trackEmbed('nowPlaying', state.current, state, { upNext });
-  assert.equal(embed.title, 'Now Playing · Autoplay');
-  assert.match(embed.fields.at(-1).value, new RegExp(upNext.title));
+  assert.match(textOf(playerCard(state, { upNext })), new RegExp(`\\n-# Autoplay next: \\[${upNext.title}\\]`));
   state = command(state, '/autoplay next');
   assert.match(state.messages.at(-1).text, /Up next/); assert.notEqual(autoplayNext(state).title, upNext.title);
   const picked = autoplayNext(state);
   state = command(state, '/skip');
   assert.equal(state.current.title, picked.title); assert.equal(state.current.autoplay, true);
-  assert.equal(trackEmbed('nowPlaying', state.current, state).footer.text, 'Picked by autoplay');
+  assert.match(textOf(playerCard(state)), /\n-# Picked by autoplay\n/);
   assert.equal(command(initialState(), '/autoplay next').messages.at(-1).text, 'Autoplay is off.');
 });
 test('dislike keeps playing, cancels a like and is avoided by autoplay; artist block and disliked panel', () => {
@@ -132,15 +132,15 @@ test('dislike keeps playing, cancels a like and is avoided by autoplay; artist b
 test('radio plays a live station that cannot be seeked, liked or looped', () => {
   let state = command(initialState(), '/radio Midnight Jazz');
   assert.equal(state.current.live, true); assert.equal(state.current.title, 'Midnight Jazz');
-  assert.equal(state.messages.at(-2).embed.title, '📻 Live radio'); assert.equal(state.messages.at(-2).stationId, 'jazz');
+  assert.match(textOf(state.messages.at(-2).card), /^-# 📻 Live radio\n### Midnight Jazz\n/); assert.equal(state.messages.at(-2).stationId, 'jazz');
   assert.equal(state.previous.at(-1).title, 'Instant Crush');
-  const embed = trackEmbed('nowPlaying', state.current, state, { upNext: null });
-  assert.match(embed.description, /Live/); assert.ok(!embed.fields.some(field => field.name === '📻 Up next'));
+  const player = textOf(playerCard({ ...state, queue: [] }, { upNext: null }));
+  assert.match(player, /\n⏺️ Live$/, 'autoplay stays quiet on the radio');
   const ticked = demoReducer(state, { type: 'tick' }); assert.equal(ticked.position, 0);
   assert.match(command(state, '/seek 1:00').messages.at(-1).text, /cannot be seeked/);
   assert.match(command(state, '/autoplay like').messages.at(-1).text, /cannot be liked/);
   state = command(state, '/radio');
-  assert.equal(state.messages.at(-2).embed.title, '📻 Switched station'); assert.equal(state.current.title, 'Synthwave City');
+  assert.match(textOf(state.messages.at(-2).card), /^-# 📻 Switched station\n/); assert.equal(state.current.title, 'Synthwave City');
   assert.equal(state.previous.at(-1).title, 'Instant Crush');
   assert.match(command(state, '/radio nowhere fm').messages.at(-1).text, /No station matched/);
   state = demoReducer(state, { type: 'saveStation', id: 'jazz' });
@@ -160,4 +160,26 @@ test('sound presets and stats views validate their option', () => {
   assert.equal(state.messages.at(-1).kind, 'stats'); assert.equal(state.messages.at(-1).view, 'overview');
   assert.equal(command(state, '/stats view: rhythm').messages.at(-1).view, 'rhythm');
   assert.match(command(state, '/stats weather').messages.at(-1).text, /Choose a view/);
+});
+test('the demo writes its cards word for word like the bot', () => {
+  const make = (title, duration, extra) => ({ title, artist: `Artist of ${title}`, cover: '', duration, uri: `https://example.invalid/${title}`, artwork: `https://example.invalid/${title}.jpg`, ...extra });
+  const [one, two, three] = [make('One', '5:37'), make('Two', '4:34'), make('Three', '4:44')];
+  const station = make('Station', '', { live: true });
+  const playing = (current, queue = [], rest = {}) => ({ current, queue, previous: [], paused: false, position: 84, volume: 100, loop: 'off', ...rest });
+  const cards = {
+    playing: playerCard(playing(one, [two, three])),
+    paused: playerCard(playing(one, [], { paused: true, volume: 40, loop: 'track' })),
+    autoplay: playerCard(playing(one, [], { loop: 'queue' }), { upNext: null }),
+    radio: playerCard(playing(station)),
+    empty: playerCard(playing(null)),
+    started: trackCard(one, playing(one)),
+    addedNext: trackCard(two, playing(one, [two]), 0),
+    added: trackCard(three, playing(one, [two, three]), 1),
+    addedToRadio: trackCard(two, playing(station, [two]), 0),
+    queue: queueCard(playing(one, [two, three])),
+    emptyQueue: queueCard(playing(one)),
+    longQueue: queueCard(playing(one, Array(12).fill(two)), 1),
+    radioQueue: queueCard(playing(station, [two])),
+  };
+  for (const [name, card] of Object.entries(cards)) assert.deepEqual(JSON.parse(JSON.stringify(card)), contract[name], name);
 });

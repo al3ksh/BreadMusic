@@ -1,17 +1,15 @@
 // @ts-check
 const crypto = require('crypto');
-const {
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  EmbedBuilder,
-} = require('discord.js');
+const { ButtonBuilder, ButtonStyle } = require('discord.js');
+const { card, row, text, withPicture } = require('../cards');
+const { playerEmoji } = require('../emojis');
 const { registerVote, resetVotes, getVoteState } = require('./voteManager');
 const { canActAsDJ } = require('../state/guildConfig');
 const { CommandError } = require('./utils');
 const { isAutoplayEnabled, recordAutoplaySkip } = require('./autoplay');
 const { BRAND_COLORS } = require('../theme');
-const { formatTitleLink, resolveArtwork } = require('./embeds');
+const { progressBar } = require('./progressBar');
+const { formatAuthor, formatTitleLink, resolveArtwork } = require('./trackCards');
 
 const VOTE_SKIP_BUTTON_PREFIX = 'voteskip';
 const voteMessages = new Map();
@@ -48,35 +46,22 @@ function buildVotePayload(player, vote, options = {}) {
   // The vote keeps its track, so the finished card still shows it after the player moved on.
   const track = vote.track || player.queue.current;
   const complete = Boolean(options.complete);
-  const voterMentions = (vote.userIds || []).slice(0, 20).map((userId) => `<@${userId}>`).join(', ');
-  const hiddenVoterCount = Math.max(0, (vote.userIds?.length || 0) - 20);
-  const voterList = voterMentions
-    ? `${voterMentions}${hiddenVoterCount ? ` and ${hiddenVoterCount} more` : ''}`
-    : 'No votes yet.';
-  const embed = new EmbedBuilder()
-    .setTitle(complete ? 'Vote skip passed' : 'Vote to skip')
-    .setDescription(track?.info ? formatTitleLink(track, { max: 200 }) : 'Current track')
-    .addFields(
-      {
-        name: complete ? 'Result' : 'Votes',
-        value: complete ? `${vote.votes}/${vote.requiredVotes} · track skipped` : `${vote.votes}/${vote.requiredVotes}`,
-        inline: true,
-      },
-      { name: 'Voters', value: voterList.slice(0, 1024) },
-    )
-    .setColor(complete ? BRAND_COLORS.primary : BRAND_COLORS.secondary)
-    .setFooter({ text: 'Only listeners in the bot voice channel can vote.' });
+  const voters = vote.userIds ?? [];
+  const hidden = Math.max(0, voters.length - 20);
+  const names = `${voters.slice(0, 20).map((userId) => `<@${userId}>`).join(', ')}${hidden ? ` and ${hidden} more` : ''}`;
+  const song = track?.info
+    ? `### ${formatTitleLink(track)}\n${formatAuthor(track)}`
+    : '### Current track';
 
-  const artworkUrl = track ? resolveArtwork(track) : null;
-  if (artworkUrl) embed.setThumbnail(artworkUrl);
-
-  const button = new ButtonBuilder()
-    .setCustomId(`${VOTE_SKIP_BUTTON_PREFIX}:${player.guildId}:${getTrackToken(vote.trackKey)}`)
-    .setLabel(complete ? 'Vote completed' : `Skip (${vote.votes}/${vote.requiredVotes})`)
-    .setStyle(complete ? ButtonStyle.Success : ButtonStyle.Primary)
-    .setDisabled(complete);
-
-  return { embeds: [embed], components: [new ActionRowBuilder().addComponents(button)] };
+  return card([
+    withPicture(`-# ${complete ? '⏭️ The vote passed, skipped' : '🗳️ Vote to skip'}\n${song}`, track ? resolveArtwork(track) : null),
+    text(`${progressBar(vote.votes, vote.requiredVotes)}\n**${vote.votes} of ${vote.requiredVotes}** votes${names ? `\n-# ${names}` : ''}`),
+    !complete && row(new ButtonBuilder()
+      .setCustomId(`${VOTE_SKIP_BUTTON_PREFIX}:${player.guildId}:${getTrackToken(vote.trackKey)}`)
+      .setLabel('Skip it')
+      .setEmoji(playerEmoji('skip', '⏭️'))
+      .setStyle(ButtonStyle.Primary)),
+  ], complete ? BRAND_COLORS.primary : BRAND_COLORS.secondary);
 }
 
 async function resolveVoteChannel(interaction, player, client) {

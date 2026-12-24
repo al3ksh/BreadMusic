@@ -2,8 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ComponentType, MessageFlags } = require('discord.js');
 const { buildNowPlayingMessage } = require('../src/music/nowPlayingMessage');
+const { partsOf, textOf } = require('./helpers/cards');
 const { MusicUI } = require('../src/music/ui');
-const { ICON_NAMES, __testing: emojis } = require('../src/music/playerEmojis');
+const { ICON_NAMES, __testing: emojis } = require('../src/emojis');
 
 const makeTrack = (info = {}, rest = {}) => ({
   info: { identifier: 'track123', title: 'Bogini', author: 'Quebonafide - Topic', uri: 'https://www.youtube.com/watch?v=track123', duration: 240_000, sourceName: 'youtube', ...info },
@@ -11,8 +12,6 @@ const makeTrack = (info = {}, rest = {}) => ({
   ...rest,
 });
 const makePlayer = (overrides = {}) => ({ guildId: 'now-playing', position: 0, volume: 100, repeatMode: 'off', paused: false, queue: { current: null, tracks: [] }, ...overrides });
-const partsOf = (message) => message.components[0].components;
-const textOf = (message) => partsOf(message).flatMap((part) => (part.type === ComponentType.Section ? part.components : [part])).map((part) => part.content).filter(Boolean).join('\n');
 
 test('the player shows the song, its cover and who asked, and leaves defaults out', () => {
   const message = buildNowPlayingMessage(makePlayer(), makeTrack());
@@ -21,7 +20,7 @@ test('the player shows the song, its cover and who asked, and leaves defaults ou
   assert.equal(message.flags, MessageFlags.IsComponentsV2);
   assert.equal(head.type, ComponentType.Section);
   assert.equal(head.accessory.media.url, 'https://img.youtube.com/vi/track123/hqdefault.jpg');
-  assert.match(textOf(message), /^### \[Bogini\]\(https:\/\/www\.youtube\.com\/watch\?v=track123\)\nQuebonafide\n-# Requested by alex\n/);
+  assert.match(textOf(message), /^### 💿 \[Bogini\]\(https:\/\/www\.youtube\.com\/watch\?v=track123\)\nQuebonafide\n-# Requested by alex\n/);
   assert.doesNotMatch(textOf(message), /Volume|Loop|Up next/);
 });
 
@@ -38,6 +37,7 @@ test('the clock shows where the song is, and says when it is paused', () => {
 
   assert.match(at({}), /\n1:00 \/ 4:00$/);
   assert.match(at({ paused: true }), /\n1:00 \/ 4:00 · paused$/);
+  assert.match(at({ paused: true }), /^### 📀 \[/, 'the record stands still');
 });
 
 test('the bar uses its emojis once all of them are uploaded', () => {
@@ -60,19 +60,19 @@ test('the bar uses its emojis once all of them are uploaded', () => {
 test('radio reads Live with the song on air, and uploads never leak their address', () => {
   const radio = makeTrack({ title: 'RMF FM', author: 'Radio', duration: Number.MAX_SAFE_INTEGER, isStream: true }, { radioStation: { id: 's', nowPlaying: 'Evanescence - Bring Me To Life' } });
   const content = textOf(buildNowPlayingMessage(makePlayer(), radio));
-  assert.match(content, /♪ Evanescence \\?- Bring Me To Life\n🔴 Live$/);
+  assert.match(content, /♪ Evanescence \\?- Bring Me To Life\n⏺️ Live$/);
   assert.doesNotMatch(content, /<t:/);
 
   const upload = makeTrack({ title: 'private.flac', author: 'Local upload', uri: 'http://bot:3001/api/uploads/g/u/private.flac?signature=x', sourceName: 'localUpload', isLocalUpload: true });
   const uploaded = buildNowPlayingMessage(makePlayer(), upload);
   assert.doesNotMatch(JSON.stringify(uploaded), /bot:3001/);
-  assert.match(textOf(uploaded), /### private\.flac\nUploaded file/);
+  assert.match(textOf(uploaded), /### 💿 private\.flac\nUploaded file/);
 });
 
 test('a title cannot ping anyone or break its link, and an empty player says so', () => {
   const message = buildNowPlayingMessage(makePlayer(), makeTrack({ title: '@everyone [free] *nitro*' }));
   assert.deepEqual(message.allowedMentions, { parse: [] });
-  assert.match(textOf(message), /### \[@everyone \(free\) \\\*nitro\\\*\]\(/);
+  assert.match(textOf(message), /### 💿 \[@everyone \(free\) \\\*nitro\\\*\]\(/);
   assert.equal(textOf(buildNowPlayingMessage(makePlayer(), null)), '### Nothing playing\nThe queue is empty.');
 });
 

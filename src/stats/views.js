@@ -20,7 +20,7 @@ const {
 // Each view turns a plain model into { svg, text }; text is the embed fallback.
 const VIEWS = {
   overview: { label: 'Overview', description: 'Plays, time listened and the last 14 days', emoji: '📊' },
-  top: { label: 'Top tracks & artists', description: 'Most played songs, artists and requesters', emoji: '🏆' },
+  top: { label: 'Top tracks & artists', description: 'Most played songs, artists and requesters', emoji: '🥇' },
   month: { label: 'Monthly recap', description: 'This month so far: favourites, hours and best day', emoji: '🗓️' },
   sources: { label: 'Sources', description: 'Links, search, uploads, autoplay and platforms', emoji: '🔗' },
   rhythm: { label: 'Rhythm', description: 'Busiest hours and weekdays', emoji: '🕒' },

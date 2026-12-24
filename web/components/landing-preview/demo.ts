@@ -1,4 +1,4 @@
-export type DemoTrack = { title: string; artist: string; cover: string; duration: string; uri?: string; artwork?: string; source?: string; seekable?: boolean; live?: boolean; autoplay?: boolean; embeds?: { added: import('./demo-state').Embed; nowPlaying: import('./demo-state').Embed } };
+export type DemoTrack = { title: string; artist: string; cover: string; duration: string; uri?: string; artwork?: string; source?: string; seekable?: boolean; live?: boolean; autoplay?: boolean; /** The title without the artist, when the source repeats it. */ label?: string };
 export const demoTracks: DemoTrack[] = [
   { title: 'Instant Crush', artist: 'Daft Punk', cover: 'instant-crush', duration: '5:37' },
   { title: 'Not Like Us', artist: 'Kendrick Lamar', cover: 'not-like-us', duration: '4:34' },
@@ -35,6 +35,8 @@ export const statsViews = [
   { id: 'rhythm', label: 'Rhythm', description: 'Busiest hours and weekdays', emoji: '🕒' },
   { id: 'arcade', label: 'Arcade', description: 'Games, wins and BREAD', emoji: '🎰' },
 ];
+export const duration = (track: DemoTrack) => track.duration.split(':').reduce((total, part) => total * 60 + Number(part), 0);
+export const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 export const artwork = (track: DemoTrack) => track.artwork || (track.cover ? asset(`${track.cover}.jpg`) : '/assets/breadicon.png?v=4');
 export const asset = (name: string) => `/assets/landing-preview/${name}`;
 export type DemoCommand = { input: string; name: string; detail: string; option: string; choices?: { value: string; label: string; detail: string }[] };

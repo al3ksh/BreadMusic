@@ -1,101 +1,174 @@
 {
-  "nowPlaying": {
-    "title": "Now Playing",
-    "description": "[TRACK_TITLE](https://example.invalid/track)\n▬▬▬▬🔘▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n1:24 / 5:37",
-    "color": 5919892,
-    "fields": [
-      {
-        "name": "🎙️ Artist",
-        "value": "TRACK_ARTIST",
-        "inline": true
-      },
-      {
-        "name": "⏱️ Duration",
-        "value": "5:37",
-        "inline": true
-      },
-      {
-        "name": "🔊 Volume",
-        "value": "100%",
-        "inline": true
-      },
-      {
-        "name": "🔁 Loop",
-        "value": "Off",
-        "inline": true
-      },
-      {
-        "name": "📡 Source",
-        "value": "YouTube",
-        "inline": true
-      },
-      {
-        "name": "🔈 Channel",
-        "value": "<#123456789012345678>",
-        "inline": true
-      }
-    ],
-    "footer": {
-      "text": "Requested by You"
-    },
-    "thumbnail": {
-      "url": "https://example.invalid/artwork"
-    }
+  "bar": {
+    "cells": 12,
+    "places": 3
   },
-  "added": {
-    "title": "➕ Added to queue",
-    "description": "[TRACK_TITLE](https://example.invalid/track)",
-    "fields": [
-      {
-        "name": "🎙️ Artist",
-        "value": "TRACK_ARTIST",
-        "inline": true
-      },
-      {
-        "name": "⏱️ Duration",
-        "value": "5:37",
-        "inline": true
-      },
-      {
-        "name": "🔈 Channel",
-        "value": "<#123456789012345678>",
-        "inline": true
-      }
-    ],
+  "playing": {
     "color": 5919892,
-    "footer": {
-      "text": "Requested by You"
-    },
-    "thumbnail": {
-      "url": "https://example.invalid/artwork"
-    }
+    "parts": [
+      {
+        "text": "### 💿 [One](https://example.invalid/One)\nArtist of One\n-# Requested by You",
+        "picture": "https://example.invalid/One.jpg"
+      },
+      {
+        "text": "<:bread_bar_left_full:0><:bread_bar_mid_full:0><:bread_bar_mid_knob3:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_right_empty:0>\n1:24 / 5:37"
+      },
+      {
+        "text": "-# Up next: [Two](https://example.invalid/Two) · Artist of Two · 1 more"
+      }
+    ]
+  },
+  "paused": {
+    "color": 2178428,
+    "parts": [
+      {
+        "text": "### 📀 [One](https://example.invalid/One)\nArtist of One\n-# Requested by You · Volume 40% · Looping this track",
+        "picture": "https://example.invalid/One.jpg"
+      },
+      {
+        "text": "<:bread_bar_left_full:0><:bread_bar_mid_full:0><:bread_bar_mid_knob3:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_right_empty:0>\n1:24 / 5:37 · paused"
+      }
+    ]
+  },
+  "autoplay": {
+    "color": 5919892,
+    "parts": [
+      {
+        "text": "### 💿 [One](https://example.invalid/One)\nArtist of One\n-# Requested by You · Looping the queue",
+        "picture": "https://example.invalid/One.jpg"
+      },
+      {
+        "text": "<:bread_bar_left_full:0><:bread_bar_mid_full:0><:bread_bar_mid_knob3:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_mid_empty:0><:bread_bar_right_empty:0>\n1:24 / 5:37"
+      },
+      {
+        "text": "-# Autoplay is picking the next track…"
+      }
+    ]
+  },
+  "radio": {
+    "color": 5919892,
+    "parts": [
+      {
+        "text": "### 💿 [Station](https://example.invalid/Station)\nArtist of Station\n-# Requested by You · Radio",
+        "picture": "https://example.invalid/Station.jpg"
+      },
+      {
+        "text": "⏺️ Live"
+      }
+    ]
   },
   "empty": {
-    "title": "Nothing playing",
-    "description": "Queue is empty.",
-    "color": 2178428
+    "color": 2178428,
+    "parts": [
+      {
+        "text": "### Nothing playing\nThe queue is empty."
+      }
+    ]
+  },
+  "started": {
+    "color": 5919892,
+    "parts": [
+      {
+        "text": "-# 💿 Playing now\n### [One](https://example.invalid/One)\nArtist of One · 5:37",
+        "picture": "https://example.invalid/One.jpg"
+      }
+    ]
+  },
+  "addedNext": {
+    "color": 5919892,
+    "parts": [
+      {
+        "text": "-# ➕ Added to the queue\n### [Two](https://example.invalid/Two)\nArtist of Two · 4:34\n-# Next in line, plays in 4:13",
+        "picture": "https://example.invalid/Two.jpg"
+      }
+    ]
+  },
+  "added": {
+    "color": 5919892,
+    "parts": [
+      {
+        "text": "-# ➕ Added to the queue\n### [Three](https://example.invalid/Three)\nArtist of Three · 4:44\n-# Number 2 in line, plays in 8:47",
+        "picture": "https://example.invalid/Three.jpg"
+      }
+    ]
+  },
+  "addedToRadio": {
+    "color": 5919892,
+    "parts": [
+      {
+        "text": "-# ➕ Added to the queue\n### [Two](https://example.invalid/Two)\nArtist of Two · 4:34\n-# Next in line",
+        "picture": "https://example.invalid/Two.jpg"
+      }
+    ]
   },
   "queue": {
-    "title": "Queue",
     "color": 2178428,
-    "description": "**Now playing**\n[TRACK_TITLE](https://example.invalid/track)\n-# TRACK_ARTIST · 4:13 left\n\n**Up next**\n`1.` [TRACK_TITLE](https://example.invalid/track)\n-# TRACK_ARTIST · 5:37 · in 4:13",
-    "footer": {
-      "text": "Page 1/1 · 1 track queued · 9:50 left"
-    },
-    "thumbnail": {
-      "url": "https://example.invalid/artwork"
-    }
+    "parts": [
+      {
+        "text": "-# 💿 Playing now\n### [One](https://example.invalid/One)\nArtist of One · 4:13 left",
+        "picture": "https://example.invalid/One.jpg"
+      },
+      {
+        "divider": true
+      },
+      {
+        "text": "`1.` [Two](https://example.invalid/Two)\n-# Artist of Two · 4:34 · in 4:13\n`2.` [Three](https://example.invalid/Three)\n-# Artist of Three · 4:44 · in 8:47"
+      },
+      {
+        "text": "-# 📜 2 tracks waiting · 13:31 left"
+      }
+    ]
   },
   "emptyQueue": {
-    "title": "Queue",
     "color": 2178428,
-    "description": "**Now playing**\n[TRACK_TITLE](https://example.invalid/track)\n-# TRACK_ARTIST · 4:13 left\n\n**Up next**\nNothing queued yet. Add something with `/play`.",
-    "footer": {
-      "text": "Page 1/1 · 0 tracks queued · 4:13 left"
-    },
-    "thumbnail": {
-      "url": "https://example.invalid/artwork"
-    }
+    "parts": [
+      {
+        "text": "-# 💿 Playing now\n### [One](https://example.invalid/One)\nArtist of One · 4:13 left",
+        "picture": "https://example.invalid/One.jpg"
+      },
+      {
+        "divider": true
+      },
+      {
+        "text": "Nothing queued yet. Add something with `/play`."
+      }
+    ]
+  },
+  "longQueue": {
+    "color": 2178428,
+    "parts": [
+      {
+        "text": "-# 💿 Playing now\n### [One](https://example.invalid/One)\nArtist of One · 4:13 left",
+        "picture": "https://example.invalid/One.jpg"
+      },
+      {
+        "divider": true
+      },
+      {
+        "text": "`11.` [Two](https://example.invalid/Two)\n-# Artist of Two · 4:34 · in 49:53\n`12.` [Two](https://example.invalid/Two)\n-# Artist of Two · 4:34 · in 54:27"
+      },
+      {
+        "text": "-# 📜 12 tracks waiting · 59:01 left · page 2 of 2"
+      }
+    ]
+  },
+  "radioQueue": {
+    "color": 2178428,
+    "parts": [
+      {
+        "text": "-# 💿 Playing now\n### [Station](https://example.invalid/Station)\nArtist of Station · ⏺️ Live",
+        "picture": "https://example.invalid/Station.jpg"
+      },
+      {
+        "divider": true
+      },
+      {
+        "text": "`1.` [Two](https://example.invalid/Two)\n-# Artist of Two · 4:34"
+      },
+      {
+        "text": "-# 📜 1 track waiting · 4:34 left"
+      }
+    ]
   },
   "controls": [
     {
@@ -320,5 +393,20 @@
         }
       ]
     }
-  ]
+  ],
+  "emojis": {
+    "💿": "record",
+    "📀": "record",
+    "➕": "added",
+    "⏭️": "upnext",
+    "📜": "queue",
+    "⏺️": "live",
+    "📻": "radio",
+    "⭐": "saved",
+    "🎚️": "sound",
+    "👍": "thumb_up",
+    "👎": "thumb_down",
+    "🚫": "blocked",
+    "🎲": "dice"
+  }
 }
