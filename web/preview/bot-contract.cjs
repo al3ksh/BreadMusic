@@ -18,13 +18,13 @@ function load(relative) {
   const module = { exports: {} };
   const requirePresenter = (name) => {
     if (name === 'discord.js') return discord;
-    if (name === './autoplay') return { isAutoplayEnabled: () => autoplayOn, getAutoplayNext: () => null };
+    if (name === './autoplay') return { isAutoplayEnabled: () => autoplayOn, getAutoplayNext: () => null, getListenerIds: () => [], getTrackFeedback: () => null };
     // The bar is drawn with our emojis. Buttons keep plain ones here: the demo has its own icons.
     if (name === '../emojis') return { playerEmoji: (icon, fallback) => (icon.startsWith('bar_') ? { name: `bread_${icon}`, id: '0' } : fallback) };
     if (name === './playbackErrors') return {};
     if (name === './idleTracker') return { getLeaveTime: () => null };
     if (name === '../state/analyticsStore') return { getFavouriteTracks: () => [] };
-    if (name === './library') return { canHeartTrack: () => true };
+    if (name === './library') return { canHeartTrack: () => true, isHearted: () => false };
     if (name === './uploadArtworkUrls') return { uploadArtworkUrl: () => null };
     const resolved = path.relative(root, path.resolve(path.dirname(filename), `${name}.js`)).replaceAll('\\', '/');
     return load(resolved);

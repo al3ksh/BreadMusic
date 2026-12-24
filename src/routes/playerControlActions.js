@@ -49,11 +49,13 @@ function createControlActions({
             : 'This station cannot be saved.' });
         }
         broadcastPlayerUpdate(guildId);
+        client.musicUI?.refresh(player).catch(() => {});
         return res.json({ success: true, liked: station.saved, station: true });
       }
       const result = library.toggleLiked(getRequestUser(req)?.id, player.queue.current);
       if (!result) return res.status(409).json({ error: 'This track cannot be saved.' });
       broadcastPlayerUpdate(guildId);
+      client.musicUI?.refresh(player).catch(() => {});
       return res.json({ success: true, liked: result.liked });
     },
     async autoplay_like({ req, res, player }) {
@@ -74,10 +76,12 @@ function createControlActions({
       const userId = getRequestUser(req)?.id;
       if (undislikeTrack(userId, player.queue.current)) {
         broadcastPlayerUpdate(guildId);
+        client.musicUI?.refresh(player).catch(() => {});
         return res.json({ success: true, disliked: false });
       }
       if (!dislikeTrack(guildId, userId, player.queue.current)) return res.status(409).json({ error: 'This track cannot be disliked.' });
       broadcastPlayerUpdate(guildId);
+      client.musicUI?.refresh(player).catch(() => {});
       return res.json({ success: true, disliked: true });
     },
     async skip({ req, res, guildId, guild, player, guildConfig, member, privileged }) {

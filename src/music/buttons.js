@@ -135,6 +135,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
           : `🗑️ Removed **${station.name}** from your saved stations.`,
         flags: MessageFlags.Ephemeral,
       });
+      await client.musicUI.refresh(player);
       return;
     }
     const result = toggleLiked(interaction.user.id, track);
@@ -144,6 +145,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
       content: result.liked ? `❤️ Saved **${track.info.title}** to your Library.` : `💔 Removed **${track.info.title}** from your Library.`,
       flags: MessageFlags.Ephemeral,
     });
+    await client.musicUI.refresh(player);
   }
 
   // Autoplay likes and dislikes are the listener's own and only steer autoplay.
@@ -157,6 +159,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
       content: result.liked ? `👍 Liked **${track.info.title}**. Autoplay will pick more like it.` : `↩️ Removed your like from **${track.info.title}**.`,
       flags: MessageFlags.Ephemeral,
     });
+    await client.musicUI.refresh(player);
   }
 
   // The dislike does not skip, that is the skip button's job. Pressing it again takes it back.
@@ -166,6 +169,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
     if (undislikeTrack(interaction.user.id, track)) {
       broadcastPlayerUpdate(interaction.guildId);
       await interaction.reply({ content: `↩️ Removed your dislike from **${track.info.title}**.`, flags: MessageFlags.Ephemeral });
+      await client.musicUI.refresh(player);
       return;
     }
     if (!dislikeTrack(interaction.guildId, interaction.user.id, track)) {
@@ -176,6 +180,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
       content: `👎 Disliked **${track.info.title}**. Autoplay will steer clear of it.`,
       flags: MessageFlags.Ephemeral,
     });
+    await client.musicUI.refresh(player);
   }
 
   async function rerollAutoplay(interaction) {

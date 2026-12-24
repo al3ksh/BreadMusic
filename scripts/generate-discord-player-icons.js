@@ -39,12 +39,16 @@ const icons = [
   ['like', ThumbsUp],
   ['dislike', ThumbsDown],
   ['reroll', Dices],
+  // Filled in: someone who is listening pressed it.
+  ['heart_on', Heart, '#f07aa5'],
+  ['like_on', ThumbsUp, '#aaa4ed'],
+  ['dislike_on', ThumbsDown, '#aaa4ed'],
 ];
 
-function renderIcon(Icon) {
+function renderIcon(Icon, filled) {
   const glyph = renderToStaticMarkup(React.createElement(Icon, {
-    color: ICON_COLOR,
-    fill: 'none',
+    color: filled ?? ICON_COLOR,
+    fill: filled ?? 'none',
     size: GLYPH_SIZE,
     strokeLinecap: 'round',
     strokeLinejoin: 'round',
@@ -129,8 +133,8 @@ async function main() {
   await fs.mkdir(OUTPUT_DIR, { recursive: true });
   const generated = [];
 
-  for (const [name, Icon] of icons) {
-    const png = await sharp(renderIcon(Icon)).png().toBuffer();
+  for (const [name, Icon, filled] of icons) {
+    const png = await sharp(renderIcon(Icon, filled)).png().toBuffer();
     await fs.writeFile(path.join(OUTPUT_DIR, `${name}.png`), png);
     generated.push({ name, png });
   }

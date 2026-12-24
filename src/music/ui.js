@@ -3,10 +3,10 @@ const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('
 const { buildNowPlayingMessage } = require('./nowPlayingMessage');
 const { buildMusicOverCard } = require('./musicOver');
 const { buildPlaybackErrorEmbed, buildReplacementEmbed } = require('./playbackErrors');
-const { isAutoplayEnabled, getAutoplayNext } = require('./autoplay');
+const { isAutoplayEnabled, getAutoplayNext, getListenerIds, getTrackFeedback } = require('./autoplay');
 const { isStreamTrack } = require('./autoplay/normalize');
 const { playerEmoji } = require('../emojis');
-const { canHeartTrack } = require('./library');
+const { canHeartTrack, isHearted } = require('./library');
 
 const BUTTON_PREFIX = 'music';
 const PLAYBACK_ERROR_TTL_MS = 30_000;
@@ -47,6 +47,9 @@ const FALLBACK_EMOJI = {
   like: '👍',
   dislike: '👎',
   reroll: '🎲',
+  heart_on: '❤️',
+  like_on: '👍',
+  dislike_on: '👎',
 };
 
 // Resolved per render: the uploaded icons arrive after login.
@@ -66,14 +69,30 @@ class MusicUI {
 
   buildNowPlayingPayload(player, track) {
     if (!track) {
-      return buildMusicOverCard(player, this.lastTrack(player.guildId), (action) => this.buildCustomId(action, player.guildId));
+      const last = this.lastTrack(player.guildId);
+      const listeners = getListenerIds(player, this.client);
+      return buildMusicOverCard(player, last, {
+        customId: (action) => this.buildCustomId(action, player.guildId),
+        saved: listeners.some((id) => isHearted(id, last)),
+      });
     }
     const rows = this.buildControlRows(player).map((row) => row.toJSON());
     return buildNowPlayingMessage(player, track, rows);
   }
 
+  // Everyone sees the same message, so a button fills in when anyone listening pressed it, and
+  // with company it says how many did.
+  showPressed(button, name, player, pressed) {
+    const listeners = getListenerIds(player, this.client);
+    const count = listeners.filter(pressed).length;
+    button.setEmoji(icon(count ? `${name}_on` : name));
+    if (count && listeners.length > 1) button.setLabel(String(count));
+    return button;
+  }
+
   buildControlRows(player) {
-    const disabled = !player.queue.current;
+    const current = player.queue.current;
+    const disabled = !current;
     const pauseEmoji = icon(player.paused ? 'play' : 'pause');
     const pauseStyle = player.paused ? ButtonStyle.Success : ButtonStyle.Secondary;
     const loopStyle =
@@ -105,11 +124,10 @@ class MusicUI {
     );
 
     // Saves the track to the presser's own Liked list.
-    const heart = new ButtonBuilder()
+    const heart = this.showPressed(new ButtonBuilder()
       .setCustomId(this.buildCustomId(BUTTONS.HEART, player.guildId))
-      .setEmoji(icon('heart'))
       .setStyle(ButtonStyle.Secondary)
-      .setDisabled(disabled || !canHeartTrack(player.queue.current));
+      .setDisabled(disabled || !canHeartTrack(current)), 'heart', player, (id) => isHearted(id, current));
 
     // Every row holds four buttons. With autoplay on, the heart leads the feedback row and lyrics fit
     // here. Otherwise the heart takes their slot: lyrics stay in /lyrics and in the Activity.
@@ -144,14 +162,12 @@ class MusicUI {
       const canReroll = player.queue.tracks.length === 0 && Boolean(getAutoplayNext(player.guildId));
       rows.push(new ActionRowBuilder().addComponents(
         heart,
-        new ButtonBuilder()
+        this.showPressed(new ButtonBuilder()
           .setCustomId(this.buildCustomId(BUTTONS.LIKE, player.guildId))
-          .setEmoji(icon('like'))
-          .setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder()
+          .setStyle(ButtonStyle.Secondary), 'like', player, (id) => getTrackFeedback(id, current) === 'like'),
+        this.showPressed(new ButtonBuilder()
           .setCustomId(this.buildCustomId(BUTTONS.DISLIKE, player.guildId))
-          .setEmoji(icon('dislike'))
-          .setStyle(ButtonStyle.Secondary),
+          .setStyle(ButtonStyle.Secondary), 'dislike', player, (id) => getTrackFeedback(id, current) === 'dislike'),
         new ButtonBuilder()
           .setCustomId(this.buildCustomId(BUTTONS.REROLL, player.guildId))
           .setEmoji(icon('reroll'))

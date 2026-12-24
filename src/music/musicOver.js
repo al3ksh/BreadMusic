@@ -16,9 +16,10 @@ const clip = (value) => (value.length > OPTION_MAX_LENGTH ? `${value.slice(0, OP
  * What is left in the chat when the music ends: the last song, and ways to start again.
  * @param {any} player
  * @param {any} last The song that ended, if the bot remembers one.
- * @param {(action: string) => string} [customId] Without it the card has no buttons.
+ * @param {{ customId?: (action: string) => string, saved?: boolean }} [options] Without `customId` the card has
+ *   no buttons. `saved` fills the heart: someone listening has the song in their Library.
  */
-function buildMusicOverCard(player, last, customId) {
+function buildMusicOverCard(player, last, { customId, saved = false } = {}) {
   const leavesAt = getLeaveTime(player.guildId);
   const status = `-# The queue is empty.${leavesAt ? ` Bread leaves <t:${Math.floor(leavesAt / 1000)}:R>.` : ''}`;
   const head = last
@@ -31,7 +32,7 @@ function buildMusicOverCard(player, last, customId) {
     .setCustomId(customId(action)).setLabel(label).setEmoji(emoji).setStyle(ButtonStyle.Secondary);
   const buttons = [
     last && button('again', 'Play again', playerEmoji('loop', '🔁')),
-    last && canHeartTrack(last) && button('heart', 'Save', playerEmoji('heart', '🤍')),
+    last && canHeartTrack(last) && button('heart', saved ? 'Saved' : 'Save', saved ? playerEmoji('heart_on', '❤️') : playerEmoji('heart', '🤍')),
     last && !isAutoplayEnabled(player.guildId) && button('autoplay', 'Autoplay on', playerEmoji('robot', '🤖')),
   ].filter(Boolean);
   return card([

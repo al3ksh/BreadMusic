@@ -14,6 +14,8 @@ const { setConfig } = require('../src/state/guildConfig');
 const { recordTrackPlay, getFavouriteTracks } = require('../src/state/analyticsStore');
 const { scheduleIdleLeave, clearIdleTimer } = require('../src/music/idleTracker');
 const { MusicUI } = require('../src/music/ui');
+const { toggleLiked } = require('../src/music/library');
+const { likeTrack } = require('../src/music/autoplay');
 const { partsOf, textOf } = require('./helpers/cards');
 
 test.after(() => {
@@ -78,4 +80,33 @@ test('favourites are songs people asked for: no autoplay, radio or uploads', () 
   recordTrackPlay('fav', makeTrack('upload', { uri: 'http://bot:3001/api/uploads/x', sourceName: 'localUpload' }));
   recordTrackPlay('fav', makeTrack('asked'));
   assert.deepEqual(getFavouriteTracks('fav').map((track) => track.title), ['Song asked']);
+});
+
+test('a button fills in when a listener pressed it, and with company it says how many did', () => {
+  const guildId = 'pressed';
+  setConfig(guildId, { autoplay: true });
+  const { ui, player } = setup(guildId);
+  const song = makeTrack('pressed0001');
+  const members = new Map();
+  const join = (id, voice = {}) => members.set(id, { id, user: { id, bot: false }, voice });
+  ui.client.guilds = { cache: new Map([[guildId, { channels: { cache: new Map([['voice', { members }]]) } }]]) };
+  player.voiceChannelId = 'voice';
+  player.queue.current = song;
+  const labels = () => ui.buildControlRows(player)[2].toJSON().components.slice(0, 3).map((button) => `${button.emoji.name}${button.label ?? ''}`);
+
+  join('ann');
+  toggleLiked('away', song);
+  assert.deepEqual(labels(), ['🤍', '👍', '👎'], 'someone who is not listening does not count');
+  toggleLiked('ann', song);
+  assert.deepEqual(labels(), ['❤️', '👍', '👎'], 'alone there is nothing to count');
+  join('ben');
+  likeTrack('ben', song);
+  assert.deepEqual(labels(), ['❤️1', '👍1', '👎']);
+  toggleLiked('ben', song);
+  assert.deepEqual(labels(), ['❤️2', '👍1', '👎']);
+
+  player.queue.current = null;
+  ui.lastTracks.set(guildId, song);
+  const save = controls(ui.buildNowPlayingPayload(player, null)).at(-1).find((button) => button.custom_id.includes(':heart:'));
+  assert.deepEqual([save.label, save.emoji.name], ['Saved', '❤️']);
 });

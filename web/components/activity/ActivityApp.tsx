@@ -1412,8 +1412,12 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     artworks: upNext.map((track) => track.artwork || ''),
   });
   const swapSide = cover.back ? ' is-back' : '';
+  const artSwap = `${swapSide}${cover.artSettled ? ' is-settled' : ''}`;
+  const titleSwap = `${swapSide}${cover.titleSettled ? ' is-settled' : ''}`;
   // Stations that report their current song show it where the artist usually goes.
   const onAirLine = status.currentTrack?.nowPlaying ? `♪ ${status.currentTrack.nowPlaying}` : '';
+  // On the radio this line changes with every song, while the station stays the same track.
+  const authorSwap = onAirLine ? swapSide : titleSwap;
   const currentTrackLink = /^https?:\/\//i.test(currentTrackUri) && !currentTrackUri.includes('/api/uploads/')
     ? currentTrackUri
     : '';
@@ -1868,7 +1872,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
         <section className={`activity-compact-player ${status.paused || !hasTrack ? 'is-paused' : 'is-playing'}`}>
           {compactGlow}
           <div className="activity-compact-track">
-            <div className={`activity-compact-art${swapSide}`} {...menu.menuProps(coverMenu)}>
+            <div className={`activity-compact-art${artSwap}`} {...menu.menuProps(coverMenu)}>
               <ActivityArtwork key={cover.key} src={cover.artwork} />
             </div>
             <div className="activity-compact-copy">
@@ -1877,7 +1881,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                 <span>{!hasTrack ? 'Player offline' : status.paused ? 'Paused' : 'Playing'}</span>
               </div>
               <div className="activity-title-row">
-                <h1 key={`title-${trackKey}`} className={`activity-track-swap${swapSide}`}>
+                <h1 key={`title-${trackKey}`} className={`activity-track-swap${titleSwap}`}>
                   {currentTrackLink ? (
                     <a href={currentTrackLink} target="_blank" rel="noreferrer" onClick={(event) => { event.preventDefault(); openExternalUrl(currentTrackLink); }}>
                       {status.currentTrack.title}
@@ -1886,7 +1890,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                 </h1>
                 <ActivityHeartButton status={status} hasTrack={hasTrack} actionBusy={actionBusy} controlFeedback={controlFeedback} onToggle={() => runControlAction('library_like')} />
               </div>
-              <p key={`author-${trackKey}-${onAirLine}`} className={`activity-track-swap is-second${swapSide}`}>{onAirLine || status.currentTrack?.author || 'Bread'}</p>
+              <p key={`author-${trackKey}-${onAirLine}`} className={`activity-track-swap is-second${authorSwap}`}>{onAirLine || status.currentTrack?.author || 'Bread'}</p>
             </div>
           </div>
 
@@ -1956,7 +1960,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
           <button
             ref={trackArtRef}
             type="button"
-            className={`activity-track-art${hasTrack ? '' : ' is-idle'}${swapSide}`}
+            className={`activity-track-art${hasTrack ? '' : ' is-idle'}${artSwap}`}
             aria-busy={karaokePending}
             onClick={hasTrack ? openKaraoke : openGame}
             aria-label={hasTrack ? 'Open karaoke' : 'Play a round'}
@@ -1999,7 +2003,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                 )}
               </div>
               <div className="activity-title-row">
-                <h1 key={`title-${trackKey}`} className={`activity-track-swap${swapSide}`}>
+                <h1 key={`title-${trackKey}`} className={`activity-track-swap${titleSwap}`}>
                   {currentTrackLink ? (
                     <a href={currentTrackLink} target="_blank" rel="noreferrer" onClick={(event) => { event.preventDefault(); openExternalUrl(currentTrackLink); }}>
                       {status.currentTrack?.title}
@@ -2008,7 +2012,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                 </h1>
                 <ActivityHeartButton status={status} hasTrack={hasTrack} actionBusy={actionBusy} controlFeedback={controlFeedback} onToggle={() => runControlAction('library_like')} />
               </div>
-              <p key={`author-${trackKey}-${onAirLine}`} className={`activity-track-swap is-second${swapSide}`}>{onAirLine || status.currentTrack?.author || 'Open Add music to start playback.'}</p>
+              <p key={`author-${trackKey}-${onAirLine}`} className={`activity-track-swap is-second${authorSwap}`}>{onAirLine || status.currentTrack?.author || 'Open Add music to start playback.'}</p>
               {hasTrack && <small className="activity-track-requester">Requested by <strong>{status.currentTrack?.requester || 'Unknown'}</strong></small>}
               {hasTrack && (
                 <div className="activity-mini-progress" aria-hidden="true">

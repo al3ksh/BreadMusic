@@ -1621,8 +1621,7 @@ html.activity-vt-outage::view-transition-new(root) {
 }
 
 .activity-track-copy h1 {
-  max-width: 25ch;
-  margin: 10px 0 5px;
+  margin: 0;
   color: #f4f5f9;
   font-size: clamp(24px, 3.3vw, 42px);
   line-height: 1.12;
@@ -2638,9 +2637,10 @@ html.activity-vt-outage::view-transition-new(root) {
   gap: 18px;
 }
 
+/* The row carries the margins, so the heart sits in the middle of the title itself. */
+.activity-track-copy .activity-title-row { margin: 12px 0 7px; }
+
 .activity-track-copy h1 {
-  max-width: 30ch;
-  margin: 12px 0 7px;
   font-size: clamp(24px, 2.4vw, 32px);
   line-height: 1.1;
   letter-spacing: 0;
@@ -4179,7 +4179,8 @@ html.activity-vt-game .activity-track-swap {
   .activity-workspace { padding: 10px 0 62px; }
   .activity-player-stage { grid-template-columns: 112px minmax(0, 1fr); gap: 16px; }
   .activity-player-main { gap: 18px; }
-  .activity-track-copy h1 { margin-top: 8px; font-size: 23px; }
+  .activity-track-copy .activity-title-row { margin-top: 8px; }
+  .activity-track-copy h1 { font-size: 23px; }
   .activity-track-copy > p:not(.activity-kicker) { font-size: 13px; }
   .activity-seek { margin-top: 10px; }
   .activity-control-button { min-height: 38px; padding: 0 10px; }
@@ -4291,10 +4292,10 @@ html.activity-vt-game .activity-track-swap {
     padding: 0 6px;
     font-size: 9px;
   }
+  .activity-track-copy .activity-title-row { margin: 7px 0 4px; }
   .activity-track-copy h1 {
     display: -webkit-box;
     overflow: hidden;
-    margin: 7px 0 4px;
     font-size: 18px;
     line-height: 1.18;
     -webkit-box-orient: vertical;
@@ -4432,7 +4433,8 @@ html.activity-vt-game .activity-track-swap {
     border-radius: 16px;
   }
   .activity-track-copy { flex: none; align-self: stretch; }
-  .activity-track-copy h1 { margin: 10px 0 5px; font-size: 23px; }
+  .activity-track-copy .activity-title-row { margin: 10px 0 5px; }
+  .activity-track-copy h1 { font-size: 23px; }
   .activity-track-copy > p:not(.activity-kicker) { font-size: 14px; }
   .activity-track-requester { font-size: 11px; }
   .activity-playback-state span { font-size: 10px; }
@@ -4758,7 +4760,8 @@ html.activity-vt-game .activity-track-swap {
   .activity-workspace { padding-top: 8px; padding-bottom: 58px; }
   .activity-player-stage { grid-template-columns: clamp(150px, 26vh, 210px) minmax(0, 1fr); gap: clamp(20px, 3vw, 34px); }
   .activity-player-main { gap: 12px; }
-  .activity-track-copy h1 { margin: 6px 0 4px; font-size: clamp(18px, 4.5vh, 24px); }
+  .activity-track-copy .activity-title-row { margin: 6px 0 4px; }
+  .activity-track-copy h1 { font-size: clamp(18px, 4.5vh, 24px); }
   .activity-track-copy > p:not(.activity-kicker) { font-size: 13px; }
   .activity-track-requester { display: none; }
   .activity-playback-state span { min-height: 20px; padding: 0 7px; font-size: 10px; }
@@ -4805,7 +4808,8 @@ html.activity-vt-game .activity-track-swap {
 @media (min-width: 701px) and (min-height: 621px) and (max-height: 700px) {
   .activity-workspace { padding-top: 10px; padding-bottom: 62px; }
   .activity-player-main { gap: 15px; }
-  .activity-track-copy h1 { margin: 9px 0 5px; font-size: clamp(21px, 3.4vh, 27px); }
+  .activity-track-copy .activity-title-row { margin: 9px 0 5px; }
+  .activity-track-copy h1 { font-size: clamp(21px, 3.4vh, 27px); }
   .activity-seek-group-player { margin-top: 14px; }
   .activity-controls-panel { gap: 8px; }
   .activity-control-button,
@@ -4864,6 +4868,7 @@ html.activity-vt::view-transition-new(root) {
   position: absolute;
   inset: 0;
   z-index: -1;
+  border-radius: inherit;
   animation: activity-art-leave 240ms ease-out 260ms both;
 }
 
@@ -4886,6 +4891,11 @@ html.activity-vt::view-transition-new(root) {
 .activity-track-art.is-back > :first-child,
 .activity-compact-art.is-back > :first-child { animation-name: activity-art-swap-back; }
 .activity-track-swap.is-back { animation-name: activity-title-swap-back; }
+
+/* A finished swap must not play again when a hidden view is shown. */
+.activity-track-art.is-settled > :first-child,
+.activity-compact-art.is-settled > :first-child,
+.activity-track-swap.is-settled { animation: none; }
 
 @keyframes activity-art-swap-back {
   from { opacity: 0; transform: translateX(-28px) scale(0.92) rotate(-2deg); }
@@ -5374,6 +5384,8 @@ p.activity-menu-title { display: block; }
   place-items: center;
   width: 34px;
   height: 34px;
+  /* Taller than one line of the title, but the row keeps the height of the text. */
+  margin-block: -8px;
   padding: 0;
   color: #8e91a2;
   background: transparent;

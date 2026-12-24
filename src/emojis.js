@@ -9,6 +9,8 @@ const BREAD_DIR = path.join(ASSETS_DIR, 'bread-emojis');
 const ICON_NAMES = [
   'previous', 'play', 'pause', 'skip', 'stop', 'loop', 'shuffle',
   'lyrics', 'activity', 'heart', 'like', 'dislike', 'reroll',
+  // Filled in: someone who is listening pressed it.
+  'heart_on', 'like_on', 'dislike_on',
   // The progress bar. Its ends are round, and the knob has three places in each cell.
   'bar_left_full', 'bar_left_knob1', 'bar_left_knob2', 'bar_left_knob3',
   'bar_mid_empty', 'bar_mid_full', 'bar_mid_knob1', 'bar_mid_knob2', 'bar_mid_knob3',

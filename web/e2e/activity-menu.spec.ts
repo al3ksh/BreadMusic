@@ -26,7 +26,7 @@ async function openActivity(page: Page, initial: Track | null = track('one', 'Fi
   const status = () => ({
     connected: true, playing: Boolean(state.current), paused: false, voiceChannelId: 'voice-1', voiceChannelName: 'General',
     currentTrack: state.current && { ...state.current, position: 1000 }, queueLength: state.queue.length, repeatMode: state.repeatMode, volume: 80,
-    filters: null, autoplay: false, voteSkip: state.voteSkip, sessionHistory: [],
+    filters: null, autoplay: false, likeable: Boolean(state.current), voteSkip: state.voteSkip, sessionHistory: [],
   });
   const queue = () => ({ current: state.current, tracks: state.queue, total: state.queue.length, page: 0, totalPages: 1, revision: state.queue.map((entry) => entry.uri).join() });
 
@@ -227,4 +227,45 @@ test('the old cover stays until the next one has loaded, and going back turns th
   await push();
   await expect(art.locator('img').first()).toHaveAttribute('src', /one\.png/);
   await expect(art).toHaveClass(/is-back/);
+});
+
+test('a finished swap leaves no old cover behind and does not play again from the small window', async ({ page }) => {
+  const { activity, state, push } = await openActivity(page);
+  const art = activity.locator('.activity-track-art');
+  const title = activity.locator('.activity-player-stage h1');
+  const size = page.viewportSize()!;
+  state.current = null;
+  await push();
+  await expect(title).toHaveText('Nothing is playing');
+  await expect(art).toHaveClass(/is-settled/);
+  await expect(art.locator('.activity-art-previous')).toHaveCount(0);
+
+  await page.setViewportSize({ width: 400, height: 225 });
+  await expect(art).toBeHidden();
+  await page.setViewportSize(size);
+  await expect(art).toBeVisible();
+  for (const part of [art.locator(':scope > :first-child'), title]) {
+    expect(await part.evaluate((element) => getComputedStyle(element).animationName)).toBe('none');
+  }
+});
+
+test('a title uses the room it has before it wraps, and the heart stays next to it', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a phone has no room to spare');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const { activity, state, push } = await openActivity(page);
+  state.current = track('long', 'Somebody Famous - A Longer Song (live)');
+  await push();
+  const title = activity.locator('.activity-player-stage h1');
+  await expect(title).toHaveText(/Longer Song/);
+  await expect(title).toHaveClass(/is-settled/);
+  const { lines, right } = await title.evaluate((heading) => {
+    const range = document.createRange();
+    range.selectNodeContents(heading);
+    return { lines: Math.round(heading.clientHeight / parseFloat(getComputedStyle(heading).lineHeight)), right: range.getBoundingClientRect().right };
+  });
+  expect(lines).toBe(1);
+  const heart = (await activity.locator('.activity-player-stage .activity-title-row button').boundingBox())!;
+  expect(heart.x - right).toBeLessThan(24);
+  const heading = (await title.boundingBox())!;
+  expect(Math.abs((heart.y + heart.height / 2) - (heading.y + heading.height / 2))).toBeLessThan(1);
 });
