@@ -4791,6 +4791,13 @@ html.activity-vt .activity-compact-art {
   animation-duration: 360ms;
 }
 
+/* A night this bright needs longer to go dark than the plain screens do. */
+html.activity-vt::view-transition-old(root),
+html.activity-vt::view-transition-new(root) {
+  animation-duration: 620ms;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
 /* Track change: artwork and title slide in from the right, or from the left when going back. */
 /* The last cover stays underneath until the new one has landed, so the frame is never empty. */
 .activity-track-art { isolation: isolate; }

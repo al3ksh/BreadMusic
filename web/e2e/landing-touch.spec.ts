@@ -15,7 +15,7 @@ async function swipe(element: Locator, x: number, y = 0, cancel = false) {
 
 test('gallery supports swipes, cancellation, arrows, animated exit and focus restoration', async ({ page }) => {
   await page.goto('/');
-  const trigger = page.getByRole('button', { name: /Bread Activity/ });
+  const trigger = page.getByRole('button', { name: 'Expand Activity screenshot' });
   await trigger.click();
   const dialog = page.getByRole('dialog');
   await expect.poll(() => dialog.evaluate(el => el.getAnimations().some(a => a.playState === 'running'))).toBe(false);
@@ -27,7 +27,7 @@ test('gallery supports swipes, cancellation, arrows, animated exit and focus res
   await swipe(surface, 5, 100);
   await expect(dialog).toHaveAccessibleName('Dashboard screenshot');
   await page.keyboard.press('ArrowRight');
-  await expect(dialog).toHaveAccessibleName('Shared queue screenshot');
+  await expect(dialog).toHaveAccessibleName('Queue screenshot');
   await dialog.getByRole('button', { name: 'Previous screenshot' }).click();
   await expect(dialog).toHaveAccessibleName('Dashboard screenshot');
   await dialog.getByRole('button', { name: 'Close dialog' }).click();
@@ -75,13 +75,15 @@ test('mobile menu, compact footer, sharp hero and both demo modes remain usable'
   expect(Math.abs(slash!.height - activity!.height)).toBeLessThan(2);
   const footer = await page.locator('footer').boundingBox();
   expect(footer!.height).toBeLessThan(140);
-  const image = page.locator('#main-content img[fetchpriority="high"]');
+  const image = page.locator('#product-panel img');
   expect(await image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThanOrEqual(900);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test('Activity demo drawers reverse interrupted exits and preserve touch button states', async ({ page, isMobile }) => {
   await page.goto('/');
+  // Playwright scrolls to the button and clicks at once; on a gliding page that click lands beside the frame.
+  await page.addStyleTag({ content: 'html { scroll-behavior: auto !important; }' });
   await page.getByRole('tablist', { name: 'Playground mode' }).getByRole('tab', { name: 'Activity' }).click();
   const frame = page.frameLocator('iframe[title="Bread Activity preview"]');
   const queue = frame.getByRole('button', { name: /^Queue/ }).first();

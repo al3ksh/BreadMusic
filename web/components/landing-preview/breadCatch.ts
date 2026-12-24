@@ -67,34 +67,3 @@ export function dropToast(onLanded: () => void) {
     canvas.animate({ opacity: [1, 0] }, { duration: 160, fill: 'forwards' }).onfinish = () => canvas.remove();
   };
 }
-
-let audio: AudioContext | null = null;
-
-/** Two dry snaps of filtered noise, kept quiet: the page is silent otherwise. */
-export function crunch() {
-  try {
-    audio ??= new AudioContext();
-    void audio.resume();
-    const start = audio.currentTime + 0.01;
-    for (const [offset, length, level] of [[0, 0.05, 0.1], [0.06, 0.08, 0.07]]) {
-      const buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * length), audio.sampleRate);
-      const samples = buffer.getChannelData(0);
-      for (let index = 0; index < samples.length; index += 1) {
-        // Sparse grains rather than a hiss, so it cracks.
-        samples[index] = Math.random() < 0.22 ? (Math.random() * 2 - 1) * (1 - index / samples.length) ** 2 : 0;
-      }
-      const source = audio.createBufferSource();
-      source.buffer = buffer;
-      const filter = audio.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.value = 2600;
-      filter.Q.value = 0.6;
-      const gain = audio.createGain();
-      gain.gain.value = level * 4;
-      source.connect(filter).connect(gain).connect(audio.destination);
-      source.start(start + offset);
-    }
-  } catch {
-    // No sound is fine: the crumbs say enough.
-  }
-}

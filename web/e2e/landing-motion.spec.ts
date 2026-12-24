@@ -5,9 +5,9 @@ test('landing motion preserves navigation and pauses the Arcade clock during int
   const tabs = page.getByRole('tablist', { name: 'Explore Bread' });
   await tabs.getByRole('tab', { name: 'Dashboard' }).focus();
   await page.keyboard.press('End');
-  await expect(tabs.getByRole('tab', { name: 'Live lyrics' })).toBeFocused();
+  await expect(tabs.getByRole('tab', { name: 'Lyrics' })).toBeFocused();
   await expect(page.locator('#product-panel img')).toHaveAttribute('src', /lyrics\.png$/);
-  await expect.poll(() => tabs.evaluate(el => getComputedStyle(el).getPropertyValue('--view-index').trim())).toBe('2');
+  await expect.poll(() => tabs.evaluate(el => getComputedStyle(el).getPropertyValue('--view-index').trim())).toBe('3');
 
   const gallery = page.getByRole('region', { name: 'Bread Arcade gallery' });
   await gallery.scrollIntoViewIfNeeded();
@@ -49,7 +49,7 @@ test('reduced motion keeps the landing static and all gallery tabs usable', asyn
 
 test('screenshot gallery gives its close control visible pointer and keyboard feedback', async ({ page, isMobile }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /Bread Activity/ }).click();
+  await page.getByRole('button', { name: 'Expand Activity screenshot' }).click();
   const dialog = page.getByRole('dialog', { name: 'Activity screenshot' });
   const close = dialog.getByRole('button', { name: 'Close dialog' });
   if (!isMobile) {

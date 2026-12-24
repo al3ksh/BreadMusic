@@ -32,7 +32,7 @@ for (const [id, query, , artist] of dashboardOnly ? [] : songs) {
 const tracks = songs.map(([id, , title, author, duration], index) => ({
   title, author, duration, position: 82000, encoded: `demo-${id}`,
   uri: 'https://www.youtube.com/watch?v=a5uQMwRMHcs', artwork: `/assets/landing-preview/${id}.jpg`,
-  source: 'youtube', seekable: true, isStream: false, requester: ['alex', 'mika', 'theo', 'mika', 'alex'][index],
+  source: 'youtube', seekable: true, isStream: false, requester: ['alex', 'mika', 'remi', 'mika', 'alex'][index],
 }));
 const status = { connected: true, playing: true, paused: false, voiceChannelId: 'voice-1', voiceChannelName: 'listening room',
   currentTrack: tracks[0], queueLength: tracks.length - 1, repeatMode: 'off', volume: 60, filters: null, autoplay: true, autoplayRateable: true, autoplayFeedback: 'like', autoplayNext: null,

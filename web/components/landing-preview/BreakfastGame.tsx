@@ -5,8 +5,8 @@ import { X } from 'lucide-react';
 import { ActivityRunnerGame } from '@/components/activity/ActivityRunnerGame';
 import styles from './preview.module.css';
 
-/** The Activity's runner, for whoever caught enough bread on the landing. */
-export function BreakfastGame({ onClose }: { onClose: () => void }) {
+/** The Activity's runner, for whoever caught enough bread on the landing or asked for a round. */
+export function BreakfastGame({ title = 'You caught breakfast.', text = 'Now get it across town in one piece.', onClose }: { title?: string; text?: string; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -34,7 +34,7 @@ export function BreakfastGame({ onClose }: { onClose: () => void }) {
     }}
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className={styles.breakfastHead}>
-      <div><h2 id="breakfast-title">You caught breakfast.</h2><p>Now get it across town in one piece.</p></div>
+      <div><h2 id="breakfast-title">{title}</h2><p>{text}</p></div>
       <button type="button" aria-label="Close game" title="Close" onClick={onClose}><X size={22} /></button>
     </div>
     <div className={styles.breakfastStage}><ActivityRunnerGame size="stage" trial onExit={onClose} /></div>

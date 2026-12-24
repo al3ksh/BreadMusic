@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { crunch, dropToast, scatterCrumbs, showCount } from './breadCatch';
+import { dropToast, scatterCrumbs, showCount } from './breadCatch';
 import styles from './preview.module.css';
 
 const BreakfastGame = dynamic(() => import('./BreakfastGame').then(module => module.BreakfastGame), { ssr: false });
@@ -89,8 +89,6 @@ export function BreadSky() {
       scatterCrumbs(x, y);
       caught += 1;
       showCount(x, y, `${caught}/${TO_CATCH}`);
-      // Opening the audio device blocks for a moment the first time, so the crumbs go first.
-      window.setTimeout(crunch);
       if (caught < TO_CATCH) return;
       caught = 0;
       dropToast(() => setPlaying(true));

@@ -1,0 +1,355 @@
+.scene {
+  position: relative;
+  padding: 120px 40px;
+  overflow: clip;
+  color: var(--paper, #f6f1ff);
+}
+
+.head,
+.stage {
+  max-width: 1240px;
+  margin: 0 auto;
+}
+
+.head h2 {
+  margin: 0;
+  font-size: clamp(34px, 5.4vw, 68px);
+  font-weight: 750;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.head p {
+  margin: 18px 0 0;
+  color: var(--muted, #bdb8e2);
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+/* Text above, staff, text below. The rows grow with the text, the staff keeps its size. */
+.stage {
+  display: grid;
+  grid-template: auto auto auto / 100%;
+  margin-top: 56px;
+}
+
+.staff {
+  position: relative;
+  grid-area: 2 / 1;
+  height: var(--staff);
+}
+
+.staff svg {
+  position: absolute;
+  overflow: visible;
+}
+
+.across,
+.down {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--gold, #ffb84f);
+  stroke-width: 1.5;
+  opacity: 0.72;
+}
+
+.across path,
+.down path {
+  vector-effect: non-scaling-stroke;
+}
+
+.down {
+  display: none;
+}
+
+.barStart,
+.barEnd {
+  top: var(--bar);
+  width: 24px;
+  height: 80px;
+  fill: var(--gold, #ffb84f);
+  opacity: 0.8;
+}
+
+.barStart {
+  left: 0;
+}
+
+.barEnd {
+  right: 0;
+  transform: scaleX(-1);
+}
+
+/* A thin line of light with a short trail behind it. */
+.playhead {
+  position: absolute;
+  top: 26px;
+  left: -160px;
+  width: 160px;
+  height: calc(100% - 52px);
+  background:
+    linear-gradient(#ffe2b0, #ffe2b0) right / 2px 100% no-repeat,
+    linear-gradient(90deg, transparent, rgb(255 184 79 / 0.17));
+  mask-image: linear-gradient(transparent, #000 28%, #000 72%, transparent);
+  opacity: 0;
+  transition: opacity 0.6s;
+  will-change: transform;
+}
+
+.scene[data-playing] .playhead {
+  opacity: 0.85;
+}
+
+.list {
+  display: contents;
+  list-style: none;
+}
+
+.above,
+.below {
+  position: relative;
+  grid-column: 1;
+  width: 25%;
+  margin-left: var(--x);
+  cursor: pointer;
+}
+
+/* The staff is curved, so each text reaches into the staff's row to keep the same distance. */
+.above {
+  grid-row: 1;
+  align-self: end;
+  margin-bottom: calc(-1 * var(--dip));
+}
+
+.below {
+  grid-row: 3;
+  align-self: start;
+  margin-top: calc(-1 * var(--dip));
+}
+
+.list h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.list p {
+  margin: 8px 0 0;
+  font-size: 16px;
+  line-height: 1.5;
+  text-wrap: pretty;
+  opacity: 0.76;
+  transition: opacity 1s;
+}
+
+.list li:is(:hover, :focus-within, [data-lit]) p {
+  opacity: 1;
+  transition-duration: 0.12s;
+}
+
+.cmd {
+  color: var(--gold, #ffb84f);
+  font-weight: 600;
+}
+
+/* A hairline from the tip of the stem to the text. */
+.list li::before {
+  content: '';
+  position: absolute;
+  left: -0.5px;
+  width: 1px;
+  height: calc(var(--drop) - 72px);
+  background: var(--gold, #ffb84f);
+  opacity: 0.6;
+}
+
+.above::before {
+  top: calc(100% + 8px);
+}
+
+.below::before {
+  bottom: calc(100% + 8px);
+}
+
+/* The button box is the glyph's viewBox; its origin is where the stem meets the head. */
+.list button {
+  position: absolute;
+  left: -32px;
+  width: 64px;
+  height: 84px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.above button {
+  bottom: calc(-16px - var(--drop));
+  transform-origin: 32px calc(100% - 16px);
+}
+
+.below button {
+  top: calc(-16px - var(--drop));
+  transform-origin: 32px 16px;
+}
+
+.list button.pair {
+  width: 104px;
+  height: 100px;
+}
+
+.list button:focus-visible {
+  outline: 2px solid #ffb84f;
+  outline-offset: 2px;
+}
+
+.list button span,
+.list button svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: currentColor;
+}
+
+/* The same score turned a quarter: lines run down the left edge, stems point at the text. */
+@media (max-width: 899px) {
+  .scene {
+    padding: 72px 20px;
+  }
+
+  .head p {
+    margin-top: 14px;
+    font-size: 16px;
+  }
+
+  .stage {
+    position: relative;
+    display: block;
+    margin-top: 76px;
+    padding-bottom: 8px;
+  }
+
+  .staff {
+    position: absolute;
+    top: -36px;
+    bottom: 0;
+    left: -8px;
+    width: 70px;
+    height: auto;
+    overflow: clip;
+  }
+
+  .across {
+    display: none;
+  }
+
+  .down {
+    display: block;
+    inset: 36px 0 8px;
+    height: calc(100% - 44px);
+  }
+
+  .barStart,
+  .barEnd {
+    top: 0;
+    left: 60px;
+    transform: rotate(90deg) scale(0.65);
+    transform-origin: 0 0;
+  }
+
+  .barEnd {
+    top: 100%;
+    left: 4px;
+    transform: rotate(-90deg) scale(0.65);
+  }
+
+  .playhead {
+    top: -160px;
+    left: 0;
+    width: 100%;
+    height: 160px;
+    background:
+      linear-gradient(#ffe2b0, #ffe2b0) bottom / 100% 2px no-repeat,
+      linear-gradient(transparent, rgb(255 184 79 / 0.17));
+    mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent);
+  }
+
+  /* Equal rows, so every note's place on the curve is known without measuring. */
+  .list {
+    display: grid;
+    grid-auto-rows: 1fr;
+    margin: 0;
+    padding: 0 0 0 100px;
+  }
+
+  .above,
+  .below {
+    grid-area: auto;
+    align-self: stretch;
+    width: auto;
+    max-width: 440px;
+    margin: 0;
+    padding-bottom: 34px;
+  }
+
+  .list h3 {
+    font-size: 19px;
+  }
+
+  .list p {
+    margin-top: 6px;
+    font-size: 15px;
+  }
+
+  .list li::before {
+    top: 11.5px;
+    bottom: auto;
+    left: calc(41.6px - var(--reach));
+    width: calc(var(--reach) - 48px);
+    height: 1px;
+  }
+
+  .above button {
+    top: -56px;
+    bottom: auto;
+    left: calc(-32px - var(--reach));
+    transform: rotate(90deg) scale(0.65);
+  }
+
+  .above button.pair {
+    top: -72px;
+  }
+
+  .below button {
+    top: -4px;
+    left: calc(-32px - var(--reach));
+    transform: rotate(-90deg) scale(0.65);
+  }
+
+  /* Drawn small, so the ring is scaled back up and the touch area reaches past the glyph. */
+  .list button:focus-visible {
+    outline-width: 3px;
+  }
+
+  .list button::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .playhead,
+  .list p {
+    transition: none;
+  }
+}

@@ -11,7 +11,7 @@ const assets = path.resolve(process.env.PREVIEW_ASSETS || path.join(__dirname, '
 const DAY_MS = 24 * 60 * 60 * 1000;
 const dayKey = (daysAgo) => new Date(Date.now() - daysAgo * DAY_MS).toISOString().slice(0, 10);
 
-const people = [['maya', 'Maya', 640], ['theo', 'Theo', 455], ['jun', 'Jun', 298], ['rosa', 'Rosa', 214], ['sam', 'Sam', 121]];
+const people = [['maya', 'Maya', 640], ['remi', 'Remi', 455], ['jun', 'Jun', 298], ['rosa', 'Rosa', 214], ['sam', 'Sam', 121]];
 const covers = [
   ['instant-crush', 'Instant Crush', 'Daft Punk', 58],
   ['not-like-us', 'Not Like Us', 'Kendrick Lamar', 47],
@@ -69,7 +69,7 @@ async function main() {
       games: 1026, wins: 447, losses: 531, draws: 48, totalWagered: 61200, totalPayout: 58450, biggestPayout: 4800,
       byGame: { slots: { games: 402, wins: 141 }, blackjack: { games: 286, wins: 138 }, roulette: { games: 171, wins: 78 }, coinflip: { games: 104, wins: 58 }, dice: { games: 63, wins: 32 } },
       players: [
-        { userId: 'theo', games: 281, wins: 133, totalWagered: 15200, totalPayout: 17450 },
+        { userId: 'remi', games: 281, wins: 133, totalWagered: 15200, totalPayout: 17450 },
         { userId: 'maya', games: 244, wins: 109, totalWagered: 13900, totalPayout: 14620 },
         { userId: 'rosa', games: 187, wins: 82, totalWagered: 9800, totalPayout: 9560 },
         { userId: 'jun', games: 152, wins: 61, totalWagered: 9100, totalPayout: 7300 },

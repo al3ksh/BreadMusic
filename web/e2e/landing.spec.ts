@@ -31,40 +31,25 @@ test('production catalogue works without a session and rejects untrusted writes'
   expect((await request.post('/preview/api/search', { headers, data: { query: 'test' } })).status()).toBe(404);
 });
 
-test('product showcase starts with Dashboard, exposes lyrics and the edge notch returns to top', async ({ page }) => {
+test('product showcase starts with the Activity, exposes lyrics and the page ends at its footer', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /Bread Activity/ }).click();
+  await page.getByRole('button', { name: 'Expand Activity screenshot' }).click();
   await expect(page.getByRole('dialog', { name: 'Activity screenshot' })).toContainText('Bread / Activity');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Activity screenshot' })).not.toBeVisible();
   const showcaseTabs = page.getByRole('tablist', { name: 'Explore Bread' });
-  await expect(showcaseTabs.getByRole('tab', { name: 'Dashboard' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('#product-panel img')).toHaveAttribute('src', /dashboard\.png$/);
-  await showcaseTabs.getByRole('tab', { name: 'Live lyrics' }).click();
+  await expect(showcaseTabs.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#product-panel img')).toHaveAttribute('src', /activity[a-z-]*\.png$/);
+  await showcaseTabs.getByRole('tab', { name: 'Lyrics' }).click();
   await expect(page.locator('#product-panel img')).toHaveAttribute('src', /lyrics\.png$/);
 
-  const notch = page.locator('button[aria-label="Back to top"]');
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-  await expect(notch).toHaveAttribute('data-visible', 'false');
-  await expect(notch).toHaveAttribute('aria-hidden', 'true');
-  await page.evaluate(() => {
-    const hero = document.getElementById('main-content');
-    window.scrollTo(0, hero ? window.scrollY + hero.getBoundingClientRect().bottom + 1 : innerHeight);
-  });
-  await expect.poll(() => page.locator('#main-content').evaluate(hero => hero.getBoundingClientRect().bottom)).toBeLessThanOrEqual(0);
-  // Instant and settled: the page scrolls smoothly, so a second move could land before the first one is seen.
-  await page.evaluate(() => { window.scrollBy({ top: 400, behavior: 'instant' }); return new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))); });
-  // Reading down the page keeps the notch out of the way; it comes back once the reader heads up.
-  await expect(notch).toHaveAttribute('data-visible', 'false');
-  await page.evaluate(() => window.scrollBy({ top: -120, behavior: 'instant' }));
-  await expect(notch).toHaveAttribute('data-visible', 'true');
-  await expect(notch).toHaveAttribute('aria-hidden', 'false');
-  await notch.hover();
-  const notchBox = await notch.boundingBox();
-  expect(notchBox && Math.abs(notchBox.y + notchBox.height - (page.viewportSize()?.height || 0))).toBeLessThanOrEqual(1);
-  await notch.click();
-  await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 3_000 }).toBeLessThan(2);
-  await expect(notch).toHaveAttribute('data-visible', 'false');
+  await expect(page.getByRole('button', { name: 'Back to top' })).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+  // The sky is fixed. A page that could be pulled past its end would show it under the footer.
+  expect(await page.evaluate(() => {
+    const page = document.documentElement;
+    return [getComputedStyle(page).overscrollBehaviorY, Math.abs(document.querySelector('footer')!.getBoundingClientRect().bottom - innerHeight) < 2];
+  })).toEqual(['none', true]);
 });
 
 test('sample queue and native Activity keep working when live search is unavailable', async ({ page }) => {
@@ -191,4 +176,31 @@ test('autoplay brings the demo player its feedback row, as on Discord', async ({
   }
   await reroll.click();
   await expect(page.getByText('Up next:').last()).toBeVisible();
+});
+
+test('the cookie notice is eaten once and the invite toaster hands over the username', async ({ page, context, isMobile }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/');
+  const notice = page.getByRole('complementary', { name: 'Cookie notice' });
+  const invite = page.locator('main').getByRole('button', { name: 'Add to Discord', exact: true }).nth(1);
+  await expect(notice).toBeVisible();
+  // It must not sit on the first thing people come to press.
+  await expect.poll(() => notice.evaluate(el => el.getAnimations().every(a => a.playState === 'finished'))).toBe(true);
+  if (!isMobile) await page.setViewportSize({ width: 1280, height: 720 });
+  const [cookie, button] = [(await notice.boundingBox())!, (await invite.boundingBox())!];
+  expect(cookie.y >= button.y + button.height || cookie.x >= button.x + button.width).toBe(true);
+  await notice.getByRole('button', { name: 'Got it' }).click();
+  await expect(notice).toHaveCount(0);
+
+  await invite.click();
+  const dialog = page.getByRole('dialog', { name: 'Add to Discord' });
+  await dialog.getByRole('button', { name: 'Copy Discord username' }).click();
+  await expect(dialog).toContainText('Copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('aleksh8');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(invite).toBeFocused();
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(notice).toHaveCount(0);
 });

@@ -12,6 +12,7 @@ interface AddToDiscordModalProps {
 
 export function AddToDiscordModal({ open, onClose }: AddToDiscordModalProps) {
   const [copied, setCopied] = useState(false);
+  const [hops, setHops] = useState(0);
   const [rendered, setRendered] = useState(open);
   const [closing, setClosing] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -36,7 +37,7 @@ export function AddToDiscordModal({ open, onClose }: AddToDiscordModalProps) {
     const timeout = window.setTimeout(() => {
       setRendered(false);
       setClosing(false);
-    }, reducedMotion ? 0 : 180);
+    }, reducedMotion || document.documentElement.dataset.motion === 'off' ? 0 : 360);
 
     return () => window.clearTimeout(timeout);
   }, [open, rendered]);
@@ -55,7 +56,7 @@ export function AddToDiscordModal({ open, onClose }: AddToDiscordModalProps) {
     }
 
     document.body.style.overflow = 'hidden';
-    closeButtonRef.current?.focus();
+    closeButtonRef.current?.focus({ preventScroll: true });
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -71,6 +72,7 @@ export function AddToDiscordModal({ open, onClose }: AddToDiscordModalProps) {
       document.body.style.paddingRight = previousPaddingRight;
       previousFocus?.focus();
       setCopied(false);
+      setHops(0);
     };
   }, [rendered]);
 
@@ -78,6 +80,7 @@ export function AddToDiscordModal({ open, onClose }: AddToDiscordModalProps) {
     try {
       await navigator.clipboard.writeText('aleksh8');
       setCopied(true);
+      setHops((count) => count + 1);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       setCopied(false);
@@ -96,56 +99,44 @@ export function AddToDiscordModal({ open, onClose }: AddToDiscordModalProps) {
         tabIndex={-1}
       />
 
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className={styles.dialog}
-        onKeyDown={event => {
-          if (event.key !== 'Tab') return;
-          const elements = event.currentTarget.querySelectorAll<HTMLElement>('button, a[href]');
-          const first = elements[0];
-          const last = elements[elements.length - 1];
-          if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-        }}
-      >
-        <button
-          ref={closeButtonRef}
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className={styles.close}
+      <div className={styles.toaster}>
+        {/* A new key replays the hop on every copy. */}
+        <img key={hops} className={`${styles.slice} ${hops && !closing ? styles.again : ''}`} src="/assets/bread-slice.webp" width={320} height={335} alt="" draggable={false} />
+        <div className={styles.slot} aria-hidden="true" />
+        <div className={styles.lever} aria-hidden="true" />
+        <div className={styles.feet} aria-hidden="true" />
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          className={styles.dialog}
+          onKeyDown={event => {
+            if (event.key !== 'Tab') return;
+            const elements = event.currentTarget.querySelectorAll<HTMLElement>('button, a[href]');
+            const first = elements[0];
+            const last = elements[elements.length - 1];
+            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+          }}
         >
-          <X size={16} />
-        </button>
-
-        <img className={styles.logo} src="/assets/breadicon.png?v=4" width={52} height={52} alt="" />
-
-        <h2 id={titleId}>
-          Add to Discord
-        </h2>
-        <p className={styles.description}>
-          Bread is private right now. If you want access, message me directly on Discord.
-        </p>
-
-        <div className={styles.actions}>
-          <button type="button" className={styles.contact} onClick={handleCopy} aria-label="Copy Discord username">
-            {copied ? <Check size={21} /> : <Copy size={21} />}
-            <span><small>Discord contact</small><strong>aleksh8</strong></span>
-            <span className={styles.copyState} aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
+          <button ref={closeButtonRef} type="button" onClick={onClose} aria-label="Close" className={styles.close}>
+            <X size={20} />
           </button>
 
-          <a
-            href="https://github.com/al3ksh/BreadMusic"
-            target="_blank"
-            rel="noreferrer"
-            className={styles.source}
-          >
-            <Github size={21} /><span>View source on GitHub</span><ArrowUpRight size={18} />
+          <h2 id={titleId}>Add to Discord</h2>
+          <p className={styles.description}>
+            Bread is private right now. Want it on your server? Message me on Discord and we will sort it out.
+          </p>
+
+          <button type="button" className={styles.contact} onClick={handleCopy} aria-label="Copy Discord username">
+            <span><small>My Discord</small><strong>aleksh8</strong></span>
+            <span className={styles.copyState} data-copied={copied} aria-live="polite">{copied ? <Check size={17} /> : <Copy size={17} />}{copied ? 'Copied' : 'Copy'}</span>
+          </button>
+          <a href="https://github.com/al3ksh/BreadMusic" target="_blank" rel="noreferrer" className={styles.source}>
+            <Github size={19} /><span>Or host your own from the source</span><ArrowUpRight size={17} />
           </a>
+          <footer className={styles.footer}><span>Private access</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
         </div>
-        <footer className={styles.footer}><span>Private access</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
       </div>
     </div>,
     document.body,
