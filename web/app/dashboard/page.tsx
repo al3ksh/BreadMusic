@@ -188,7 +188,7 @@ export default function DashboardPage() {
 
           {manageable.length === 0 && (
             <div className="mb-8 rounded-xl border border-border bg-bg-card p-12 text-center">
-              <img src="/assets/breadicon.png?v=3" alt="" className="mx-auto mb-4 h-16 w-16 rounded-xl object-cover opacity-70" />
+              <img src="/assets/breadicon.png?v=4" alt="" className="mx-auto mb-4 h-16 w-16 rounded-xl object-cover opacity-70" />
               <p className="mb-1 font-medium text-text-secondary">No servers found</p>
               <p className="text-sm text-text-muted">No server has dashboard access enabled for your account.</p>
             </div>

@@ -120,7 +120,7 @@ export function AddToDiscordModal({ open, onClose }: AddToDiscordModalProps) {
           <X size={16} />
         </button>
 
-        <img className={styles.logo} src="/assets/breadicon.png" width={52} height={52} alt="" />
+        <img className={styles.logo} src="/assets/breadicon.png?v=4" width={52} height={52} alt="" />
 
         <h2 id={titleId}>
           Add to Discord

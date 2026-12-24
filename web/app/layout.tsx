@@ -7,8 +7,8 @@ export const metadata: Metadata = {
   title: 'Bread - Discord Music Bot',
   description: 'A Discord music bot with a shared player, live lyrics, radio and autoplay that learns.',
   icons: [
-    { rel: 'icon', url: '/assets/breadiconpng.png?v=3', type: 'image/png', sizes: 'any' },
-    { rel: 'apple-touch-icon', url: '/assets/breadicon.png?v=3' }
+    { rel: 'icon', url: '/assets/breadiconpng.png?v=4', type: 'image/png', sizes: 'any' },
+    { rel: 'apple-touch-icon', url: '/assets/breadicon.png?v=4' }
   ],
 };
 

@@ -88,7 +88,7 @@ export function LandingPreview({ preview = false, liveSearch = false }: { previe
       <a className={styles.skipLink} href="#main-content">Skip to content</a>
       <header ref={navRef} className={styles.nav}>
         <div className={styles.navInner}>
-          <a href="#main-content" className={styles.brand}><img src="/assets/breadicon.png" width={34} height={34} alt="" /><span>Bread</span></a>
+          <a href="#main-content" className={styles.brand}><img src="/assets/breadicon.png?v=4" width={34} height={34} alt="" /><span>Bread</span></a>
           <nav id="landing-navigation" aria-label="Main navigation" className={`${styles.navLinks} ${mobileNav ? styles.navOpen : ''}`}>
             <a href="#inside-bread" onClick={() => setMobileNav(false)}>Experience</a>
             <a href="#playground" onClick={() => setMobileNav(false)}>Try Bread</a>
@@ -152,9 +152,9 @@ export function LandingPreview({ preview = false, liveSearch = false }: { previe
 
       <section className={`${styles.section} ${styles.faq}`} id="questions"><h2>Questions &amp; answers.</h2><div>{faqs.map(([question, answer]) => <details key={question}><summary>{question}<Plus size={18} /></summary><p>{question === 'Is this a live connection to my server?' ? `${liveSearch ? 'Search returns real YouTube and SoundCloud metadata.' : 'The demo uses a small sample catalogue.'} The player is silent and its queue stays in this browser tab. It does not connect to Discord or change any server. Screenshots, stats images and Arcade rounds use sample data.` : answer}</p></details>)}</div></section>
 
-      <section className={styles.closing}><img src="/assets/breadicon.png" alt="" width={64} height={64} loading="lazy" /><h2>Bring Bread to your server.</h2><div><button type="button" className={styles.primary} onClick={() => setModal('invite')}><Plus size={18} />Add to Discord</button><a className={styles.textLink} href="https://github.com/al3ksh/BreadMusic" target="_blank" rel="noreferrer"><Github size={17} />Explore the source <ArrowUpRight size={14} /></a></div></section>
+      <section className={styles.closing}><img src="/assets/breadicon.png?v=4" alt="" width={64} height={64} loading="lazy" /><h2>Bring Bread to your server.</h2><div><button type="button" className={styles.primary} onClick={() => setModal('invite')}><Plus size={18} />Add to Discord</button><a className={styles.textLink} href="https://github.com/al3ksh/BreadMusic" target="_blank" rel="noreferrer"><Github size={17} />Explore the source <ArrowUpRight size={14} /></a></div></section>
 
-      <footer className={styles.footer}><div className={styles.brand}><img src="/assets/breadicon.png" alt="" width={26} height={26} /><span>Bread</span></div><span>&copy; {currentYear} &middot; Made by <a href="https://aleksh.xyz" target="_blank" rel="noreferrer">aleksh</a></span><nav aria-label="Footer"><a href="/license">AGPL-3.0</a><a href="/privacy">Privacy</a><a href="/cookies">Cookies</a><a href="/terms">Terms</a></nav>{preview && <span className={styles.previewStamp}><Monitor size={13} /> Local preview</span>}</footer>
+      <footer className={styles.footer}><div className={styles.brand}><img src="/assets/breadicon.png?v=4" alt="" width={26} height={26} /><span>Bread</span></div><span>&copy; {currentYear} &middot; Made by <a href="https://aleksh.xyz" target="_blank" rel="noreferrer">aleksh</a></span><nav aria-label="Footer"><a href="/license">AGPL-3.0</a><a href="/privacy">Privacy</a><a href="/cookies">Cookies</a><a href="/terms">Terms</a></nav>{preview && <span className={styles.previewStamp}><Monitor size={13} /> Local preview</span>}</footer>
 
       <ScrollToTopNotch hidden={modal !== null} />
       <AddToDiscordModal open={modal === 'invite'} onClose={() => setModal(null)} />

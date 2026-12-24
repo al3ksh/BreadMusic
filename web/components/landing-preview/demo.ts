@@ -35,7 +35,7 @@ export const statsViews = [
   { id: 'rhythm', label: 'Rhythm', description: 'Busiest hours and weekdays', emoji: '🕒' },
   { id: 'arcade', label: 'Arcade', description: 'Games, wins and BREAD', emoji: '🎰' },
 ];
-export const artwork = (track: DemoTrack) => track.artwork || (track.cover ? asset(`${track.cover}.jpg`) : '/assets/breadicon.png');
+export const artwork = (track: DemoTrack) => track.artwork || (track.cover ? asset(`${track.cover}.jpg`) : '/assets/breadicon.png?v=4');
 export const asset = (name: string) => `/assets/landing-preview/${name}`;
 export type DemoCommand = { input: string; name: string; detail: string; option: string; choices?: { value: string; label: string; detail: string }[] };
 export const commands: DemoCommand[] = [

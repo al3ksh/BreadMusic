@@ -117,7 +117,7 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
           onClick={() => router.push('/dashboard')}
           className="flex min-w-0 items-center gap-2.5 rounded-lg px-1 py-1 cursor-pointer"
         >
-          <img src="/assets/breadicon.png?v=3" alt="" className="h-7 w-7 shrink-0 rounded-md object-cover" />
+          <img src="/assets/breadicon.png?v=4" alt="" className="h-7 w-7 shrink-0 rounded-md object-cover" />
           <span className="font-semibold tracking-wide text-text-primary">{botName}</span>
         </button>
         {mobileTitle && (
@@ -149,7 +149,7 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
             className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
           >
             <div className="relative w-8 h-8 rounded-lg shadow-md overflow-hidden shrink-0">
-              <img src="/assets/breadicon.png?v=3" alt="" className="w-full h-full object-cover" />
+              <img src="/assets/breadicon.png?v=4" alt="" className="w-full h-full object-cover" />
             </div>
             <h1 className="font-semibold text-xl tracking-wide text-text-primary">{botName}</h1>
           </button>

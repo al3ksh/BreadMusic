@@ -1,7 +1,7 @@
 import type { PlayerStatus } from '@/lib/api';
 import type { RunnerReport } from '@/components/activity/runner/engine';
 
-const BREAD_ICON_URL = 'https://breadmusic.aleksh.xyz/assets/breadicon.png?v=3';
+const BREAD_ICON_URL = 'https://breadmusic.aleksh.xyz/assets/breadicon.png?v=4';
 const MAX_TEXT_LENGTH = 128;
 
 export type RichPresenceActivity = {

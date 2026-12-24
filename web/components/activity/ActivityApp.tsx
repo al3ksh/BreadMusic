@@ -1813,7 +1813,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
           <p className="activity-intro-eyebrow"><span>Bread</span>Music Activity</p>
           <div className="activity-intro-visual" aria-hidden="true">
             <span className="activity-intro-ring" />
-            <img src="/assets/breadicon.png?v=3" alt="" />
+            <img src="/assets/breadicon.png?v=4" alt="" />
             <div className="activity-intro-wave">
               <i /><i /><i /><i /><i />
             </div>
@@ -1879,7 +1879,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     <main className="activity-shell activity-workspace-shell" data-mini={runUnderWay && !hasTrack && !karaokeEnabled ? 'run' : undefined}>
       <header className="activity-header">
         <button type="button" className="activity-brand" onClick={() => openExternalUrl('https://breadmusic.aleksh.xyz')} aria-label="Open Bread website">
-          <img src="/assets/breadicon.png?v=3" alt="" />
+          <img src="/assets/breadicon.png?v=4" alt="" />
           <div><strong>Bread</strong><span>Music Activity</span></div>
         </button>
         <div className="activity-context">
@@ -1911,7 +1911,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                 <ActivityArtwork src={cover.artwork} />
               </button>
               <div>
-                <div className="activity-mini-brand"><img src="/assets/breadicon.png?v=3" alt="" /><span>{status.paused ? 'Paused' : 'Playing'}</span></div>
+                <div className="activity-mini-brand"><img src="/assets/breadicon.png?v=4" alt="" /><span>{status.paused ? 'Paused' : 'Playing'}</span></div>
                 <strong>{status.currentTrack?.title || 'Nothing is playing'}</strong>
                 <span className="activity-karaoke-author">{onAirLine || status.currentTrack?.author || 'Bread'}</span>
               </div>
@@ -1984,7 +1984,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
         </section>
         ) : (
         <section className="activity-compact-player is-empty">
-          <img src="/assets/breadicon.png?v=3" alt="" />
+          <img src="/assets/breadicon.png?v=4" alt="" />
           <h1>Nothing is playing</h1>
           <p>Open Bread and pick a song</p>
         </section>
@@ -2049,7 +2049,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
 
           <div className="activity-player-main">
             <div className="activity-track-copy">
-              <div className="activity-mini-brand"><img src="/assets/breadicon.png?v=3" alt="" /><span>{status.paused ? 'Paused' : 'Playing'}</span></div>
+              <div className="activity-mini-brand"><img src="/assets/breadicon.png?v=4" alt="" /><span>{status.paused ? 'Paused' : 'Playing'}</span></div>
               <div className="activity-playback-state">
                 <span className={hasTrack && status.paused ? 'paused' : ''}>{hasTrack ? (status.paused ? 'Paused' : 'Now playing') : status.connected ? 'Player idle' : 'Player offline'}</span>
                 {status.autoplay && (
