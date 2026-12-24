@@ -12,7 +12,7 @@ const PLAYBACK_ERROR_TTL_MS = 30_000;
 const AUTOPLAY_NOTICE_COLOR = '#f59e0b';
 const AUTOPLAY_REFRESH_DELAY_MS = 750;
 // How often the progress bar moves while a track plays.
-const PROGRESS_INTERVAL_MS = 15_000;
+const PROGRESS_INTERVAL_MS = 10_000;
 const BUTTONS = {
   PLAY_PAUSE: 'playpause',
   SKIP: 'skip',

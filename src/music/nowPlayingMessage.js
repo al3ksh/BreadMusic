@@ -5,7 +5,6 @@ const { isAutoplayEnabled, getAutoplayNext } = require('./autoplay');
 const { isStreamTrack } = require('./autoplay/normalize');
 const { formatTitleLink, resolveArtwork } = require('./embeds');
 const { playerEmoji } = require('./playerEmojis');
-const { playbackSpeed } = require('./songClock');
 const { formatTrackAuthor, isLocalUploadTrack } = require('./trackLabels');
 const { BRAND_COLORS } = require('../theme');
 
@@ -47,9 +46,7 @@ function timeline(player, track) {
   const position = Math.min(player.position ?? 0, duration || Infinity);
   if (!duration) return formatDuration(position);
   const clock = `${formatDuration(position)} / ${formatDuration(duration)}`;
-  // A clock time reads the same in every Discord language. A relative one arrives translated, in the middle of an English line.
-  const endsAt = Math.round((Date.now() + (duration - position) / playbackSpeed(player)) / 1000);
-  return `${progressBar(position, duration)}\n${clock} · ${player.paused ? 'paused' : `ends at <t:${endsAt}:t>`}`;
+  return `${progressBar(position, duration)}\n${clock}${player.paused ? ' · paused' : ''}`;
 }
 
 function requestedBy(track) {
