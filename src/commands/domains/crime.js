@@ -1,5 +1,6 @@
 // @ts-check
 const { getCrime, OPEN_MS } = require('../../games/crime');
+const { getTown } = require('../../games/town');
 
 const PREFIX = 'crime:';
 /** Where a story reads like it was posted. */
@@ -13,9 +14,13 @@ const RESULTS = [
   { from: 0, emoji: '🤷', name: 'Nothing', color: '#8b84a0' },
   { from: -Infinity, emoji: '🚨', name: 'Busted', color: '#d9483f' },
 ];
+const ALIBI = { emoji: '🧾', name: 'Alibi', color: '#8b84a0' };
 const MIRACLE = { emoji: '🌟', name: 'Miracle', color: '#c3a0ff' };
-/** @param {{ wonder?: boolean, intended: number }} result */
-const howItWent = ({ wonder, intended }) => (wonder ? MIRACLE : RESULTS.find(({ from }) => intended >= from));
+/** @param {{ wonder?: boolean, alibi?: boolean, intended: number }} result */
+const howItWent = ({ wonder, alibi, intended }) => {
+  if (alibi) return ALIBI;
+  return wonder ? MIRACLE : RESULTS.find(({ from }) => intended >= from);
+};
 
 const createCrimeCommands = (context) => {
   const {
@@ -28,6 +33,14 @@ const createCrimeCommands = (context) => {
     BRAND_COLORS,
   } = context;
   const crime = () => context.crime || getCrime();
+  const town = () => context.town || getTown();
+
+  /** Tells the paper, which decides for itself what is worth printing. */
+  function report(interaction, { amount, balance, wonder, text }) {
+    const about = { userId: interaction.user.id, name: interaction.member?.displayName || interaction.user.username };
+    town().record(interaction.guildId, { type: 'crime', ...about, amount, miracle: wonder, line: text });
+    if (balance < 0 && balance - amount >= 0) town().record(interaction.guildId, { type: 'debt', ...about, amount: -balance });
+  }
 
   const whisper = (interaction, content) => interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 
@@ -67,7 +80,9 @@ const createCrimeCommands = (context) => {
     const { emoji, name } = howItWent(result);
     const sum = amount ? `: ${amount > 0 ? '+' : '−'}${Math.abs(amount)} 🍞` : '';
     const have = balance < 0 ? `You are ${-balance} 🍞 in debt, and whatever you earn next goes there first.` : `You have ${balance} 🍞.`;
-    const rest = `${amount !== intended ? 'Nobody will lend you more than that. ' : ''}${have}`;
+    const short = amount !== intended ? 'Nobody will lend you more than that. ' : '';
+    const why = result.alibi ? `Your alibi holds. The ${-intended} 🍞 stays with you, and the alibi is used up. ` : short;
+    const rest = `${why}${have}`;
     return `### ${emoji} ${name}${sum}\n${rest}`;
   }
 
@@ -108,6 +123,7 @@ const createCrimeCommands = (context) => {
           return;
         }
         if (!result.next) {
+          report(interaction, result);
           await interaction.update(ending(result));
           return;
         }

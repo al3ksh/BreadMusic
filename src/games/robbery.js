@@ -3,6 +3,7 @@
 const { FileStore } = require('../state/fileStore');
 const defaultEconomy = require('./economy');
 const defaultBank = require('./bank');
+const { getAlley } = require('./alley');
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -87,7 +88,7 @@ const LINES = {
 };
 
 /**
- * @param {{ store?: any, economy?: any, bank?: any, now?: () => number, random?: () => number }} [options]
+ * @param {{ store?: any, economy?: any, bank?: any, now?: () => number, random?: () => number, alley?: any }} [options]
  */
 function createRobbery({
   store = new FileStore('robbery.json', {}),
@@ -95,6 +96,7 @@ function createRobbery({
   bank = defaultBank,
   now = Date.now,
   random = Math.random,
+  alley,
 } = {}) {
   const read = (userId) => store.get(userId) || {};
   const change = (userId, patch) => store.set(userId, { ...read(userId), ...patch });
@@ -166,9 +168,12 @@ function createRobbery({
   };
 
   function succeed(robberId, victimId) {
-    if (read(victimId).padlock) {
+    const locked = Boolean(read(victimId).padlock);
+    let cut = false;
+    if (locked) {
       change(victimId, { padlock: false });
-      return { outcome: 'lock', amount: 0 };
+      cut = (alley || getAlley()).use(robberId, 'cutters');
+      if (!cut) return { outcome: 'lock', amount: 0 };
     }
     const hand = economy.getBalance(victimId);
     const share = RULES.takeMin + random() * (RULES.takeMax - RULES.takeMin);
@@ -177,7 +182,7 @@ function createRobbery({
     economy.addBalance(robberId, amount);
     change(victimId, { robbedAt: now() });
     change(robberId, { robbedSomebodyAt: now() });
-    return { outcome: 'success', amount };
+    return { outcome: 'success', amount, cut };
   }
 
   function fail(robberId, victimId) {
@@ -197,8 +202,10 @@ function createRobbery({
     const hits = read(robberId).hits || {};
     change(robberId, { triedAt: now(), hits: { ...hits, [victimId]: [...recentHits(robberId, victimId), now()] } });
     const result = random() < allowed.odds ? succeed(robberId, victimId) : fail(robberId, victimId);
-    const line = pick(result.outcome, { robber: `<@${robberId}>`, victim: `<@${victimId}>`, amount: result.amount });
-    return { ok: true, odds: allowed.odds, ...result, line };
+    const values = { robber: `<@${robberId}>`, victim: `<@${victimId}>`, amount: result.amount };
+    const line = pick(result.outcome, values);
+    const cutting = result.cut ? `${values.victim} had a padlock. ${values.robber} had bolt cutters. ` : '';
+    return { ok: true, odds: allowed.odds, ...result, line: `${cutting}${line}` };
   }
 
   /** The robber's own waits, the limit per victim included. A victim's shield is not theirs to lose. */

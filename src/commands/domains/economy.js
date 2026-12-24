@@ -1,6 +1,7 @@
 // @ts-check
 const { getCrime, helperOf } = require('../../games/crime');
 const { PETS } = require('../../games/heistStories');
+const { getAlley } = require('../../games/alley');
 
 const createEconomyCommands = (context) => {
   const {
@@ -17,14 +18,18 @@ const createEconomyCommands = (context) => {
     getLeaderboard,
     BRAND_COLORS,
   } = context;
-  /** What somebody has with them from /crime, and what it is good for in a heist. */
+  /** What somebody has with them from /crime and /alley, and what each thing is good for. */
   function belongings(userId) {
     const things = (context.crime || getCrime()).bag(userId).map(({ id, label, left }) => {
       const helper = PETS[helperOf(id)];
       const stays = left ? ` (${left} more ${left === 1 ? 'story' : 'stories'})` : '';
       return `${helper?.emoji || '▫️'} **${label}**${stays}${helper ? `\n-# In a \`/heist\` it ${helper.does}.` : ''}`;
     });
-    return things.join('\n') || 'Nothing yet. Some `/crime` stories leave you with something, and it helps in a `/heist`.';
+    const bought = (context.alley || getAlley()).held(userId);
+    const all = [...things, ...bought.map(({ emoji, name, does }) => `${emoji} **${name}**\n-# ${does}`)].join('\n');
+    if (!all) return 'Nothing yet. Some `/crime` stories leave you with something, and it helps in a `/heist`.';
+    // Discord refuses a field over 1024 characters, and a full pocket can get there: then the names have to do.
+    return all.length <= 1024 ? all : [...things.map((thing) => thing.split('\n')[0]), ...bought.map(({ emoji, name }) => `${emoji} **${name}**`)].join('\n').slice(0, 1024);
   }
 
   return [

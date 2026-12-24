@@ -1,5 +1,5 @@
 // @ts-check
-// The front page of The Daily Crumb, printed after every heist.
+// The front page of The Daily Crumb, printed after every heist and once a day about the town.
 const { toPng } = require('./toPng');
 const { createCanvas, breadRows, mix } = require('./pixelArt');
 
@@ -51,7 +51,9 @@ function photo(members) {
   c.rect(0, 68, PHOTO.width, 1, '#5b4c39');
   // A big crew stands in two rows, like a school photo.
   const rows = members.length > 6;
-  const scale = members.length > 4 ? 2 : 3;
+  // The daily paper pictures one person, close up and face showing.
+  const portrait = members.length === 1 && members[0].portrait;
+  const scale = portrait ? 5 : members.length > 4 ? 2 : 3;
   const step = (PHOTO.width - PHOTO.edge * 2) / members.length;
   const size = { w: 12 * scale, h: 13 * scale };
   const places = members.map((member, index) => ({
@@ -60,22 +62,28 @@ function photo(members) {
   if (rows) c.rect(0, 48, PHOTO.width, 5, '#6d5c44');
   for (const { member, index, x, y } of places.sort((one, two) => one.y - two.y)) {
     c.rect(x + scale, y + size.h - 1, size.w - scale * 2, 2, '#5b4c39');
-    c.sprite(x, y, breadRows(member.bread || LOOKS[index % LOOKS.length]), { scale, tint: member.jailed ? grey : () => '#2b2119' });
+    c.sprite(x, y, breadRows(member.bread || LOOKS[index % LOOKS.length]), { scale, tint: member.jailed || portrait ? grey : () => '#2b2119' });
     if (member.jailed) {
       for (let bar = x - 1; bar < x + size.w + 2; bar += 5) c.rect(bar, y - 5, 1, size.h + 6, '#3a2e23');
       c.rect(x - 2, y - 6, size.w + 4, 2, '#3a2e23');
       c.rect(x - 2, y + size.h, size.w + 4, 2, '#3a2e23');
-    } else {
+    } else if (!portrait) {
       // A question mark where the face should be.
       const q = ['.QQQ.', 'Q...Q', '...Q.', '..Q..', '.....', '..Q..'];
       c.sprite(x + Math.floor((size.w - 5 * scale) / 2), y + 3 * scale - 1, q, { scale, palette: { Q: '#d9c9a8' } });
     }
   }
+  if (portrait) {
+    // The board people are handed to hold.
+    c.rect(58, 62, 44, 13, '#3a2e23');
+    c.rect(64, 66, 32, 1, '#d9c9a8');
+    c.rect(70, 70, 20, 1, '#d9c9a8');
+  }
   return c;
 }
 
 /**
- * @param {{ paper: { headline: string, sub: string, story: string[], haul: string, advert: string, weather: string, price: string, footer: string, elsewhere: string[] }, members: any[], now?: number }} input
+ * @param {{ paper: { headline: string, sub: string, story: string[], haul: string, advert: string, weather: string, price: string, footer: string, elsewhere: string[], edition?: string, caption?: string }, members: any[], now?: number }} input
  */
 function buildHeistPaperSvg({ paper, members, now = Date.now() }) {
   const day = new Date(now);
@@ -106,12 +114,14 @@ function buildHeistPaperSvg({ paper, members, now = Date.now() }) {
   // Two lines of names once they would not fit next to each other.
   const crowded = members.length > 4;
   const nameSize = crowded ? 15 : 17;
-  const names = members.map((member, index) => line(
+  // A lone portrait has its caption, which names them, where the name would go.
+  const portrait = members.length === 1 && members[0].portrait;
+  const names = portrait ? '' : members.map((member, index) => line(
     truncate(member.name, Math.floor((step * (crowded ? 1.7 : 1)) / (nameSize * 0.72))), 40 + edge + step * (index + 0.5), top + photoHeight + 22 + (crowded && index % 2 ? 20 : 0), nameSize,
     'text-anchor="middle" font-weight="700"',
   )).join('');
   const caught = members.filter(({ jailed }) => jailed).length;
-  const caption = caught === members.length ? 'All of them, last night.' : caught ? 'The caught, and the police drawings of the rest.' : 'The suspects, as the police remember them.';
+  const caption = paper.caption || (caught === members.length ? 'All of them, last night.' : caught ? 'The caught, and the police drawings of the rest.' : 'The suspects, as the police remember them.');
 
   // The article runs down the right side and stops where the advert starts.
   const column = { x: 40 + photoWidth + 30, width: WIDTH - 110 - photoWidth, bottom: HEIGHT - 176 };
@@ -145,8 +155,13 @@ function buildHeistPaperSvg({ paper, members, now = Date.now() }) {
   }
 
   const foot = HEIGHT - 150;
-  const under = (row) => (row < foot - 8 ? line(caption, 40, row, 15, 'font-style="italic"') : '');
-  const advert = wrap(paper.advert, 18, 400).slice(0, 4);
+  const under = (row) => {
+    if (portrait) return line(caption, 40 + photoWidth / 2, top + photoHeight + 22, 16, 'text-anchor="middle" font-style="italic"');
+    return row < foot - 8 ? line(caption, 40, row, 15, 'font-style="italic"') : '';
+  };
+  // A paid notice can be longer than the house adverts, and nobody pays to have it cut short.
+  const advertSize = [18, 16].find((one) => wrap(paper.advert, one, 400).length <= 4) || 14;
+  const advert = wrap(paper.advert, advertSize, 400).slice(0, 4);
   return `<svg width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <pattern id="print" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="0.9" fill="${INK}" opacity="0.16"/></pattern>
@@ -163,7 +178,7 @@ function buildHeistPaperSvg({ paper, members, now = Date.now() }) {
     ${line('WEATHER', 138, 60, 13, 'text-anchor="middle" font-weight="700" letter-spacing="2"')}
     ${wrap(paper.weather, 15, 184).slice(0, 2).map((text, index) => line(text, 138, 81 + index * 19, 15, 'text-anchor="middle" font-style="italic"')).join('')}
     <rect x="${WIDTH - 236}" y="36" width="196" height="76" fill="none" stroke="${INK}" stroke-width="2"/>
-    ${line('LATE EDITION', WIDTH - 138, 60, 13, 'text-anchor="middle" font-weight="700" letter-spacing="2"')}
+    ${line(paper.edition || 'LATE EDITION', WIDTH - 138, 60, 13, 'text-anchor="middle" font-weight="700" letter-spacing="2"')}
     ${line(paper.price, WIDTH - 138, 89, 16, 'text-anchor="middle" font-style="italic"')}
     ${rule(126, 4)}
     ${line(`No. ${issue}`, 40, 150, 15)}
@@ -179,7 +194,7 @@ function buildHeistPaperSvg({ paper, members, now = Date.now() }) {
     ${body.join('')}
     ${rule(foot, 2)}
     <rect x="40" y="${foot + 20}" width="440" height="104" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="6 5"/>
-    ${advert.map((text, index) => line(text, 260, foot + 78 - (advert.length - 1) * 12 + index * 24, 18, 'text-anchor="middle"')).join('')}
+    ${advert.map((text, index) => line(text, 260, foot + 78 - (advert.length - 1) * 12 + index * 24, advertSize, 'text-anchor="middle"')).join('')}
     ${line(paper.haul, 510, foot + 66, Math.min(38, (38 * 640) / widthOf(paper.haul, 38, 0.7)).toFixed(1), 'font-weight="700"')}
     ${line(paper.footer, 510, foot + 100, 17, 'font-style="italic"')}
     <rect width="${WIDTH}" height="${HEIGHT}" fill="url(#fold)"/>

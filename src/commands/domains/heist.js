@@ -4,6 +4,7 @@ const defaultHeist = require('../../games/heist');
 const { ROLES, WIRES, PETS, list, tell } = require('../../games/heistStories');
 const { renderHeistPaper: defaultRender } = require('../../games/heistPaperRenderer');
 const { defaultShop } = require('../../games/shop');
+const { getTown } = require('../../games/town');
 const { getConfig } = require('../../state/guildConfig');
 
 const PREFIX = 'heist:';
@@ -22,6 +23,7 @@ const createHeistCommands = (context) => {
     heist = defaultHeist,
     renderHeistPaper = defaultRender,
     outfitOf = defaultShop.outfit,
+    town = getTown(),
     withMole = (guildId) => getConfig(guildId).heistMole,
     schedule = (run, ms) => setTimeout(run, ms),
     unschedule = clearTimeout,
@@ -47,6 +49,7 @@ const createHeistCommands = (context) => {
     busy: () => 'You are already in a crew somewhere else.',
     short: (until, stake) => `This one takes ${bread(stake)} in hand.${stake > JOBS.quick.stake ? ` A quick job takes only ${bread(JOBS.quick.stake)}.` : ''}`,
     closed: () => 'That crew has already left.',
+    'no-blueprint': () => 'You need a blueprint. Some days `/alley` sells them.',
     in: () => 'That is your job already.',
     full: () => 'The getaway cart is full.',
     'not-host': () => 'Only the person who planned it says when.',
@@ -95,18 +98,22 @@ const createHeistCommands = (context) => {
   // ---- Before it starts -------------------------------------------------------------------
 
   function lobby(crew) {
-    const roster = crew.members.map(({ name, role, pets }) => `${role ? ROLES[role].emoji : '▫️'} ${bold(name)}${pets.map((pet) => ` ${PETS[pet].emoji}`).join('')}`).join('\n');
+    const bringing = crew.members.map((member) => ({ ...member, pets: heist.company(member) }));
+    const roster = bringing.map(({ name, role, pets }) => `${role ? ROLES[role].emoji : '▫️'} ${bold(name)}${pets.map((pet) => ` ${PETS[pet].emoji}`).join('')}`).join('\n');
     const { label: size, stake } = jobOf(crew);
     return message(`${size} is being planned`, [
       `The crew leaves ${stamp(crew.closesAt)}, two to eight people, four or five minutes. **Pick a job to join.** It costs **${bread(stake)}**, and you only see them again if you get away. Get caught and a lawyer takes another **${bread(stake * RULES.lawyer)}**, even if that puts you in debt. How much is inside, nobody knows yet.`,
       Object.values(ROLES).map(({ emoji, label, does }) => `${emoji} **${label}** ${does}`).join('\n'),
       `Crew (${crew.members.length}/${RULES.maxCrew})\n${roster}`,
-      Object.values(PETS).filter((pet) => crew.members.some(({ pets }) => pets.some((id) => PETS[id] === pet)))
-        .map(({ emoji, does }) => `-# ${emoji} from \`/crime\` ${does}.`).join('\n'),
+      Object.values(PETS).filter((pet) => bringing.some(({ pets }) => pets.some((id) => PETS[id] === pet)))
+        .map(({ emoji, does }) => `-# ${emoji} in the crew ${does}.`).join('\n'),
       '-# A few short parts. Each one says what to do next to 👉, and waits until everybody has chosen. No fast fingers needed.',
     ], [
       row(...Object.entries(ROLES).map(([role, { label, emoji }]) => make(`join:${crew.id}:${role}`, label, ButtonStyle.Primary, emoji))),
-      row(make(`go:${crew.id}`, 'Start now', ButtonStyle.Success)),
+      row(
+        make(`go:${crew.id}`, 'Start now', ButtonStyle.Success),
+        make(`peek:${crew.id}`, 'Check the vault', ButtonStyle.Secondary, '🗺️'),
+      ),
     ]);
   }
 
@@ -244,21 +251,22 @@ const createHeistCommands = (context) => {
     ], [...rowsOf(buttons, width), ...(extras.length ? [row(...extras)] : [])]);
   }
 
-  async function ending({ crew, paper }) {
+  async function ending({ crew, paper, printed = crew.game.members }) {
     const { game } = crew;
     const result = (member) => {
       const gain = member.payout - game.stake;
       const bags = member.bags ? ` with ${member.bags} ${member.bags === 1 ? 'bag' : 'bags'}` : '';
       if (member.rescued) return `🎂 ${bold(member.name)} is out, and even.`;
       if (member.payout) return `${ROLES[member.role].emoji} ${bold(member.name)} **+${bread(gain)}**${bags}`;
-      return `🔒 ${bold(member.name)} lost ${bread(game.stake)}${member.bill ? `, and owes a lawyer ${bread(member.bill)}` : ''}`;
+      const lawyer = member.waived ? ', and the lawyer was already paid for, in a car park' : member.bill ? `, and owes a lawyer ${bread(member.bill)}` : '';
+      return `🔒 ${bold(member.name)} lost ${bread(game.stake)}${lawyer}`;
     };
     const made = message(`The heist · ${game.target.name}`, [
       game.last.map((event) => tell(event, bold)).join('\n'),
       game.members.map(result).join('\n'),
     ]);
     try {
-      const image = await renderHeistPaper({ paper, members: game.members.map((member) => ({ ...member, bread: outfitOf(member.userId) })) });
+      const image = await renderHeistPaper({ paper, members: printed.map((member) => ({ ...member, bread: outfitOf(member.userId) })) });
       made.embeds[0].setImage(`attachment://${PAPER}`);
       return { ...made, files: [new AttachmentBuilder(image, { name: PAPER, description: `The Daily Crumb: ${paper.headline}` })] };
     } catch (error) {
@@ -309,9 +317,18 @@ const createHeistCommands = (context) => {
     live.delete(heistId);
     unschedule(run.timer);
     run.dirty = false;
+    const { guildId, channelId, client } = run.interaction;
+    const { game } = result.crew;
+    const [leader] = result.printed || game.members;
+    town.record(guildId, {
+      type: 'heist', userId: leader.userId, name: leader.name, jobLabel: game.target.name, haul: result.haul, crew: game.members.length, ok: result.haul > 0,
+    });
+    // A paid notice gets the advert box of whichever paper comes out first.
+    result.paper.advert = town.nextNotice(guildId) || result.paper.advert;
     const payload = await ending(result);
     await run.showing;
     await put(run, payload, true).catch(() => {});
+    await town.mirrorHeist(client, guildId, channelId, payload);
   }
 
   /** After anything that changed the heist: the next alarm clock, and the picture. The money is already settled. */
@@ -396,6 +413,14 @@ const createHeistCommands = (context) => {
         return;
       }
       await interaction.update(lobby(result.crew)).catch(() => {});
+    },
+    async peek(interaction, heistId) {
+      const result = heist.peek(interaction.guildId, heistId, interaction.user.id);
+      if (!result.ok) {
+        await refuse(interaction, result);
+        return;
+      }
+      await whisper(interaction, `🗺️ You hold the blueprint up to a lamp. **${result.whisper}**`);
     },
     async go(interaction, heistId) {
       const result = await begin(heistId, interaction.user.id);

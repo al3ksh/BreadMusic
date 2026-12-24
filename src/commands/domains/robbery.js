@@ -1,6 +1,7 @@
 // @ts-check
 const { setTimeout: wait } = require('node:timers/promises');
 const defaultRobbery = require('../../games/robbery');
+const { getTown } = require('../../games/town');
 
 const SUSPENSE_MS = 2500;
 
@@ -12,6 +13,7 @@ const createRobberyCommands = (context) => {
     BRAND_COLORS,
     robbery = defaultRobbery,
     sleep = wait,
+    town = getTown(),
   } = context;
   const { RULES } = defaultRobbery;
 
@@ -70,6 +72,12 @@ const createRobberyCommands = (context) => {
       await interaction.deleteReply().catch(() => {});
       await interaction.followUp({ content: refusal(result), flags: MessageFlags.Ephemeral }).catch(() => {});
       return;
+    }
+    if (result.outcome !== 'lock') {
+      const nameOf = (member, { username }) => member?.displayName || username;
+      town.record(guildId, {
+        type: 'robbery', userId: user.id, name: nameOf(interaction.member, user), victimName: nameOf(interaction.options.getMember('target'), target), amount: result.amount, ok: result.outcome === 'success',
+      });
     }
     await sleep(SUSPENSE_MS);
     await interaction.editReply({ embeds: [embed(`${opening(result.odds)}\n\n${result.line}`)], ...quiet }).catch(() => {});

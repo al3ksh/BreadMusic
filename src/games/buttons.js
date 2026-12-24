@@ -175,6 +175,7 @@ async function handleArcadeReplayButton(interaction) {
   recordArcadeGame({
     guildId: interaction.guildId,
     userId: replay.userId,
+    name: interaction.member?.displayName || interaction.user.username,
     game: replay.game,
     outcome: result.isWin ? 'win' : 'loss',
     bet: replay.bet,

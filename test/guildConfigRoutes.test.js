@@ -316,3 +316,20 @@ test('reset restores defaults and caps the player volume to the default limit', 
     assert.equal(player.volume, 100);
   });
 });
+
+test('the town channel is saved, named and checked like the recap channel', async () => {
+  const guildId = `config-guild-${++guildCounter}`;
+  const muted = { id: 'muted', isTextBased: () => true, isSendable: () => false };
+  const guild = makeGuild(guildId, { channels: [muted, textChannel('gazette', 'gazette')] });
+  await withApp({ guilds: [guild], session: makeSession().session }, async ({ url }) => {
+    const route = `${url}/api/guilds/${guildId}/config`;
+    assert.equal(getConfig(guildId).townChannelId, null);
+    assert.equal((await put(route, { townChannelId: 'muted' })).status, 400);
+    assert.equal((await put(route, { townChannelId: 'gazette' })).status, 200);
+    const config = await (await fetch(route)).json();
+    assert.equal(config.townChannelId, 'gazette');
+    assert.equal(config.townChannelName, 'gazette');
+    assert.equal((await put(route, { townChannelId: '' })).status, 200);
+    assert.equal(getConfig(guildId).townChannelId, null);
+  });
+});

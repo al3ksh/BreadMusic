@@ -24,6 +24,7 @@ const { CommandError } = require('../utils/commandError');
  * @property {number} maxQueuedPerUser
  * @property {boolean} heistMole
  * @property {string | null} recapChannelId
+ * @property {string | null} townChannelId
  */
 
 /** @type {GuildConfig} */
@@ -54,6 +55,8 @@ const DEFAULT_CONFIG = {
   heistMole: false,
   // Where the monthly recap card is posted; null keeps it off.
   recapChannelId: null,
+  // Where the daily paper about the town's games is posted; null keeps it off.
+  townChannelId: null,
 };
 
 const DASHBOARD_ACCESS_LEVELS = new Set(['admin', 'mod', 'members']);
@@ -186,6 +189,7 @@ function formatConfig(config) {
     `persistentQueue: ${config.persistentQueue ? 'yes' : 'no'}`,
     `twentyFourSevenChannelId: ${config.twentyFourSevenChannelId ?? 'none'}`,
     `recapChannelId: ${config.recapChannelId ?? 'off'}`,
+    `townChannelId: ${config.townChannelId ?? 'off'}`,
     `defaultVolume: ${config.defaultVolume}`,
     `autoplay: ${config.autoplay ? 'yes' : 'no'}`,
     `activityControl: ${config.activityControl}`,

@@ -83,6 +83,12 @@ const createConfigCommands = (context) => {
               .setDescription('Post a music recap here at the start of every month (turn off in the dashboard).')
               .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
           )
+          .addChannelOption((option) =>
+            option
+              .setName('town_channel')
+              .setDescription('Post a daily paper about the town\'s games and heists here.')
+              .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
+          )
           .addStringOption((option) =>
             option
               .setName('dashboard_access')
@@ -189,6 +195,12 @@ const createConfigCommands = (context) => {
         const channel = interaction.guild.channels.cache.get(recapChannel.id);
         if (!channel?.isTextBased() || !channel.isSendable()) throw new CommandError('Bread cannot post in that channel.');
         updates.recapChannelId = channel.id;
+      }
+      const townChannel = interaction.options.getChannel('town_channel');
+      if (townChannel) {
+        const channel = interaction.guild.channels.cache.get(townChannel.id);
+        if (!channel?.isTextBased() || !channel.isSendable()) throw new CommandError('Bread cannot post in that channel.');
+        updates.townChannelId = channel.id;
       }
       const dashboardAccess = interaction.options.getString('dashboard_access');
       if (dashboardAccess) updates.dashboardAccess = dashboardAccess;

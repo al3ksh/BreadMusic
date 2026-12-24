@@ -67,6 +67,7 @@ const createArcadeCommands = (context) => {
         recordArcadeGame({
           guildId: interaction.guildId,
           userId: interaction.user.id,
+          name: interaction.member?.displayName || interaction.user.username,
           game: 'slots',
           outcome: result.isWin ? 'win' : 'loss',
           bet,
@@ -138,6 +139,7 @@ const createArcadeCommands = (context) => {
         recordArcadeGame({
           guildId: interaction.guildId,
           userId: interaction.user.id,
+          name: interaction.member?.displayName || interaction.user.username,
           game: 'roulette',
           outcome: result.isWin ? 'win' : 'loss',
           bet,
@@ -205,6 +207,7 @@ const createArcadeCommands = (context) => {
         recordArcadeGame({
           guildId: interaction.guildId,
           userId: interaction.user.id,
+          name: interaction.member?.displayName || interaction.user.username,
           game: 'coinflip',
           outcome: result.isWin ? 'win' : 'loss',
           bet,

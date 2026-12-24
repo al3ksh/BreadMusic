@@ -2,6 +2,7 @@
 // Rules of /crime: which story is dealt, what a choice does, and what the player carries afterwards.
 const { FileStore } = require('../state/fileStore');
 const defaultEconomy = require('./economy');
+const { getAlley } = require('./alley');
 const content = require('./crimeStories');
 
 const COOLDOWN_MS = 60 * 60 * 1000;
@@ -14,6 +15,8 @@ const THREAD_CHANCE = 0.5;
 // Somebody with empty hands gets a story that can fill them this often, and those come round again sooner.
 const FIND_CHANCE = 1 / 3;
 const FIND_GAP = 8;
+/** A loss this big is what an alibi is for. */
+const ALIBI_FROM = 100;
 
 function createCrime({
   store = new FileStore('crime.json', {}),
@@ -23,6 +26,7 @@ function createCrime({
   stories = content.STORIES,
   marks = content.MARKS,
   wonders = content.WONDERS,
+  alley = /** @type {any} */ (undefined),
 } = {}) {
   const byId = new Map(stories.map((story) => [story.id, story]));
   const gap = Math.floor(stories.filter((story) => !story.needs).length * REPEAT_GAP);
@@ -157,7 +161,10 @@ function createCrime({
     record.open = null;
     store.set(userId, record);
     let { amount } = outcome;
-    if (amount < 0) amount = 0 - economy.charge(userId, -amount);
+    // An alibi covers a loss worth covering and is not wasted on small change.
+    const alibi = amount <= -ALIBI_FROM && (alley || getAlley()).use(userId, 'alibi');
+    if (alibi) amount = 0;
+    else if (amount < 0) amount = 0 - economy.charge(userId, -amount);
     else if (amount) economy.addBalance(userId, amount);
     const balance = economy.getBalance(userId);
 
@@ -171,6 +178,7 @@ function createCrime({
       wonder: Boolean(outcome.wonder),
       amount,
       intended: outcome.amount,
+      alibi,
       balance,
       carried: carried(record),
     };

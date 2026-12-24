@@ -100,7 +100,7 @@ test('the economy cards use BREAD, the brand colour and grouped numbers', async 
     LISTENING_DAILY_CAP,
     RUN_DAILY_CAP,
     getLeaderboard: () => board,
-    crime: { bag: () => bag },
+    crime: { bag: () => bag }, alley: { held: () => [] },
   }).map((command) => [command.data.name, command]));
 
   const run = async (name, guildName = 'Toast Club') => {

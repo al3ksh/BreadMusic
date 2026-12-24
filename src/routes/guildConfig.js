@@ -152,6 +152,7 @@ function createGuildConfigRouter({
     let twentyFourSevenChannelName = null;
     let playerTextChannelName = null;
     const recapChannelName = guild?.channels.cache.get(config.recapChannelId)?.name ?? null;
+    const townChannelName = guild?.channels.cache.get(config.townChannelId)?.name ?? null;
 
     if (config.djRoleId && guild) {
       const role = guild.roles.cache.get(config.djRoleId);
@@ -190,6 +191,8 @@ function createGuildConfigRouter({
       playerTextChannelName,
       recapChannelId: config.recapChannelId,
       recapChannelName,
+      townChannelId: config.townChannelId,
+      townChannelName,
       defaultVolume: config.defaultVolume,
       autoplay: config.autoplay,
       deezer: getDeezerStatus(),
@@ -229,6 +232,13 @@ function createGuildConfigRouter({
         return res.status(400).json({ error: 'Bread cannot post in the recap channel' });
       }
       updates.recapChannelId = channelId;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, 'townChannelId')) {
+      const channelId = body.townChannelId || null;
+      if (channelId && channelId !== previousConfig.townChannelId && !isUsableTextChannel(guild?.channels?.cache?.get(channelId))) {
+        return res.status(400).json({ error: 'Bread cannot post in the town channel' });
+      }
+      updates.townChannelId = channelId;
     }
     if (typeof body.maxVolume === 'number') updates.maxVolume = Math.max(10, Math.min(500, body.maxVolume));
     if (typeof body.voteSkipPercent === 'number') updates.voteSkipPercent = Math.min(Math.max(body.voteSkipPercent, 0.1), 1);

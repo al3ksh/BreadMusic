@@ -59,10 +59,10 @@ const TARGETS = [
 
 // What is really inside, found out on the way in. `worth` multiplies the money.
 const VAULTS = [
-  { weight: 25, worth: 0.7, texts: ['It is **half empty**. Somebody has been here before you, and they left a thank you note.', 'It is **mostly receipts**. The money has been moved to somewhere safe, which this was not.'] },
-  { weight: 50, worth: 1, texts: ['It is **about what the blueprints said**. For once somebody did their homework.', 'It is **a decent pile**. Nobody whistles, but everybody nods.'] },
-  { weight: 20, worth: 1.6, texts: ['It is **packed**. Payday is tomorrow, and it is all still here.', 'It is **far too much**. Somebody has not been paying their taxes, and tonight that is lovely.'] },
-  { weight: 5, worth: 4, texts: ['Nobody says anything for a while. It is **all of it**. Every secret account in town is in this one room.', 'The torch goes on and everything shines back. **This is the one they make films about.**'] },
+  { weight: 25, worth: 0.7, whisper: 'Half empty. Somebody got there first.', texts: ['It is **half empty**. Somebody has been here before you, and they left a thank you note.', 'It is **mostly receipts**. The money has been moved to somewhere safe, which this was not.'] },
+  { weight: 50, worth: 1, whisper: 'About what the blueprints say. A normal night.', texts: ['It is **about what the blueprints said**. For once somebody did their homework.', 'It is **a decent pile**. Nobody whistles, but everybody nods.'] },
+  { weight: 20, worth: 1.6, whisper: 'Packed. Bring a bigger bag.', texts: ['It is **packed**. Payday is tomorrow, and it is all still here.', 'It is **far too much**. Somebody has not been paying their taxes, and tonight that is lovely.'] },
+  { weight: 5, worth: 4, whisper: 'All of it. Every bit of money in town. Do not miss this one.', texts: ['Nobody says anything for a while. It is **all of it**. Every secret account in town is in this one room.', 'The torch goes on and everything shines back. **This is the one they make films about.**'] },
 ];
 
 const HIDING = [

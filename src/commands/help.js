@@ -82,6 +82,8 @@ const HELP_CATEGORIES = [
       { name: '/crime', value: 'A strange situation with bad options. It can leave you in debt, or with something a heist crew could use.' },
       { name: '/rob', value: 'Join, leave, rob someone who joined, or buy a padlock.' },
       { name: '/heist', value: 'A few minutes, a crew, a job for everybody and one red button nobody may press. Pick how big.' },
+      { name: '/alley', value: 'Three things a day that help with a crime, a robbery or a heist. No receipts.' },
+      { name: '/notice', value: 'Pay for a notice in The Daily Crumb, about yourself or somebody in the robbing game.' },
       { name: '/market', value: 'Trade shares in five bakery companies.' },
       { name: '/lottery', value: 'Buy tickets for the Sunday draw.' },
     ],

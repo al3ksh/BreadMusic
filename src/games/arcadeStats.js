@@ -1,5 +1,9 @@
 // @ts-check
 const { FileStore } = require('../state/fileStore');
+const { getTown } = require('./town');
+
+/** A win this big makes the local paper. */
+const NEWSWORTHY_WIN = 1000;
 
 const arcadeStore = new FileStore('arcade-stats.json', {});
 
@@ -48,8 +52,11 @@ function recordArcadeGame(event) {
   if (event.guildId) {
     const guildKey = `guild:${event.guildId}:${event.userId}`;
     arcadeStore.set(guildKey, applyEvent(normalizeStats(arcadeStore.get(guildKey, null)), event));
+    const won = (event.payout || 0) - (event.bet || 0);
+    if (event.name && won >= NEWSWORTHY_WIN) {
+      getTown().record(event.guildId, { type: 'jackpot', userId: event.userId, name: event.name, game: event.game, amount: won });
+    }
   }
-
 }
 
 function getArcadeStats(userId, guildId = null) {

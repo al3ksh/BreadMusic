@@ -71,6 +71,7 @@ const {
   PAGE_LYRICS_BUTTON_PREFIX,
 } = require('./music/lyricsUi');
 const { createRecapScheduler } = require('./stats/recap');
+const { createTownScheduler } = require('./games/town');
 const { refundOpenStakes, rewardListening } = require('./games/economy');
 const { addListening } = require('./games/bakery');
 const { refundOpenHeists } = require('./games/heist');
@@ -367,6 +368,7 @@ client.once(Events.ClientReady, safeEventHandler('ClientReady', async (readyClie
   });
 
   recaps.run();
+  townPapers.run();
 
   const refundedStakes = refundOpenStakes();
   if (refundedStakes) console.log(`Returned ${refundedStakes} open blackjack bets from the last run.`);
@@ -583,6 +585,12 @@ const listening = createListening({
 listening.run();
 
 const recaps = createRecapScheduler({
+  client,
+  listConfigs,
+  isAllowed: (guildId) => isGuildAllowed(config.guildAccess, guildId),
+});
+
+const townPapers = createTownScheduler({
   client,
   listConfigs,
   isAllowed: (guildId) => isGuildAllowed(config.guildAccess, guildId),
@@ -915,6 +923,7 @@ async function gracefulShutdown(signal) {
   radioNowPlaying.stopAll();
   listening.stop();
   recaps.stop();
+  townPapers.stop();
   alertMonitor?.stop();
   alertMonitor = null;
 
