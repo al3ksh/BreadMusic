@@ -3,6 +3,7 @@
 // the town. Everything stays between the rows of STAGE, so nothing slides under the result below it.
 const { createCanvas, breadRows, mix } = require('./pixelArt');
 const { PALETTE } = require('./breadArt');
+const { readSlots } = require('./arcadeOdds');
 const { canSpell, textWidth, write } = require('./pixelText');
 
 /** One cell, in pixels of the card. */
@@ -216,10 +217,11 @@ function slotsVisual(c, data, accent) {
   c.rect(41, 20, 118, 1, '#a99cf5');
   c.rect(41, 76, 118, 2, '#40358f');
   for (let x = 44, index = 0; x < 157; x += 6, index += 1) c.rect(x, 22, 2, 1, index % 2 ? CREAM : spinning ? AMBER : accent);
+  const paying = spinning ? [] : readSlots(data.symbols).reels;
   data.symbols.forEach((symbol, reel) => {
     const x = 47 + reel * 36;
     const end = REEL.top + REEL.height;
-    const matched = !spinning && data.symbols.filter((other) => other === symbol).length > 1;
+    const matched = paying.includes(reel);
     plate(c, x - 1, REEL.top - 1, REEL.width + 2, REEL.height + 2, CREAM, matched ? accent : INK, matched ? 2 : 1);
     const position = spinning ? data.reels[reel] : REEL_SYMBOLS.indexOf(symbol);
     const near = Math.round(position);

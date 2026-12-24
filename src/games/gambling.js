@@ -1,6 +1,7 @@
 // @ts-check
 const { EmbedBuilder, AttachmentBuilder } = require('discord.js');
 const { getBalance, addBalance, removeBalance, hasBalance, checkGamblingCooldown } = require('./economy');
+const { shortOfBread } = require('./bets');
 const { renderArcadeImage, compactNumber } = require('./arcadeRenderer');
 const { renderSlotsAnimation, renderRouletteAnimation, renderCoinflipAnimation } = require('./arcadeAnimation');
 const {
@@ -9,8 +10,7 @@ const {
   ROULETTE_EVEN_MONEY_MULTIPLIER,
   ROULETTE_GREEN_MULTIPLIER,
   ROULETTE_NUMBER_MULTIPLIER,
-  SLOTS_MULTIPLIERS,
-  SLOTS_PAIR_MULTIPLIER,
+  readSlots,
   SLOTS_SYMBOLS,
   roundExpectedPayout,
 } = require('./arcadeOdds');
@@ -36,25 +36,14 @@ function playSlots(userId, bet) {
   }
 
   if (!hasBalance(userId, bet)) {
-    return { success: false, error: 'You don\'t have enough 🍞!' };
+    return { success: false, error: shortOfBread(userId) };
   }
 
   removeBalance(userId, bet);
   const result = spinSlots();
-  const resultKey = result.join('');
-
-  let winnings = 0;
-  let multiplier = 0;
-
-  if (SLOTS_MULTIPLIERS[resultKey]) {
-    multiplier = SLOTS_MULTIPLIERS[resultKey];
-    winnings = bet * multiplier;
-    addBalance(userId, winnings);
-  } else if (result[0] === result[1] || result[1] === result[2] || result[0] === result[2]) {
-    multiplier = SLOTS_PAIR_MULTIPLIER;
-    winnings = roundExpectedPayout(bet * multiplier);
-    addBalance(userId, winnings);
-  }
+  const { multiplier } = readSlots(result);
+  const winnings = roundExpectedPayout(bet * multiplier);
+  if (winnings > 0) addBalance(userId, winnings);
 
   return {
     success: true,
@@ -73,7 +62,7 @@ function playRoulette(userId, bet, betType, number = null) {
   }
 
   if (!hasBalance(userId, bet)) {
-    return { success: false, error: 'You don\'t have enough 🍞!' };
+    return { success: false, error: shortOfBread(userId) };
   }
 
   removeBalance(userId, bet);
@@ -132,7 +121,7 @@ function playCoinflip(userId, bet, choice) {
   }
 
   if (!hasBalance(userId, bet)) {
-    return { success: false, error: 'You don\'t have enough 🍞!' };
+    return { success: false, error: shortOfBread(userId) };
   }
 
   removeBalance(userId, bet);

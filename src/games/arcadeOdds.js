@@ -7,12 +7,24 @@ const SLOTS_MULTIPLIERS = {
   '💎💎💎': 10,
   '7️⃣7️⃣7️⃣': 25,
 };
-const SLOTS_PAIR_MULTIPLIER = 1.25;
+const SLOTS_PAIR_MULTIPLIER = 1.5;
 const COINFLIP_WIN_CHANCE = 0.48;
 const COINFLIP_MULTIPLIER = 2;
 const ROULETTE_EVEN_MONEY_MULTIPLIER = 2;
 const ROULETTE_GREEN_MULTIPLIER = 35;
 const ROULETTE_NUMBER_MULTIPLIER = 35;
+
+/**
+ * Three of a kind pays by symbol. Two pay only when they sit next to each other.
+ * @param {string[]} symbols
+ * @returns {{ multiplier: number, reels: number[] }} What the bet is multiplied by, and the reels that earned it.
+ */
+function readSlots([left, middle, right]) {
+  if (left === middle && middle === right) return { multiplier: SLOTS_MULTIPLIERS[left + middle + right], reels: [0, 1, 2] };
+  if (left === middle) return { multiplier: SLOTS_PAIR_MULTIPLIER, reels: [0, 1] };
+  if (middle === right) return { multiplier: SLOTS_PAIR_MULTIPLIER, reels: [1, 2] };
+  return { multiplier: 0, reels: [] };
+}
 
 function roundExpectedPayout(value, random = Math.random) {
   const base = Math.floor(value);
@@ -21,15 +33,10 @@ function roundExpectedPayout(value, random = Math.random) {
 }
 
 function calculateFixedOddsRtp() {
-  const symbolCount = SLOTS_SYMBOLS.length;
-  const slotsOutcomes = symbolCount ** 3;
-  const tripleReturn = Object.values(SLOTS_MULTIPLIERS)
-    .reduce((total, multiplier) => total + multiplier, 0) / slotsOutcomes;
-  const exactPairOutcomes = symbolCount * (symbolCount - 1) * 3;
-  const pairReturn = (exactPairOutcomes * SLOTS_PAIR_MULTIPLIER) / slotsOutcomes;
+  const spins = SLOTS_SYMBOLS.flatMap((left) => SLOTS_SYMBOLS.flatMap((middle) => SLOTS_SYMBOLS.map((right) => [left, middle, right])));
 
   return {
-    slots: tripleReturn + pairReturn,
+    slots: spins.reduce((total, spin) => total + readSlots(spin).multiplier, 0) / spins.length,
     coinflip: COINFLIP_WIN_CHANCE * COINFLIP_MULTIPLIER,
     rouletteEvenMoney: (18 / 37) * ROULETTE_EVEN_MONEY_MULTIPLIER,
     rouletteGreen: (1 / 37) * ROULETTE_GREEN_MULTIPLIER,
@@ -43,9 +50,8 @@ module.exports = {
   ROULETTE_EVEN_MONEY_MULTIPLIER,
   ROULETTE_GREEN_MULTIPLIER,
   ROULETTE_NUMBER_MULTIPLIER,
-  SLOTS_MULTIPLIERS,
-  SLOTS_PAIR_MULTIPLIER,
   SLOTS_SYMBOLS,
   calculateFixedOddsRtp,
+  readSlots,
   roundExpectedPayout,
 };
