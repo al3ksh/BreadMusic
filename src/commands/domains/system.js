@@ -1,6 +1,6 @@
 // @ts-check
 const { AttachmentBuilder } = require('discord.js');
-const defaultShop = require('../../games/shop');
+const { defaultShop } = require('../../games/shop');
 const { renderPingImage: defaultRender, tierOf } = require('../../games/pingRenderer');
 
 const createSystemCommands = (context) => {

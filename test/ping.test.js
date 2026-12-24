@@ -50,6 +50,12 @@ test('/ping sends the picture with the numbers read out', async () => {
   assert.equal((await renderPingImage({ latency: 90 })).subarray(1, 4).toString(), 'PNG');
 });
 
+test('/ping draws the bread somebody really wears, with nothing stood in for the shop', async () => {
+  const [card] = await run({ outfitOf: undefined });
+  assert.equal(card.content, '');
+  assert.equal(card.files[0].attachment.subarray(1, 4).toString(), 'PNG');
+});
+
 test('/ping still answers when the picture cannot be drawn', async (t) => {
   t.mock.method(console, 'warn', () => {});
   assert.deepEqual(await run({ renderPingImage: async () => { throw new Error('no sharp'); } }), ['Pong! 162 ms there and back, heartbeat 41 ms.']);
