@@ -248,3 +248,17 @@ test('Ctrl+A selects the search text even when the host swallows the native shor
   expect(await press({ ctrlKey: true })).toBe('some long link');
   expect(await press({ ctrlKey: true, altKey: true })).toBe('');
 });
+
+test('a tap while the loading screen is still fading reaches the panel', async ({ page }) => {
+  await page.goto('/activity/demo');
+  // Holds the fade open so that the tap lands in the middle of it.
+  await page.addStyleTag({ content: '::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 6s !important; }' });
+  const queue = page.getByRole('button', { name: /^Queue/ }).first();
+  await queue.waitFor();
+  const box = (await queue.boundingBox())!;
+  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('activity-vt'))).toBe(true);
+  await page.waitForTimeout(200);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByRole('complementary', { name: 'queue panel' })).toBeVisible({ timeout: 2500 });
+  await expect(page.locator('html')).not.toHaveClass(/activity-vt/);
+});

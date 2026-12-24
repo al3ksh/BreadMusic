@@ -147,6 +147,26 @@ const INTRO_STEPS: Record<string, number> = {
   'Checking server access...': 4,
 };
 
+// While a view transition runs the browser hands every tap to <html>, so one made during the fade
+// would be lost. It ends the fade instead and lands on whatever is under the finger.
+function letTapsThrough(transition: ViewTransition) {
+  const root = document.documentElement;
+  const onClick = (event: MouseEvent) => {
+    if (event.target !== root) return;
+    stop();
+    transition.skipTransition();
+    transition.finished.finally(() => requestAnimationFrame(() => {
+      const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('button, a, input, [role="button"]');
+      if (target instanceof HTMLInputElement) target.focus();
+      else target?.click();
+    }));
+  };
+  const stop = () => root.removeEventListener('click', onClick);
+  root.addEventListener('click', onClick);
+  // A tap that began in the last frames of the fade is only reported once it is over.
+  transition.finished.finally(() => window.setTimeout(stop, 400));
+}
+
 // Entrance animations the karaoke and game morphs replace (see .activity-vt-karaoke and
 // .activity-vt-game in globals.css).
 const STAGE_ENTRANCES = new Set([
@@ -612,6 +632,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
             });
           });
           transition.finished.finally(() => root.classList.remove('activity-vt'));
+          letTapsThrough(transition);
         } else {
           setPhase('ready');
           setMessage('');
