@@ -147,8 +147,10 @@ function createPlayerRouter(deps) {
     const action = req.params.action;
     let player = client.lavalink?.players?.get(guildId);
     const guild = client.guilds.cache.get(guildId);
-    const releaseAction = await acquireGuildMutex(guildId);
-    res.once('finish', () => broadcastPlayerUpdate(guildId));
+    // A search changes nothing in the player, so it neither waits for other actions nor holds them up.
+    const changesPlayer = action !== 'search';
+    const releaseAction = changesPlayer ? await acquireGuildMutex(guildId) : () => {};
+    if (changesPlayer) res.once('finish', () => broadcastPlayerUpdate(guildId));
 
     try {
       const guildConfig = getConfig(guildId);

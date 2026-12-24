@@ -163,6 +163,29 @@ test('actions sent without a JSON body are refused as bad input, not crashed on'
   });
 });
 
+test('a search runs while another player action holds the lock, and tells nobody about it', async () => {
+  let updates = 0;
+  const deps = {
+    acquireGuildMutex: () => new Promise(() => {}),
+    broadcastPlayerUpdate: () => { updates += 1; },
+    getUsableNode: () => ({ search: async () => ({ loadType: 'search', tracks: [track('Found')] }) }),
+    applyPreferredSource: (query) => `ytsearch:${query}`,
+    playerSearchCache: new Map(),
+    prunePlayerSearchCache: () => {},
+    playerPlaylistMaxTracks: 500,
+    playerSearchCacheTtlMs: 1000,
+    extractArtwork: () => null,
+    normalizeSourceName: () => 'youtube',
+    getTrackCapabilityMetadata: () => ({}),
+  };
+  await withPlayerApp({ deps }, async ({ post }) => {
+    const response = await post('search', { query: 'found' }, { signal: AbortSignal.timeout(3000) });
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.body.tracks.map((found) => found.title), ['Found']);
+  });
+  assert.equal(updates, 0);
+});
+
 test('pause, resume and toggle only change what needs changing, then save', async () => {
   await withPlayerApp({}, async ({ post, player, calls }) => {
     await post('resume', {});

@@ -1,8 +1,9 @@
 import { Check, ListMusic, Plus, Search, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ActivityArtwork, ActivitySpinner } from '@/components/activity/ActivityArtwork';
-import type { LibrarySearch, LibrarySearchTrack } from '@/components/activity/ActivityLibraryPanel';
+import type { LibrarySearch } from '@/components/activity/ActivityLibraryPanel';
+import { useTrackSearch } from '@/components/activity/useTrackSearch';
 
 type ActivityPlaylistAddProps = {
   search: LibrarySearch;
@@ -15,8 +16,6 @@ type ActivityPlaylistAddProps = {
   onClose: () => void;
 };
 
-const DEBOUNCE_MS = 800;
-
 function formatMs(value: number) {
   const seconds = Math.max(0, Math.floor(value / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -24,41 +23,15 @@ function formatMs(value: number) {
 
 /** Finds songs and puts them straight into the open playlist, without touching the queue. */
 export function ActivityPlaylistAdd({ search, saved, hasTrack, busy, onAdd, onAddCurrent, onClose }: ActivityPlaylistAddProps) {
-  const [query, setQuery] = useState('');
-  const [sent, setSent] = useState<{ text: string } | null>(null);
-  const [result, setResult] = useState<{ query: string; tracks: LibrarySearchTrack[]; playlist: boolean; error?: string } | null>(null);
+  const { query, setQuery, submit: searchNow, pending: searching, data, error } = useTrackSearch(search);
   const [adding, setAdding] = useState<string | null>(null);
 
   const text = query.trim();
-  useEffect(() => {
-    if (!text) return undefined;
-    const timer = window.setTimeout(() => setSent((last) => (last?.text === text ? last : { text })), DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [text]);
+  const tracks = data?.tracks ?? [];
 
-  useEffect(() => {
-    if (!sent) return undefined;
-    const controller = new AbortController();
-    search(sent.text, controller.signal)
-      .then(({ tracks, playlist }) => {
-        if (!controller.signal.aborted) setResult({ query: sent.text, tracks: tracks ?? [], playlist: Boolean(playlist) });
-      })
-      .catch((cause) => {
-        if (controller.signal.aborted) return;
-        setResult({ query: sent.text, tracks: [], playlist: false, error: cause instanceof Error && cause.message ? cause.message : 'Search failed. Try again.' });
-      });
-    return () => controller.abort();
-  }, [search, sent]);
-
-  const searching = Boolean(text) && Boolean(sent) && result?.query !== sent?.text;
-  const shown = text ? result : null;
-
-  // Enter searches at once, and asks again after a failure.
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!text || (sent?.text === text && !result?.error)) return;
-    setResult(null);
-    setSent({ text });
+    searchNow();
   };
 
   const add = async (uri: string) => {
@@ -82,6 +55,8 @@ export function ActivityPlaylistAdd({ search, saved, hasTrack, busy, onAdd, onAd
           }}
           placeholder="Search for a song or paste a link"
           aria-label="Search for songs to add"
+          enterKeyHint="search"
+          autoComplete="off"
           maxLength={500}
         />
         <button type="button" onClick={onClose} aria-label="Close search" title="Close"><X size={16} /></button>
@@ -93,15 +68,15 @@ export function ActivityPlaylistAdd({ search, saved, hasTrack, busy, onAdd, onAd
         </button>
       )}
 
-      {shown?.playlist && <p className="activity-library-hint">This link is a whole playlist. To save all of it, go back to the library and choose Import.</p>}
-      {shown?.error && <p className="activity-library-hint" role="status">{shown.error}</p>}
-      {shown && !shown.error && shown.tracks.length === 0 && !searching && (
+      {Boolean(data?.playlist) && <p className="activity-library-hint">This link is a whole playlist. To save all of it, go back to the library and choose Import.</p>}
+      {!searching && error && <p className="activity-library-hint" role="status">{error}</p>}
+      {data && tracks.length === 0 && !searching && (
         <p className="activity-library-hint" role="status">Nothing found. Try another title or artist.</p>
       )}
 
-      {shown && shown.tracks.length > 0 && (
-        <div className="activity-playlist-rows" role="group" aria-label="Search results">
-          {shown.tracks.map((track, index) => {
+      {tracks.length > 0 && (
+        <div className={`activity-playlist-rows${searching ? ' is-stale' : ''}`} role="group" aria-label="Search results">
+          {tracks.map((track, index) => {
             const has = Boolean(track.uri && saved.has(track.uri));
             return (
               <div className="activity-playlist-row is-result" key={`${track.uri}-${index}`}>

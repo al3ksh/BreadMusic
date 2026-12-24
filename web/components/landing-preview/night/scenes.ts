@@ -51,7 +51,7 @@ const WIDE: Record<SceneId, Look> = {
 };
 
 const NARROW: Partial<Record<SceneId, Partial<Look>>> = {
-  hero: { x: 0.68, y: 0.235, size: 0.46, moonX: 0.2, moonY: 0.17, staffY: 0.5, swing: 0.05 },
+  hero: { x: 0.68, y: 0.235, size: 0.46, moonX: 0.2, moonY: 0.17, staffY: 0.38, swing: 0.05 },
   show: { x: 0.9, y: 0.12, size: 0.17, staff: 0.25, moon: 0 },
   queue: { x: 0.92, y: 0.08, size: 0.17, staff: 0.25, moon: 0 },
   lyrics: { x: 0.8, y: 0.8, size: 0.26, moon: 0 },

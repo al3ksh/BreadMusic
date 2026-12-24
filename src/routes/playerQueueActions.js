@@ -14,6 +14,7 @@ function createQueueActions({
   playerPlaylistMaxTracks,
   playerPlaylistCacheTtlMs,
   playerSearchCacheTtlMs,
+  playerEmptySearchCacheTtlMs = playerSearchCacheTtlMs,
   applyPreferredSource,
   classifyPlaybackError,
   describeSearchFailure,
@@ -88,7 +89,7 @@ function createQueueActions({
         playlist,
         playlistTracks: result?.playlist ? loadedTracks : null,
         origin: searchOrigin,
-        expiresAt: Date.now() + (playlist ? playerPlaylistCacheTtlMs : playerSearchCacheTtlMs),
+        expiresAt: Date.now() + (playlist ? playerPlaylistCacheTtlMs : tracks.length ? playerSearchCacheTtlMs : playerEmptySearchCacheTtlMs),
       });
       prunePlayerSearchCache();
       return res.json({ success: true, tracks, playlist });

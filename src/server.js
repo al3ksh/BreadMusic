@@ -126,17 +126,19 @@ const {
 const ACTIVITY_ARTWORK_MAX_BYTES = 6 * 1024 * 1024;
 const ACTIVITY_TOKEN_RATE_LIMIT = createFixedWindowRateLimiter({ windowMs: 60_000, max: 10 });
 const ACTIVITY_ARTWORK_RATE_LIMIT = createFixedWindowRateLimiter({ windowMs: 60_000, max: 120 });
+// Searching while typing comes in bursts, so it is counted over a window instead of spaced out.
+const DASHBOARD_SEARCH_RATE_LIMIT = createFixedWindowRateLimiter({ windowMs: 10_000, max: 15 });
 
 const FILTER_PRESET_CHOICES = SOUND_PRESET_CHOICES;
 
 const DASHBOARD_ACTION_INTERVAL_MS = 250;
-const DASHBOARD_SEARCH_INTERVAL_MS = 750;
 const DASHBOARD_JOIN_INTERVAL_MS = 750;
 const ACTIVITY_VOICE_RECONNECT_DELAY_MS = 250;
 const ACTIVITY_VOICE_READY_TIMEOUT_MS = 5_000;
 const dashboardActionTimestamps = new Map();
 const playerSearchCache = new Map();
-const PLAYER_SEARCH_CACHE_TTL_MS = 10_000;
+const PLAYER_SEARCH_CACHE_TTL_MS = 5 * 60_000;
+const PLAYER_EMPTY_SEARCH_CACHE_TTL_MS = 10_000;
 const PLAYER_PLAYLIST_CACHE_TTL_MS = 2 * 60_000;
 const PLAYER_SEARCH_CACHE_MAX_ENTRIES = 200;
 const PLAYER_PLAYLIST_CACHE_MAX_TRACKS = 5_000;
@@ -418,12 +420,14 @@ function createApiServer(client) {
 
     const now = Date.now();
     const action = req.params.action || '';
-    const scope = action === 'search' ? 'search' : action === 'join' ? 'join' : 'action';
-    const intervalMs = scope === 'search'
-      ? DASHBOARD_SEARCH_INTERVAL_MS
-      : scope === 'join'
-        ? DASHBOARD_JOIN_INTERVAL_MS
-        : DASHBOARD_ACTION_INTERVAL_MS;
+    if (action === 'search') {
+      const limit = DASHBOARD_SEARCH_RATE_LIMIT.check(`${userId}:${guildId}`, now);
+      if (limit.allowed) return next();
+      res.set('Retry-After', (limit.retryAfterMs / 1000).toFixed(2));
+      return res.status(429).json({ error: 'Too many searches at once. Try again in a few seconds.' });
+    }
+    const scope = action === 'join' ? 'join' : 'action';
+    const intervalMs = scope === 'join' ? DASHBOARD_JOIN_INTERVAL_MS : DASHBOARD_ACTION_INTERVAL_MS;
     const key = `${userId}:${guildId}:${scope}`;
     const last = dashboardActionTimestamps.get(key) || 0;
     const diff = now - last;
@@ -553,6 +557,7 @@ function createApiServer(client) {
     playerPlaylistMaxTracks: PLAYER_PLAYLIST_MAX_TRACKS,
     playerPlaylistCacheTtlMs: PLAYER_PLAYLIST_CACHE_TTL_MS,
     playerSearchCacheTtlMs: PLAYER_SEARCH_CACHE_TTL_MS,
+    playerEmptySearchCacheTtlMs: PLAYER_EMPTY_SEARCH_CACHE_TTL_MS,
     applyPreferredSource,
     classifyPlaybackError,
     describeSearchFailure,

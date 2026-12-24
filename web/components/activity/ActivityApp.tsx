@@ -46,10 +46,11 @@ import { ActivityHistoryPanel } from '@/components/activity/ActivityHistoryPanel
 import { ActivityQueuePanel } from '@/components/activity/ActivityQueuePanel';
 import { ActivitySearchPanel } from '@/components/activity/ActivitySearchPanel';
 import { ActivityRadioPanel } from '@/components/activity/ActivityRadioPanel';
-import type { LibraryEntry, LibrarySearch, LibraryTrackMode, RadioStation } from '@/components/activity/ActivityLibraryPanel';
+import type { LibraryEntry, LibraryTrackMode, RadioStation } from '@/components/activity/ActivityLibraryPanel';
 import { ActivityLyricsPanel } from '@/components/activity/ActivityLyricsPanel';
 import { ActivitySoundPanel } from '@/components/activity/ActivitySoundPanel';
 import { ActivityLibraryPanel } from '@/components/activity/ActivityLibraryPanel';
+import { useTrackSearch } from '@/components/activity/useTrackSearch';
 import { createRunnerBoard } from '@/lib/activity/runnerBoard';
 import { activityRequest } from '@/lib/activity/transport';
 import { buildActivityRichPresence, type GameReport, type RichPresenceActivity } from '@/lib/activity/richPresence';
@@ -253,9 +254,6 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   const seekRollbackRef = useRef<PlayerClock | null>(null);
   const noticeIdRef = useRef(0);
   const lastServerNoticeIdRef = useRef<string | null>(null);
-  const searchAbortRef = useRef<AbortController | null>(null);
-  const searchDebounceTimerRef = useRef<number | null>(null);
-  const lastSearchRef = useRef<{ query: string; at: number } | null>(null);
   const lastRichPresenceRef = useRef('');
   const richPresenceSentAtRef = useRef(0);
   /** How the game is going, while it is open. */
@@ -297,11 +295,6 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   const [drawerDragging, setDrawerDragging] = useState(false);
   /** Where along the bar the pointer is, from 0 to 1. */
   const [seekPreview, setSeekPreview] = useState<number | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<SearchTrack[]>([]);
-  const [searchPlaylist, setSearchPlaylist] = useState<SearchPlaylist | null>(null);
-  const [searching, setSearching] = useState(false);
-  const [searchCompletedQuery, setSearchCompletedQuery] = useState('');
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [lyrics, setLyrics] = useState<LyricsResult | null>(null);
@@ -832,7 +825,6 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     if (controlFeedbackTimerRef.current) window.clearTimeout(controlFeedbackTimerRef.current);
     if (volumeCommitTimerRef.current) window.clearTimeout(volumeCommitTimerRef.current);
     if (seekCommitTimerRef.current) window.clearTimeout(seekCommitTimerRef.current);
-    if (searchDebounceTimerRef.current) window.clearTimeout(searchDebounceTimerRef.current);
   }, []);
 
   useEffect(() => {
@@ -1064,9 +1056,12 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
       : {});
   }, [activityFetch, guildId]);
 
-  const searchForLibrary = useCallback<LibrarySearch>((query, signal) => (
-    activityFetch(`/api/guilds/${guildId}/player/search`, { method: 'POST', body: JSON.stringify({ query }), signal })
+  const searchTracks = useCallback((query: string, signal: AbortSignal) => (
+    activityFetch<{ tracks?: SearchTrack[]; playlist?: SearchPlaylist | null }>(`/api/guilds/${guildId}/player/search`, { method: 'POST', body: JSON.stringify({ query }), signal })
   ), [activityFetch, guildId]);
+  const musicSearch = useTrackSearch(searchTracks);
+  const clearSearch = musicSearch.clear;
+  const searchPlaylist = musicSearch.data?.playlist ?? null;
 
   const playLibrary = useCallback(async (playlistId: string, shuffle: boolean, fromKey?: string) => {
     if (!guildId) return false;
@@ -1225,76 +1220,6 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     setVolumeDraft(null);
   }, [status.volume, volumeDraft]);
 
-  const handleSearch = useCallback(async (queryOverride?: string) => {
-    const query = (queryOverride ?? searchQuery).trim();
-    if (!query || !guildId) return;
-    const now = Date.now();
-    if (lastSearchRef.current?.query === query && now - lastSearchRef.current.at < 900) return;
-    lastSearchRef.current = { query, at: now };
-    searchAbortRef.current?.abort();
-    const controller = new AbortController();
-    searchAbortRef.current = controller;
-    setSearching(true);
-    setSearchPlaylist(null);
-    setSearchCompletedQuery('');
-    try {
-      const result = await activityFetch<{ tracks: SearchTrack[]; playlist?: SearchPlaylist | null }>(`/api/guilds/${guildId}/player/search`, {
-        method: 'POST',
-        body: JSON.stringify({ query }),
-        signal: controller.signal,
-      });
-      if (!controller.signal.aborted) {
-        setSearchResults(result.tracks || []);
-        setSearchPlaylist(result.playlist || null);
-        setSearchCompletedQuery(query);
-      }
-    } catch (error) {
-      if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) return;
-      setSearchResults([]);
-      setSearchPlaylist(null);
-      setSearchCompletedQuery('');
-      notify(error instanceof Error ? error.message : 'Search failed', 'error');
-    } finally {
-      if (searchAbortRef.current === controller) {
-        searchAbortRef.current = null;
-        setSearching(false);
-      }
-    }
-  }, [activityFetch, guildId, notify, searchQuery]);
-
-  const submitSearch = useCallback(() => {
-    if (searchDebounceTimerRef.current) {
-      window.clearTimeout(searchDebounceTimerRef.current);
-      searchDebounceTimerRef.current = null;
-    }
-    const query = searchQuery.trim();
-    if (!searching && query && searchCompletedQuery !== query) handleSearch(query);
-  }, [handleSearch, searchCompletedQuery, searchQuery, searching]);
-
-  useEffect(() => {
-    if (activePanel !== 'search') return;
-    const query = searchQuery.trim();
-    if (!query) {
-      searchAbortRef.current?.abort();
-      searchAbortRef.current = null;
-      setSearchResults([]);
-      setSearchPlaylist(null);
-      setSearching(false);
-      setSearchCompletedQuery('');
-      return;
-    }
-    searchDebounceTimerRef.current = window.setTimeout(() => {
-      searchDebounceTimerRef.current = null;
-      handleSearch(query);
-    }, 1000);
-    return () => {
-      if (searchDebounceTimerRef.current) window.clearTimeout(searchDebounceTimerRef.current);
-      searchDebounceTimerRef.current = null;
-      searchAbortRef.current?.abort();
-      searchAbortRef.current = null;
-    };
-  }, [activePanel, handleSearch, searchQuery]);
-
   const currentTrackUri = status.currentTrack?.uri || '';
   const loadLyrics = useCallback(async () => {
     if (!guildId || !currentTrackUri) return;
@@ -1440,11 +1365,10 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     const message = mode === 'now' || startsPlayback ? 'Playing now' : mode === 'next' ? 'Up next' : 'Added to queue';
     notify(`${message}: ${track.title}`, 'success');
     if (mode === 'now' || startsPlayback) {
-      setSearchResults([]);
-      setSearchQuery('');
+      clearSearch();
       closePanel();
     }
-  }, [channelId, closePanel, notify, playerAction, status.currentTrack]);
+  }, [channelId, clearSearch, closePanel, notify, playerAction, status.currentTrack]);
 
   const addSearchPlaylist = useCallback(async () => {
     if (!searchPlaylist) return;
@@ -1458,11 +1382,9 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
       `${status.currentTrack ? 'Added to queue' : 'Playing'}: ${searchPlaylist.name} (${added.count ?? searchPlaylist.trackCount} tracks${leftOut})`,
       'success',
     );
-    setSearchResults([]);
-    setSearchPlaylist(null);
-    setSearchQuery('');
+    clearSearch();
     closePanel();
-  }, [channelId, closePanel, notify, playerAction, searchPlaylist, status.currentTrack]);
+  }, [channelId, clearSearch, closePanel, notify, playerAction, searchPlaylist, status.currentTrack]);
 
   const canDj = capabilities?.canControlPlayer === true;
   const soundCustomized = Boolean(status.sound && (status.sound.preset || status.sound.speed !== 1 || status.sound.pitch !== 1 || status.sound.eq.some((gain) => gain !== 0)));
@@ -2266,15 +2188,9 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                     canQueue={canQueue}
                     hasTrack={hasTrack}
                     actionBusy={actionBusy}
-                    searchQuery={searchQuery}
-                    searching={searching}
-                    searchPlaylist={searchPlaylist}
-                    searchResults={searchResults}
-                    searchCompletedQuery={searchCompletedQuery}
+                    search={musicSearch}
                     uploadFile={uploadFile}
                     uploading={uploading}
-                    onQueryChange={setSearchQuery}
-                    submitSearch={submitSearch}
                     handleUploadSelection={handleUploadSelection}
                     handleUpload={handleUpload}
                     addSearchPlaylist={addSearchPlaylist}
@@ -2318,7 +2234,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                     hasTrack={hasTrack}
                     refreshKey={libraryRefreshKey}
                     request={libraryRequest}
-                    search={searchForLibrary}
+                    search={searchTracks}
                     canDj={canDj}
                     onPlay={playLibrary}
                     onPlayTrack={playLibraryTrack}

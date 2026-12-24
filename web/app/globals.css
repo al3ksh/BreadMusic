@@ -2230,6 +2230,62 @@ html.activity-vt-outage::view-transition-new(root) {
   opacity: 0.4;
 }
 
+.activity-search-box .activity-search-clear {
+  width: 32px;
+  height: 32px;
+  margin-right: -6px;
+  border-radius: 6px;
+}
+
+/* The answer before this one, until the new one lands. */
+.activity-search-results,
+.activity-playlist-rows {
+  transition: opacity 160ms ease;
+}
+
+.activity-search-results.is-stale,
+.activity-playlist-rows.is-stale {
+  opacity: 0.55;
+}
+
+.activity-search-ghost {
+  display: grid;
+  min-height: 62px;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  border-radius: 11px;
+}
+
+.activity-search-ghost i,
+.activity-search-ghost b {
+  display: block;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 6px;
+}
+
+.activity-search-ghost i { height: 44px; }
+.activity-search-ghost b { width: 62%; height: 11px; }
+.activity-search-ghost b + b { width: 34%; height: 9px; margin-top: 8px; }
+.activity-search-ghost:nth-child(even) b { width: 48%; }
+.activity-search-ghost:nth-child(even) b + b { width: 27%; }
+
+.activity-search-retry {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 7px;
+  margin-top: 5px;
+  padding: 0 13px;
+  color: #dcd9fb;
+  background: rgba(90, 84, 148, 0.28);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
 .activity-upload-row {
   display: flex;
   min-width: 0;

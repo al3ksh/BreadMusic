@@ -374,9 +374,10 @@
   .commandLayout { grid-template-columns: 235px minmax(0, 1fr); gap: 36px; }
 }
 @media (max-width: 950px) {
-  .navLinks { display: grid; position: absolute; z-index: 5; top: 100%; left: 0; right: 0; margin: 0; padding: 12px max(20px, calc((100% - 700px) / 2)); gap: 0; background: #0c0f3a; border-bottom: 1px solid var(--line); box-shadow: 0 16px 24px rgb(0 0 0 / .25); visibility: hidden; opacity: 0; transform: translateY(-8px); transition: opacity 180ms ease, transform 220ms ease, visibility 220ms; }
-  .navLinks a { min-height: 48px; padding: 0 12px; justify-content: space-between; border-bottom: 1px solid var(--line); font-size: 15px; }
-  .navLinks a:last-child { border: 0; }
+  .navInner { position: relative; }
+  .navLinks { display: grid; position: absolute; z-index: 5; top: calc(50% + 30px); right: 0; width: 184px; margin: 0; padding: 6px; gap: 0; background: #0f1144; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 30px rgb(4 5 28 / .45); visibility: hidden; opacity: 0; transform: scale(.94); transform-origin: calc(100% - 22px) 0; transition: opacity 140ms ease, transform 180ms ease, visibility 180ms; }
+  .navLinks a { min-height: 44px; padding: 0 12px; justify-content: space-between; border-radius: 8px; font-size: 15px; }
+  .navLinks a:active { background: rgb(183 169 235 / .16); }
   .navOpen { visibility: visible; opacity: 1; transform: none; }
   .mobileMenu { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 9px; background: rgb(12 14 52 / .7); }
   .mobileMenu svg { grid-area: 1 / 1; transition: opacity 160ms, transform 220ms; }

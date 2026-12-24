@@ -1,8 +1,10 @@
-import { ChevronDown, FileAudio, ListPlus, ListStart, Play, Search, SquarePlus, Upload } from 'lucide-react';
+import { FileAudio, ListPlus, ListStart, Play, RotateCw, Search, SquarePlus, Upload, X } from 'lucide-react';
+import { useRef } from 'react';
 import type { CSSProperties, ChangeEvent } from 'react';
 import type { QueueTrack } from '@/lib/api';
 import { ActivityArtwork, ActivitySpinner } from '@/components/activity/ActivityArtwork';
 import { useActivityMenu } from '@/components/activity/ActivityMenu';
+import type { TrackSearch } from '@/components/activity/useTrackSearch';
 
 type SearchTrack = QueueTrack & { encoded?: string; origin?: string };
 type SearchPlaylist = { key: string; name: string; trackCount: number; totalDuration: number; artwork?: string | null; truncated?: boolean };
@@ -13,15 +15,9 @@ type ActivitySearchPanelProps = {
   uploadDisabled?: boolean;
   hasTrack: boolean;
   actionBusy: string | null;
-  searchQuery: string;
-  searching: boolean;
-  searchPlaylist: SearchPlaylist | null;
-  searchResults: SearchTrack[];
-  searchCompletedQuery: string;
+  search: TrackSearch<{ tracks?: SearchTrack[]; playlist?: SearchPlaylist | null }>;
   uploadFile: File | null;
   uploading: boolean;
-  onQueryChange: (value: string) => void;
-  submitSearch: () => void | Promise<unknown>;
   handleUploadSelection: (event: ChangeEvent<HTMLInputElement>) => void;
   handleUpload: () => void | Promise<unknown>;
   addSearchPlaylist: () => void | Promise<unknown>;
@@ -34,40 +30,53 @@ export function ActivitySearchPanel({
   uploadDisabled = false,
   hasTrack,
   actionBusy,
-  searchQuery,
-  searching,
-  searchPlaylist,
-  searchResults,
-  searchCompletedQuery,
+  search,
   uploadFile,
   uploading,
-  onQueryChange,
-  submitSearch,
   handleUploadSelection,
   handleUpload,
   addSearchPlaylist,
   playSearchResult,
 }: ActivitySearchPanelProps) {
   const menu = useActivityMenu();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const searchResults = search.data?.tracks ?? [];
+  const searchPlaylist = search.data?.playlist ?? null;
+  const hasResults = Boolean(searchPlaylist) || searchResults.length > 0;
   return (
     <div className="activity-search-panel">
       <div className="activity-search-box">
-        <Search size={18} />
+        {search.pending ? <ActivitySpinner /> : <Search size={18} aria-hidden="true" />}
         <input
+          ref={inputRef}
           disabled={!canQueue}
-          value={searchQuery}
-          onChange={(event) => onQueryChange(event.target.value)}
+          value={search.query}
+          onChange={(event) => search.setQuery(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key !== 'Enter') return;
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
             event.preventDefault();
-            submitSearch();
+            search.submit();
           }}
           placeholder="Search YouTube or paste a link"
           aria-label="Search for a track"
+          enterKeyHint="search"
+          autoComplete="off"
+          maxLength={500}
         />
-        <button type="button" onClick={submitSearch} disabled={!canQueue || searching || !searchQuery.trim()} aria-label="Search">
-          {searching ? <ActivitySpinner /> : <ChevronDown size={17} className="activity-search-arrow" />}
-        </button>
+        {search.query && (
+          <button
+            type="button"
+            className="activity-search-clear"
+            onClick={() => {
+              search.clear();
+              inputRef.current?.focus();
+            }}
+            aria-label="Clear search"
+            title="Clear"
+          >
+            <X size={16} />
+          </button>
+        )}
       </div>
       <div className="activity-upload-row">
         <input type="file" accept=".mp3,.flac,.wav,.ogg,.m4a,.aac,.opus,.webm,audio/*" className="sr-only" id="activity-upload" disabled={!canDj || uploadDisabled} onChange={handleUploadSelection} />
@@ -81,8 +90,13 @@ export function ActivitySearchPanel({
           </>
         )}
       </div>
-      {(searchPlaylist || searchResults.length > 0) && (
-        <div className="activity-search-results">
+      {search.pending && !hasResults && (
+        <div className="activity-search-results" aria-hidden="true">
+          {[0, 1, 2, 3].map((row) => <div className="activity-search-ghost" key={row}><i /><span><b /><b /></span></div>)}
+        </div>
+      )}
+      {hasResults && (
+        <div className={`activity-search-results${search.pending ? ' is-stale' : ''}`} aria-busy={search.pending}>
           {searchPlaylist && (
             <div className="activity-search-playlist activity-card" style={{ '--stagger-index': 0 } as CSSProperties}>
               <ActivityArtwork src={searchPlaylist.artwork} />
@@ -124,7 +138,14 @@ export function ActivitySearchPanel({
           ))}
         </div>
       )}
-      {!searching && searchResults.length === 0 && searchCompletedQuery === searchQuery.trim() && searchCompletedQuery && (
+      {!search.pending && search.error && (
+        <div className="activity-search-empty" role="status">
+          <strong>That search did not go through</strong>
+          <p>{search.error}</p>
+          <button type="button" className="activity-search-retry" onClick={search.submit}><RotateCw size={14} /> Try again</button>
+        </div>
+      )}
+      {!search.pending && search.data && !hasResults && (
         <div className="activity-search-empty" role="status">
           <span><Search size={21} /></span>
           <strong>No results found</strong>
