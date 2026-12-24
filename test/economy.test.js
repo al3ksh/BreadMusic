@@ -7,7 +7,7 @@ const { after, test } = require('node:test');
 const originalCwd = process.cwd();
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bread-economy-'));
 process.chdir(tempDir);
-const { addBalance, claimHourly, getBalance, getListeningEarned, getRunEarned, rewardListening, rewardRun, LISTENING_DAILY_CAP, RUN_DAILY_CAP, RUN_POINTS_PER_BREAD } = require('../src/games/economy');
+const { addBalance, charge, hasBalance, placeStake, refundOpenStakes, removeBalance, DEBT_LIMIT, claimHourly, getBalance, getListeningEarned, getRunEarned, rewardListening, rewardRun, LISTENING_DAILY_CAP, RUN_DAILY_CAP, RUN_POINTS_PER_BREAD } = require('../src/games/economy');
 const { closeDatabases } = require('../src/state/sqliteStore');
 
 after(() => {
@@ -23,6 +23,22 @@ test('listening pays for whole minutes', () => {
   assert.equal(rewardListening('u1', 30_000), 0);
   assert.equal(getBalance('u1'), 10);
   assert.equal(getListeningEarned('u1'), 10);
+});
+
+test('only a fine goes below zero, and nothing but earning pays it off', () => {
+  addBalance('debt', 50);
+  assert.equal(removeBalance('debt', 80), 0, 'a price stops at zero');
+  assert.equal(charge('debt', 300), 300);
+  assert.equal(getBalance('debt'), -300);
+  assert.equal(removeBalance('debt', 40), -300, 'losing more does not wipe a debt');
+  placeStake('debt', 40);
+  assert.equal(getBalance('debt'), -300);
+  refundOpenStakes();
+  assert.equal(getBalance('debt'), -260);
+  assert.deepEqual([hasBalance('debt', 1), hasBalance('debt', 0)], [false, true]);
+  assert.equal(charge('debt', 5000), DEBT_LIMIT - 260);
+  assert.equal(charge('debt', 5), 0);
+  assert.equal(addBalance('debt', DEBT_LIMIT + 7), 7);
 });
 
 test('the daily limit stops the pay and a new day starts it again', (t) => {

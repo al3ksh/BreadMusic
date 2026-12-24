@@ -25,7 +25,8 @@ const createBankCommands = (context) => {
     const embed = new EmbedBuilder()
       .setTitle('Your bank')
       .setColor(BRAND_COLORS.primary)
-      .setDescription(note || 'What is in the bank is safe from robbers, and from your own crimes. Only what is in hand can be lost or spent.')
+      .setDescription(note || 'What is in the bank is safe from robbers, and from your own crimes. Only what is in hand can be lost or spent.'
+        + (hand < 0 ? '\n\nYou are in debt. Anything you earn or take out of here pays it off first.' : ''))
       .addFields(
         { name: 'In hand', value: `**${hand}** 🍞`, inline: true },
         { name: 'In the bank', value: `**${saved}** 🍞`, inline: true },
@@ -34,7 +35,7 @@ const createBankCommands = (context) => {
       .setCustomId(`${PREFIX}${action}:${userId}`)
       .setLabel(label)
       .setStyle(style)
-      .setDisabled(available === 0);
+      .setDisabled(available <= 0);
     const row = new ActionRowBuilder().addComponents(
       button('depositall', 'Deposit all', hand, ButtonStyle.Primary),
       button('deposit', 'Deposit…', hand, ButtonStyle.Secondary),

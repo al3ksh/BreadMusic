@@ -9,9 +9,9 @@ const originalCwd = process.cwd();
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bread-heist-'));
 process.chdir(tempDir);
 const economy = require('../src/games/economy');
-const { createHeist, RULES } = require('../src/games/heist');
+const { createHeist, RULES, JOBS } = require('../src/games/heist');
 const {
-  EVENTS, TARGETS, ADVERTS, WEATHER, ELSEWHERE, PRICES, FOOTERS, tell, frontPage,
+  EVENTS, TARGETS, VAULTS, ADVERTS, WEATHER, ELSEWHERE, PRICES, FOOTERS, tell, frontPage,
 } = require('../src/games/heistStories');
 const { buildHeistPaperSvg, renderHeistPaper } = require('../src/games/heistPaperRenderer');
 const { createHeistCommands } = require('../src/commands/domains/heist');
@@ -93,6 +93,68 @@ test('joining costs 100 once, picks a job, and a lonely host gets it back', () =
   assert.equal(heist.open(guild, host, 'Host').ok, true, 'no cooldown for a called off job');
 });
 
+test('a bigger job takes a bigger stake from everybody, and gives the same one back', () => {
+  const { guild, heist } = world();
+  const { stake } = JOBS.big;
+  const [host, friend] = [rich(stake + 500), rich(stake)];
+  assert.deepEqual(heist.open(guild, rich(stake - 1), 'x', 'big'), { ok: false, reason: 'short', until: undefined, stake });
+  assert.equal(heist.open(guild, host, 'Host', 'enormous').ok, false);
+  const { crew } = heist.open(guild, host, 'Host', 'big');
+  assert.equal(heist.join(guild, crew.id, rich(100), 'x', 'driver').stake, stake, 'whoever joins hears the price of this one');
+  assert.equal(heist.join(guild, crew.id, friend, 'Friend', 'driver').ok, true);
+  assert.deepEqual([host, friend].map(economy.getBalance), [500, 0]);
+  heist.begin(guild, crew.id);
+  assert.equal(heist.getCrew(guild).game.target.job, 'big');
+  heist.cancel(guild, crew.id);
+  assert.deepEqual([host, friend].map(economy.getBalance), [stake + 500, stake]);
+});
+
+test('a crew from before the jobs had sizes gets its 100 back', () => {
+  const { guild, heist } = world();
+  const host = rich();
+  const { crew } = heist.open(guild, host, 'Host');
+  delete crew.job;
+  heist.cancel(guild, crew.id);
+  assert.equal(economy.getBalance(host), 1000);
+});
+
+test('every size has places to rob, and what is inside is only known at the vault', () => {
+  for (const job of Object.keys(JOBS)) assert.ok(TARGETS.filter((target) => target.job === job).length >= 3, job);
+  assert.ok(TARGETS.every(({ job }) => JOBS[job]));
+  const found = new Set();
+  for (let seed = 1; seed < 60; seed += 1) {
+    const { heist, guild, reach, game } = world({ random: seeded(seed * 7919) });
+    reach('greed');
+    const vault = VAULTS.find(({ worth }) => worth === game().worth);
+    found.add(vault.worth);
+    const told = game().events.filter(({ what }) => what === 'vault');
+    assert.equal(told.length, 1);
+    assert.ok(vault.texts.includes(tell(told[0])));
+    assert.ok(heist.bagOf(game()) > 0);
+    heist.cancel(guild, heist.getCrew(guild).id);
+  }
+  assert.ok(found.size >= 3, [...found].join());
+});
+
+test('whoever is caught owes the lawyer, also with empty pockets, and nobody else does', () => {
+  let caught = 0;
+  for (let seed = 1; seed < 30; seed += 1) {
+    const { guild, heist, wait } = world({ random: seeded(seed * 104729) });
+    const ids = [rich(JOBS.big.stake), rich(JOBS.big.stake)];
+    const { crew } = heist.open(guild, ids[0], 'A', 'big');
+    heist.join(guild, crew.id, ids[1], 'B', 'driver');
+    heist.begin(guild, crew.id);
+    let result;
+    while (!result?.done) result = wait(crew.id);
+    for (const { userId, payout, bill, jailed } of result.crew.game.members) {
+      assert.equal(bill, jailed ? JOBS.big.stake * RULES.lawyer : 0);
+      assert.equal(economy.getBalance(userId), payout - bill);
+      if (jailed) caught += 1;
+    }
+  }
+  assert.ok(caught > 5, `${caught}`);
+});
+
 test('one crew per person, eight at most, and nobody joins late', () => {
   const { clock, guild, heist, gather } = world();
   const { ids, id } = gather(8);
@@ -118,7 +180,7 @@ test('a crew that does nothing at all still gets through it, is paid once, and t
   // Discord takes edits for fifteen minutes after the command, and gathering the crew is part of that.
   assert.ok(clock.at - before + RULES.joinWindow < 11 * 60_000);
   assert.equal(game(), undefined);
-  for (const { userId, payout } of result.crew.game.members) assert.equal(economy.getBalance(userId), 900 + payout);
+  for (const { userId, payout, bill } of result.crew.game.members) assert.equal(economy.getBalance(userId), 900 + payout - bill);
   assert.equal(heist.tick(guild, id, result.crew.game.step).ok, false);
   assert.equal(heist.press(guild, id, ids[0], 1, 'move').reason, 'over');
   assert.equal(heist.open(guild, rich(), 'x').reason, 'guild-cooldown');
@@ -385,7 +447,9 @@ test('a mole can tip the bank off once, loses everything when named, and is only
   let result;
   for (const user of ids) result = press(id, user, 'name', user === mole ? -1 : at);
   assert.equal(result.done, true);
-  assert.equal(economy.getBalance(mole), 900);
+  const caught = result.crew.game.members[at];
+  assert.equal(caught.payout, 0);
+  assert.equal(economy.getBalance(mole), 900 - caught.bill);
   assert.equal(result.crew.game.last.at(-1).what, 'named');
 });
 

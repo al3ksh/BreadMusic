@@ -4,14 +4,24 @@
 const { FileStore } = require('../state/fileStore');
 const defaultEconomy = require('./economy');
 const {
-  ROLES, TARGETS, HIDING, HIDE_INTROS, TOGETHER, TEMPTATIONS, ROUTES, CODE, WIRES, PETS, frontPage,
+  ROLES, TARGETS, HIDING, HIDE_INTROS, TOGETHER, TEMPTATIONS, ROUTES, CODE, WIRES, PETS, VAULTS, frontPage,
 } = require('./heistStories');
 const { getCrime, helperOf } = require('./crime');
 
 const HOUR = 60 * 60 * 1000;
 
+/**
+ * How big the job is. Everybody puts in `stake`; `pay` multiplies all the money inside, and `loud` is extra alarm from the start.
+ * The bigger ones pay less for each BREAD at risk, so they are for the thrill and not a better wage.
+ * @type {Record<string, { label: string, stake: number, pay: number, loud: number }>}
+ */
+const JOBS = {
+  quick: { label: 'A quick job', stake: 100, pay: 1, loud: 0 },
+  proper: { label: 'A proper job', stake: 500, pay: 3.5, loud: 6 },
+  big: { label: 'The big one', stake: 2000, pay: 11, loud: 12 },
+};
+
 const RULES = {
-  stake: 100,
   minCrew: 2,
   maxCrew: 8,
   joinWindow: 90_000,
@@ -48,6 +58,8 @@ const RULES = {
   duckCut: 1 / 3,
   moleCrew: 3,
   moleBounty: 120,
+  /** The lawyer of whoever is caught, as a share of the stake. It is owed even by somebody with nothing left. */
+  lawyer: 0.5,
 };
 
 /**
@@ -66,6 +78,10 @@ function createHeist({
   const no = (reason, until) => ({ ok: false, reason, until });
   const below = (count) => Math.min(count - 1, Math.floor(random() * count));
   const pick = (options) => options[below(options.length)];
+  function lucky(options) {
+    let roll = random() * options.reduce((sum, { weight }) => sum + weight, 0);
+    return options.find(({ weight }) => (roll -= weight) < 0) || options[0];
+  }
   function shuffle(items) {
     const mixed = [...items];
     for (let i = mixed.length - 1; i > 0; i -= 1) {
@@ -81,11 +97,13 @@ function createHeist({
     ([key, value]) => key.startsWith('crew:') && value?.members?.some((member) => member.userId === userId),
   );
 
-  function refuseMember(userId) {
+  const stakeOf = (crew) => (JOBS[crew.job] || JOBS.quick).stake;
+
+  function refuseMember(userId, stake) {
     const readyAt = lastAt(`player:${userId}`) + RULES.playerCooldown;
     if (now() < readyAt) return no('player-cooldown', readyAt);
     if (inACrew(userId)) return no('busy');
-    if (!economy.hasBalance(userId, RULES.stake)) return no('short');
+    if (!economy.hasBalance(userId, stake)) return { ...no('short'), stake };
     return null;
   }
 
@@ -96,23 +114,26 @@ function createHeist({
     const crew = getCrew(guildId);
     if (!crew) return 0;
     store.delete(crewKey(guildId));
-    for (const member of crew.members || []) economy.addBalance(member.userId, RULES.stake);
+    for (const member of crew.members || []) economy.addBalance(member.userId, stakeOf(crew));
     return crew.members?.length || 0;
   }
 
   const recruit = (userId, name, role) => ({ userId, name, role: ROLES[role] ? role : null, pets: petsOf(userId).filter((pet) => PETS[pet]) });
 
-  function open(guildId, userId, name) {
+  function open(guildId, userId, name, job = 'quick') {
+    if (!JOBS[job]) return no('ignored');
     const current = getCrew(guildId);
     if (current && now() > current.closesAt + RULES.lostAfter) refund(guildId);
     else if (current) return no('running');
     const readyAt = lastAt(`guild:${guildId}`) + RULES.guildCooldown;
     if (now() < readyAt) return no('guild-cooldown', readyAt);
-    const refused = refuseMember(userId);
+    const { stake } = JOBS[job];
+    const refused = refuseMember(userId, stake);
     if (refused) return refused;
-    economy.removeBalance(userId, RULES.stake);
+    economy.removeBalance(userId, stake);
     const crew = {
       id: `${now().toString(36)}${Math.floor(random() * 1e6).toString(36)}`,
+      job,
       closesAt: now() + RULES.joinWindow,
       members: [recruit(userId, name)],
     };
@@ -130,9 +151,9 @@ function createHeist({
       member.role = role;
     } else {
       if (crew.members.length >= RULES.maxCrew) return no('full');
-      const refused = refuseMember(userId);
+      const refused = refuseMember(userId, stakeOf(crew));
       if (refused) return refused;
-      economy.removeBalance(userId, RULES.stake);
+      economy.removeBalance(userId, stakeOf(crew));
       crew.members.push(recruit(userId, name, role));
     }
     store.set(crewKey(guildId), crew);
@@ -164,6 +185,10 @@ function createHeist({
     game.said.push(event);
     game.events.push(event);
   };
+  const prizeOf = (game) => Math.round(RULES.touchedPrize * game.pay);
+  /** What one bag is worth tonight to whoever gets it out. */
+  const bagOf = (game) => RULES.bag * game.pay * game.worth * game.target.rich * crowdOf(game);
+  const crowdOf = (game) => 1 + (RULES.crowd * (game.members.length - RULES.minCrew)) / (RULES.maxCrew - RULES.minCrew);
   const raise = (game, amount) => { game.alarm = Math.max(0, Math.min(100, Math.round(game.alarm + amount))); };
 
   /** Pieces of the secret, dealt round the table so that together the crew knows all of it. */
@@ -192,6 +217,11 @@ function createHeist({
     tempt: () => ({ ...pick(TEMPTATIONS) }),
     greed(game) {
       game.round += 1;
+      if (game.round === 1) {
+        const { worth, texts } = lucky(VAULTS);
+        game.worth = worth;
+        note(game, 'vault', [], { text: pick(texts) });
+      }
       if (game.round === 1) for (const member of bringing(inside(game), 'raccoon')) {
         member.bags += 1;
         note(game, 'raccoonBag', [member]);
@@ -423,10 +453,10 @@ function createHeist({
       }
       if (action !== 'touch' || scene.touched) return null;
       scene.touched = true;
-      member.prize = RULES.touchedPrize;
+      member.prize = prizeOf(game);
       note(game, 'touched', [member], { did: scene.did, headline: scene.headline });
       raise(game, RULES.noise.touched);
-      return { whisper: ['touched', RULES.touchedPrize] };
+      return { whisper: ['touched', prizeOf(game)] };
     },
     greed(game, member, action) {
       if (!['bag', 'out'].includes(action) || member.out) return null;
@@ -494,7 +524,9 @@ function createHeist({
   // ---- The clock --------------------------------------------------------------------------
 
   function deal(crew, mole) {
-    const target = pick(TARGETS);
+    const job = JOBS[crew.job] ? crew.job : 'quick';
+    const { stake, pay, loud } = JOBS[job];
+    const target = pick(TARGETS.filter((one) => one.job === job));
     const members = crew.members.map((member) => ({ ...member, bags: 0, prize: 0, jailed: false, out: false, used: false, choice: null, missed: 0, mole: null }));
     for (const member of members) {
       const taken = (role) => members.filter((one) => one.role === role).length;
@@ -508,7 +540,11 @@ function createHeist({
     return {
       target,
       members,
-      alarm: Math.max(0, target.loud + RULES.noise.person * (members.length - RULES.minCrew) - (badge ? RULES.calm.badge : 0)),
+      stake,
+      pay,
+      // How full the place turned out to be. Nobody knows before they are inside.
+      worth: 1,
+      alarm: Math.max(0, target.loud + loud + RULES.noise.person * (members.length - RULES.minCrew) - (badge ? RULES.calm.badge : 0)),
       step: 0,
       round: 0,
       engine: false,
@@ -562,29 +598,30 @@ function createHeist({
 
   function settle(guildId, crew) {
     const { game } = crew;
-    const crowd = 1 + (RULES.crowd * (game.members.length - RULES.minCrew)) / (RULES.maxCrew - RULES.minCrew);
-    const luck = 0.9 + random() * 0.2;
+    const { stake, pay } = game;
     const caughtOthers = game.members.filter((member) => member.jailed && member.mole !== 'yes').length;
     let haul = 0;
     for (const member of game.members) {
-      const loot = (RULES.loot * (game.opened ? 1 : 0.5) + RULES.bag * member.bags) * game.target.rich * crowd * luck;
+      const loot = bagOf(game) * ((RULES.loot / RULES.bag) * (game.opened ? 1 : 0.5) + member.bags);
       const isMole = member.mole === 'yes';
-      if (member.rescued) member.payout = RULES.stake;
-      else if (!member.jailed) member.payout = RULES.stake + Math.round(loot * (member.paidRescue ? 1 - RULES.rescueCost : 1) * (member.owesDuck ? 1 - RULES.duckCut : 1)) + member.prize;
+      if (member.rescued) member.payout = stake;
+      else if (!member.jailed) member.payout = stake + Math.round(loot * (member.paidRescue ? 1 - RULES.rescueCost : 1) * (member.owesDuck ? 1 - RULES.duckCut : 1)) + member.prize;
       else member.payout = 0;
       // The bank pays for a crew that was mostly caught, and only as long as nobody works out who sold it.
       if (isMole && member.named) member.payout = 0;
-      else if (isMole && caughtOthers * 2 >= game.members.length - 1) member.payout = Math.max(member.payout, RULES.stake + RULES.moleBounty);
-      if (member.guessed) member.payout += RULES.touchedPrize;
-      haul += Math.max(0, member.payout - RULES.stake);
+      else if (isMole && caughtOthers * 2 >= game.members.length - 1) member.payout = Math.max(member.payout, stake + Math.round(RULES.moleBounty * pay));
+      if (member.guessed) member.payout += prizeOf(game);
+      member.bill = member.jailed && !member.payout ? Math.round(stake * RULES.lawyer) : 0;
+      haul += Math.max(0, member.payout - stake);
     }
     store.delete(crewKey(guildId));
     store.set(`guild:${guildId}`, { lastAt: now() });
     for (const member of game.members) {
       store.set(`player:${member.userId}`, { lastAt: now() });
       if (member.payout) economy.addBalance(member.userId, member.payout);
+      if (member.bill) member.bill = economy.charge(member.userId, member.bill);
     }
-    return { haul, paper: frontPage({ target: game.target, events: game.events, members: game.members, haul }, pick) };
+    return { haul, paper: frontPage({ target: game.target, events: game.events, members: game.members, haul, usual: haul / pay }, pick) };
   }
 
   /** Saves what a press or the clock changed, and moves on when the scene is over. */
@@ -673,7 +710,7 @@ function createHeist({
       scene.read.push(userId);
       store.set(crewKey(guildId), crew);
     }
-    return { ok: true, member, scene, pieces, step: game.step, canMove: canMove(game, member), withMole: game.withMole, offer: member.mole === 'asked' && game.plan.includes('escape'), canTip: member.mole === 'yes' && !member.tipped && game.plan.includes('escape') };
+    return { ok: true, member, scene, pieces, bounty: Math.round(RULES.moleBounty * game.pay), step: game.step, canMove: canMove(game, member), withMole: game.withMole, offer: member.mole === 'asked' && game.plan.includes('escape'), canTip: member.mole === 'yes' && !member.tipped && game.plan.includes('escape') };
   }
 
   /** The mole's side of it: taking the offer, turning it down, and the one tip to the bank. */
@@ -697,8 +734,8 @@ function createHeist({
   }
 
   return {
-    open, join, cancel, begin, press, tick, secret, betray, wakeAt, waitingFor, canMove, partOf, getCrew, refundOpenHeists, clearPlayerCooldown, clearGuildCooldown,
+    open, join, cancel, begin, press, tick, secret, betray, wakeAt, waitingFor, canMove, partOf, bagOf, getCrew, refundOpenHeists, clearPlayerCooldown, clearGuildCooldown,
   };
 }
 
-module.exports = { createHeist, RULES, ...createHeist() };
+module.exports = { createHeist, RULES, JOBS, ...createHeist() };

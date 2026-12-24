@@ -14,6 +14,9 @@ const LISTENING_DAILY_CAP = 360;
 const RUN_POINTS_PER_BREAD = 150;
 const RUN_DAILY_CAP = 360;
 
+/** How far below zero somebody can end up. Only a fine goes there; bets and purchases need the BREAD in hand. */
+const DEBT_LIMIT = 1000;
+
 const gamblingCooldowns = new Map();
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -39,11 +42,28 @@ function getBalance(userId) {
   return getUserData(userId).balance;
 }
 
+// Taking something stops at zero, and never wipes a debt that is there already.
+const without = (balance, amount) => Math.max(Math.min(0, balance), balance - amount);
+
 function addBalance(userId, amount) {
   const data = getUserData(userId);
-  data.balance = Math.max(0, data.balance + amount);
+  data.balance = amount < 0 ? without(data.balance, -amount) : data.balance + amount;
   saveUserData(userId, data);
   return data.balance;
+}
+
+/**
+ * Takes a fine, also from somebody who cannot pay it: the rest is a debt, and whatever they earn next pays it off.
+ * @param {string} userId
+ * @param {number} amount
+ * @returns {number} the BREAD taken, less than asked once they are as deep in as it goes
+ */
+function charge(userId, amount) {
+  const data = getUserData(userId);
+  const taken = Math.max(0, Math.min(amount, data.balance + DEBT_LIMIT));
+  data.balance -= taken;
+  saveUserData(userId, data);
+  return taken;
 }
 
 function removeBalance(userId, amount) {
@@ -51,7 +71,7 @@ function removeBalance(userId, amount) {
 }
 
 function hasBalance(userId, amount) {
-  return getBalance(userId) >= amount;
+  return amount <= 0 || getBalance(userId) >= amount;
 }
 
 /**
@@ -62,7 +82,7 @@ function hasBalance(userId, amount) {
  */
 function placeStake(userId, amount) {
   const data = getUserData(userId);
-  data.balance = Math.max(0, data.balance - amount);
+  data.balance = without(data.balance, amount);
   data.openStake = (data.openStake || 0) + amount;
   saveUserData(userId, data);
 }
@@ -186,6 +206,7 @@ module.exports = {
   getBalance,
   addBalance,
   removeBalance,
+  charge,
   hasBalance,
   placeStake,
   settleStake,
@@ -205,4 +226,5 @@ module.exports = {
   RUN_POINTS_PER_BREAD,
   RUN_DAILY_CAP,
   GAMBLING_COOLDOWN,
+  DEBT_LIMIT,
 };

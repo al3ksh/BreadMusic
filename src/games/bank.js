@@ -20,7 +20,7 @@ function createBank({ store = new FileStore('bank.json', {}), economy = defaultE
 
   function move(userId, amount, available, apply) {
     const moved = amount === 'all' ? available : amount;
-    if (amount === 'all' && moved === 0) return { ok: false, reason: 'empty', ...summary(userId) };
+    if (amount === 'all' && moved <= 0) return { ok: false, reason: 'empty', ...summary(userId) };
     if (!Number.isSafeInteger(moved) || moved <= 0) return { ok: false, reason: 'amount', ...summary(userId) };
     if (moved > available) return { ok: false, reason: 'short', ...summary(userId) };
     apply(moved);
@@ -64,11 +64,13 @@ function createBank({ store = new FileStore('bank.json', {}), economy = defaultE
   /** Corrects what a player owns. What has to go is taken from the hand first, then from in here. */
   function setTotal(userId, total) {
     const { hand, saved } = summary(userId);
-    const change = Math.max(0, total) - hand - saved;
-    const fromBank = Math.max(0, -change - hand);
+    // Nobody is put into debt from here, and somebody who is in debt does not get out of it by losing more.
+    const wanted = Math.max(total, Math.min(0, hand + saved));
+    const change = wanted - hand - saved;
+    const fromBank = Math.min(saved, Math.max(0, -change - hand));
     economy.addBalance(userId, change + fromBank);
     if (fromBank > 0) setSaved(userId, saved - fromBank);
-    return Math.max(0, total);
+    return wanted;
   }
 
   return { getSaved, summary, deposit, withdraw, getLeaderboard, getAccounts, setTotal };

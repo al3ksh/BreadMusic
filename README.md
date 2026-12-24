@@ -338,8 +338,8 @@ every member counts as a DJ.
 | `/slots` · `/roulette` · `/blackjack` · `/rps` · `/dice` · `/coinflip` | The Arcade. Bets take a number or `all` |
 | `/work` · `/hourly` · `/balance` · `/leaderboard` · `/bank` | Your BREAD |
 | `/shop` · `/bakery` · `/market` · `/lottery` | Ways to spend it, grow it or lose it slowly |
-| `/heist` | Two to eight people rob a bank together: secret pieces of the code, a shared alarm, and the front page of The Daily Crumb at the end |
-| `/crime` · `/rob` | Ways to lose it faster. Odd things you bring home from `/crime` help in a `/heist`; `/rob` only touches people who joined it |
+| `/heist` | Two to eight people rob a bank together: secret pieces of the code, a shared alarm, and the front page of The Daily Crumb at the end. Three sizes, from 100 to 2,000 BREAD to join, and nobody knows how full the vault is |
+| `/crime` · `/rob` | Ways to lose it faster. A bad day can end up to 1,000 BREAD in debt. Odd things you bring home from `/crime` help in a `/heist`; `/rob` only touches people who joined it |
 | `/dashboard` · `/config` · `/help` | Open the dashboard, change settings, list every command |
 
 ---

@@ -22,7 +22,12 @@ const MARKS = {
   lanyard: { label: 'a lanyard you never applied for', stories: 10 },
 };
 
-const o = (weight, amount, text, extra = {}) => ({ weight, amount, text, ...extra });
+/**
+ * The stories below are written on a small scale, where 100 is a good day. This is what one of those is in BREAD now:
+ * a crime pays about as much as /hourly on average, with far more to win and to lose along the way.
+ */
+const inBread = (amount) => Math.round((amount * (amount > 0 ? 2.5 : 2)) / 5) * 5 || 0;
+const o = (weight, amount, text, extra = {}) => ({ weight, amount: inBread(amount), text, ...extra });
 /** Goes on to another scene. */
 const go = (weight, text, choices, extra = {}) => ({ weight, amount: 0, text, next: { choices, ...extra } });
 const c = (label, outcomes, extra = {}) => ({ label, outcomes, ...extra });

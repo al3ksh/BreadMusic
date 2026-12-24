@@ -5,6 +5,18 @@ const PREFIX = 'crime:';
 /** Where a story reads like it was posted. */
 const COLORS = { green: '#789922', forum: '#ff5a1f' };
 
+// How it went, by the money: the first line whose `from` is reached.
+const RESULTS = [
+  { from: 375, emoji: '💰', name: 'Big score', color: '#f5c542' },
+  { from: 125, emoji: '👜', name: 'Decent haul', color: '#5fae6a' },
+  { from: 1, emoji: '🪙', name: 'Pocket change', color: '#8fb8c9' },
+  { from: 0, emoji: '🤷', name: 'Nothing', color: '#8b84a0' },
+  { from: -Infinity, emoji: '🚨', name: 'Busted', color: '#d9483f' },
+];
+const MIRACLE = { emoji: '🌟', name: 'Miracle', color: '#c3a0ff' };
+/** @param {{ wonder?: boolean, intended: number }} result */
+const howItWent = ({ wonder, intended }) => (wonder ? MIRACLE : RESULTS.find(({ from }) => intended >= from));
+
 const createCrimeCommands = (context) => {
   const {
     SlashCommandBuilder,
@@ -50,17 +62,21 @@ const createCrimeCommands = (context) => {
     return built;
   }
 
-  function money({ amount, intended, balance }) {
-    if (intended < 0 && amount === 0) return 'Your pockets were empty, so nobody gets anything.';
-    if (!amount) return `Nothing won, nothing lost. You have ${balance} 🍞.`;
-    const everything = amount !== intended ? ', which was everything you had' : '';
-    return `**${amount > 0 ? '+' : '−'}${Math.abs(amount)} 🍞**${everything}. You have ${balance} 🍞.`;
+  function money(result) {
+    const { amount, intended, balance } = result;
+    const { emoji, name } = howItWent(result);
+    const sum = amount ? `: ${amount > 0 ? '+' : '−'}${Math.abs(amount)} 🍞` : '';
+    const have = balance < 0 ? `You are ${-balance} 🍞 in debt, and whatever you earn next goes there first.` : `You have ${balance} 🍞.`;
+    const rest = `${amount !== intended ? 'Nobody will lend you more than that. ' : ''}${have}`;
+    return `### ${emoji} ${name}${sum}\n${rest}`;
   }
 
   function ending(result) {
     const lines = result.expired ? [result.text, '-# No money changed hands.'] : [`**→ ${result.label}**`, result.text, money(result)];
     const body = [...told(result), ...lines].join('\n\n');
-    return { embeds: [embed(result.story, body, result.carried)], components: [], allowedMentions: { parse: [] } };
+    const built = embed(result.story, body, result.carried);
+    if (!result.expired) built.setColor(howItWent(result).color);
+    return { embeds: [built], components: [], allowedMentions: { parse: [] } };
   }
 
   return [
@@ -102,4 +118,4 @@ const createCrimeCommands = (context) => {
   ];
 };
 
-module.exports = { createCrimeCommands };
+module.exports = { createCrimeCommands, howItWent };

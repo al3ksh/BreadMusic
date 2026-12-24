@@ -8,43 +8,61 @@ const ROLES = {
   talker: { label: 'Talker', emoji: '💬', does: 'talks a big piece of the alarm down', when: 'Best when the alarm is high.' },
 };
 
-// `at` is how the place reads in the middle of a sentence, `loud` is where the alarm starts.
+// `job` is how big a job it takes, `at` is how the place reads in the middle of a sentence, `loud` is where the alarm starts.
 const TARGETS = [
   {
-    name: 'The Bread Bank vault', at: 'the Bread Bank', loud: 12, rich: 1.1, bag: 'a bag of coins',
+    job: 'big', name: 'The Bread Bank vault', at: 'the Bread Bank', loud: 12, rich: 1.1, bag: 'a bag of coins',
     intro: ['The vault is older than the bot and smells of rye.', 'Blueprints on the table. Somebody drew a croissant on them.'],
     caught: ['{name} leaned on the alarm to rest.', '{name} asked the guard for help with the dial.', '{name} stopped to count the money.'],
   },
   {
-    name: 'Crumbly & Sons, the rival bakery', at: 'Crumbly & Sons', loud: 6, rich: 1, bag: 'a tray out of the till',
+    job: 'quick', name: 'Crumbly & Sons, the rival bakery', at: 'Crumbly & Sons', loud: 6, rich: 1, bag: 'a tray out of the till',
     intro: ['Crumbly & Sons close at six. The Sons are another matter.', 'The night baker is humming. The crew hums along to blend in.'],
     caught: ['{name} stayed behind to eat a cinnamon bun.', '{name} was handed an apron and is now on the night shift.', '{name} left a review on the way through.'],
   },
   {
-    name: 'The old flour mill', at: 'the old flour mill', loud: 0, rich: 0.9, bag: 'a dusty sack',
+    job: 'quick', name: 'The old flour mill', at: 'the old flour mill', loud: 0, rich: 0.9, bag: 'a dusty sack',
     intro: ['An old mill, one sleepy miller, a strongbox under the stairs.', 'Easy job, they said. The mill creaks in agreement.'],
     caught: ['{name} sneezed like a cannon.', '{name} got a sleeve caught in the millstone.', '{name} left perfect floury footprints all the way home.'],
   },
   {
-    name: 'The night butter train', at: 'the night butter train', loud: 15, rich: 1.15, bag: 'a payroll bag',
+    job: 'proper', name: 'The night butter train', at: 'the night butter train', loud: 15, rich: 1.15, bag: 'a payroll bag',
     intro: ['The butter train passes at midnight and slows down on the hill.', 'Running along a train roof is harder than the films said.'],
     caught: ['{name} slipped on a warm crate and slid to the conductor.', '{name} got off at the next station by mistake.', '{name} bought a ticket with a very recognisable face.'],
   },
   {
-    name: 'The Sourdough Museum', at: 'the Sourdough Museum', loud: 18, rich: 1.2, bag: 'something off a plinth',
+    job: 'big', name: 'The Sourdough Museum', at: 'the Sourdough Museum', loud: 18, rich: 1.2, bag: 'something off a plinth',
     intro: ['The museum holds a starter from 1849 and a donation box from last week.', 'Every sensor blinks. The starter bubbles, disapprovingly.'],
     caught: ['{name} read every plaque.', '{name} fed the ancient starter and was still explaining why at sunrise.', '{name} posed as a statue next to the wrong exhibit.'],
   },
   {
-    name: 'The mayor\'s pantry', at: 'the mayor\'s pantry', loud: 15, rich: 1.15, bag: 'a jar of jam money',
+    job: 'proper', name: 'The mayor\'s pantry', at: 'the mayor\'s pantry', loud: 15, rich: 1.15, bag: 'a jar of jam money',
     intro: ['The mayor hoards jam money behind the jam. Everybody knows.', 'A garden party upstairs, a locked pantry downstairs.'],
     caught: ['{name} was asked to give a toast and could not say no.', '{name} opened the wrong jar and stuck to the shelf.', '{name} was followed home by the dog, and the dog by the police.'],
   },
   {
-    name: 'A cruise ship made of gingerbread', at: 'the gingerbread cruise ship', loud: 10, rich: 1.1, bag: 'a chest from the captain\'s cabin',
+    job: 'proper', name: 'A cruise ship made of gingerbread', at: 'the gingerbread cruise ship', loud: 10, rich: 1.1, bag: 'a chest from the captain\'s cabin',
     intro: ['It is a real ship. It is made of gingerbread. Nobody will explain how it floats.', 'The captain has invited everybody to dinner, which includes the crew.'],
     caught: ['{name} ate a load-bearing wall.', '{name} joined the conga line and could not find the way out of it.', '{name} is now the captain. It is a long story.'],
   },
+  {
+    job: 'quick', name: 'The lost property office', at: 'the lost property office', loud: 4, rich: 1, bag: 'somebody\'s suitcase',
+    intro: ['Everything in there belongs to somebody. That somebody has given up.', 'One counter, one bell, and forty years of umbrellas.'],
+    caught: ['{name} was handed in at the counter by an honest citizen.', '{name} stopped to try on a hat and was labelled.', '{name} found their own umbrella from 2009 and had to sit down.'],
+  },
+  {
+    job: 'big', name: 'The Royal Mint, which makes mints', at: 'the Royal Mint', loud: 16, rich: 1.15, bag: 'a sack of the good ones',
+    intro: ['It was meant to print money. Somebody misread the sign in 1602, and now it is too late to ask.', 'Every guard in there has extremely fresh breath. You will smell them coming.'],
+    caught: ['{name} breathed in too deep and could not stop crying.', '{name} was heard crunching.', '{name} tried to pay the guard off, in mints, at the Mint.'],
+  },
+];
+
+// What is really inside, found out on the way in. `worth` multiplies the money.
+const VAULTS = [
+  { weight: 25, worth: 0.7, texts: ['It is **half empty**. Somebody has been here before you, and they left a thank you note.', 'It is **mostly receipts**. The money has been moved to somewhere safe, which this was not.'] },
+  { weight: 50, worth: 1, texts: ['It is **about what the blueprints said**. For once somebody did their homework.', 'It is **a decent pile**. Nobody whistles, but everybody nods.'] },
+  { weight: 20, worth: 1.6, texts: ['It is **packed**. Payday is tomorrow, and it is all still here.', 'It is **far too much**. Somebody has not been paying their taxes, and tonight that is lovely.'] },
+  { weight: 5, worth: 4, texts: ['Nobody says anything for a while. It is **all of it**. Every secret account in town is in this one room.', 'The torch goes on and everything shines back. **This is the one they make films about.**'] },
 ];
 
 const HIDING = [
@@ -114,6 +132,7 @@ const EVENTS = {
   catCall: () => 'The mayor has made one phone call. One police car leaves. She did not say a word, she just breathed.',
   together: (event) => event.win,
   apart: (event, who) => `${event.fail} (${who} missed it.)`,
+  vault: (event) => event.text,
   opened: (event, who) => `${who} did the last bit, and the lock gives up with a polite ding.`,
   blown: () => 'Nobody got it open in time. The hole in the wall works too, but half the loot is confetti now.',
   touched: (event, who) => `${who} **${event.did}**. It was explained very clearly.`,
@@ -147,10 +166,10 @@ function tell(event, dress = (name) => name) {
 
 /**
  * The front page: the loudest thing that happened makes the headline, the rest is the article.
- * @param {{ target: any, events: any[], members: any[], haul: number }} report
+ * @param {{ target: any, events: any[], members: any[], haul: number, usual?: number }} report what a quick job would have brought in decides whether it was a good night
  * @param {<T>(list: T[]) => T} pick
  */
-function frontPage({ target, events, members, haul }, pick) {
+function frontPage({ target, events, members, haul, usual = haul }, pick) {
   const found = (what) => events.find((event) => event.what === what);
   const caught = members.filter((member) => member.jailed);
   const free = members.filter((member) => !member.jailed);
@@ -166,7 +185,7 @@ function frontPage({ target, events, members, haul }, pick) {
     !free.length && ['EVERY SINGLE ONE CAUGHT', `Police call it "${pick(['the easiest night of our lives', 'embarrassing, honestly', 'a group booking'])}"`],
     found('statue') && ['MUSEUM PRAISES NEW STATUE', 'Nobody remembers buying it. It has since left'],
     found('blown') && ['NEW WINDOW FOR A WALL', 'Lock "was not even difficult", says locksmith'],
-    !caught.length && haul >= members.length * 150 && ['CLEANED OUT TO THE LAST CRUMB', 'Witnesses describe the thieves as "very tired from carrying"'],
+    !caught.length && usual >= members.length * 150 && ['CLEANED OUT TO THE LAST CRUMB', 'Witnesses describe the thieves as "very tired from carrying"'],
     !caught.length && ['THIEVES VANISH, SO DOES MONEY', `Not one arrest at ${target.at}. The guard was "having a sandwich"`],
     caught.length === 1 && [`${caught[0].name.toUpperCase()} TAKES THE FALL`, 'The rest of the crew "has never heard of them"'],
     ['HALF THE CREW, ALL OF THE BLAME', `${list(caught.map(({ name }) => name))} helping police, not very well`],
@@ -177,7 +196,7 @@ function frontPage({ target, events, members, haul }, pick) {
     headline,
     sub,
     story: told,
-    haul: free.length ? `${haul} BREAD missing` : 'Nothing missing. Not even close.',
+    haul: free.length ? `${haul.toLocaleString('en-US')} BREAD missing` : 'Nothing missing. Not even close.',
     advert: pick(ADVERTS),
     weather: pick(WEATHER),
     price: pick(PRICES),
@@ -238,5 +257,5 @@ const FOOTERS = [
 ];
 
 module.exports = {
-  ROLES, TARGETS, HIDING, HIDE_INTROS, TOGETHER, TEMPTATIONS, ROUTES, CODE, WIRES, PETS, EVENTS, ADVERTS, WEATHER, ELSEWHERE, PRICES, FOOTERS, list, tell, frontPage,
+  ROLES, TARGETS, VAULTS, HIDING, HIDE_INTROS, TOGETHER, TEMPTATIONS, ROUTES, CODE, WIRES, PETS, EVENTS, ADVERTS, WEATHER, ELSEWHERE, PRICES, FOOTERS, list, tell, frontPage,
 };

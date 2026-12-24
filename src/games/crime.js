@@ -153,11 +153,13 @@ function createCrime({
       store.set(userId, record);
       return { ...further, next: true };
     }
-    const amount = outcome.amount < 0 ? 0 - Math.min(-outcome.amount, economy.getBalance(userId)) : outcome.amount;
     applyMarks(record, outcome);
     record.open = null;
     store.set(userId, record);
-    const balance = amount ? economy.addBalance(userId, amount) : economy.getBalance(userId);
+    let { amount } = outcome;
+    if (amount < 0) amount = 0 - economy.charge(userId, -amount);
+    else if (amount) economy.addBalance(userId, amount);
+    const balance = economy.getBalance(userId);
 
     return {
       ok: true,

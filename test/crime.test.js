@@ -10,7 +10,7 @@ const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bread-crime-'));
 process.chdir(tempDir);
 
 const { createCrime, COOLDOWN_MS, OPEN_MS, WONDER_CHANCE } = require('../src/games/crime');
-const { createCrimeCommands } = require('../src/commands/domains/crime');
+const { createCrimeCommands, howItWent } = require('../src/commands/domains/crime');
 const { STORIES, MARKS, WONDERS } = require('../src/games/crimeStories');
 
 const { closeDatabases } = require('../src/state/sqliteStore');
@@ -32,8 +32,13 @@ function fakes({ balance = 0, random = () => 0.5, stories, marks } = {}) {
     getBalance: () => money.balance,
     addBalance: (id, amount) => {
       money.paid.push(amount);
-      money.balance = Math.max(0, money.balance + amount);
+      money.balance += amount;
       return money.balance;
+    },
+    charge: (id, amount) => {
+      const taken = Math.min(amount, money.balance + 1000);
+      money.balance -= taken;
+      return taken;
     },
   };
   const clock = { time: 1_000_000 };
@@ -66,8 +71,8 @@ test('the cooldown starts at the deal, so two commands give one story', () => {
   assert.equal(crime.choose(USER, first.dealId, 0).ok, false, 'the old message is dead');
 });
 
-test('a loss never takes more than is in hand', () => {
-  for (const [balance, taken] of [[500, -90], [30, -30], [0, 0]]) {
+test('a loss can end in debt, but only so deep', () => {
+  for (const [balance, taken] of [[500, -90], [30, -90], [0, -90], [-970, -30], [-1000, 0]]) {
     const { crime, money } = fakes({ balance, stories: [story('a', [choice(-90), choice(1)])] });
     const result = crime.choose(USER, crime.deal(USER).dealId, 0);
     assert.equal(result.amount, taken);
@@ -240,7 +245,7 @@ test('content: ids, sizes and shapes', () => {
       assert.ok(option.outcomes.some(({ amount, next }) => next || amount >= 0), `${id}: ${option.label}`);
       for (const outcome of option.outcomes) {
         assert.ok(outcome.weight > 0 && Number.isInteger(outcome.amount));
-        assert.ok(outcome.amount >= -150 && outcome.amount <= 400, `${id}: ${outcome.amount}`);
+        assert.ok(outcome.amount >= -300 && outcome.amount <= 1000, `${id}: ${outcome.amount}`);
         assert.ok(outcome.text.length <= 260, `${id}: ${outcome.text}`);
         if (outcome.next) assert.ok(!outcome.amount && !outcome.give && !outcome.take, `${id}: a scene in the middle pays nothing`);
       }
@@ -282,13 +287,13 @@ const floor = ({ outcomes }) => Math.min(...outcomes.map(({ amount, next }) => (
 const average = (pickValue) => (1 - WONDER_CHANCE) * mean(STORIES.map((entry) => pickValue(entry.choices.filter((option) => !option.needs))))
   + WONDER_CHANCE * mean(WONDERS.map(({ amount }) => amount));
 
-test('content: a story pays 50 to 70 on average, and playing it safe pays less than playing it well', () => {
+test('content: a story pays 130 to 170 on average, and playing it safe pays less than playing it well', () => {
   const any = average((choices) => mean(choices.map(expected)));
   const safe = average((choices) => expected(choices.reduce((a, b) => (floor(b) > floor(a) ? b : a))));
   const best = average((choices) => Math.max(...choices.map(expected)));
-  assert.ok(any >= 50 && any <= 70, `any: ${any}`);
-  assert.ok(safe < any && safe >= 30, `safe: ${safe}`);
-  assert.ok(best <= 80, `best: ${best}`);
+  assert.ok(any >= 130 && any <= 170, `any: ${any}`);
+  assert.ok(safe < any && safe >= 75, `safe: ${safe}`);
+  assert.ok(best <= 200, `best: ${best}`);
 });
 
 test('content: no choice is at least as good as the rest both on average and at its worst', () => {
@@ -298,6 +303,13 @@ test('content: no choice is at least as good as the rest both on average and at 
       assert.ok(!rest.every((other) => expected(option) >= expected(other) && floor(option) >= floor(other)), `${id}: ${option.label}`);
     }
   }
+});
+
+test('the card says how it went, by the money', () => {
+  const named = (intended, wonder = false) => howItWent({ intended, wonder }).name;
+  assert.deepEqual([-300, -5, 0, 5, 120, 125, 370, 375, 1000].map((amount) => named(amount)),
+    ['Busted', 'Busted', 'Nothing', 'Pocket change', 'Pocket change', 'Decent haul', 'Decent haul', 'Big score', 'Big score']);
+  assert.equal(named(700, true), 'Miracle');
 });
 
 function press(customId, userId) {

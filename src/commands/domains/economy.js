@@ -68,7 +68,7 @@ const createEconomyCommands = (context) => {
       const embed = new EmbedBuilder()
         .setTitle(`💰 Balance - ${targetUser.username}`)
         .setColor(BRAND_COLORS.primary)
-        .setDescription(`**${balance.toLocaleString()}** 🍞`)
+        .setDescription(`**${balance.toLocaleString()}** 🍞${balance < 0 ? '\n-# In debt. Whatever comes in next pays it off.' : ''}`)
         .addFields(
           { name: 'In the bank', value: `${getSaved(targetUser.id).toLocaleString()} 🍞` },
           { name: 'Earned by listening today', value: `${getListeningEarned(targetUser.id)} / ${LISTENING_DAILY_CAP} 🍞` },

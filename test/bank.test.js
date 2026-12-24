@@ -67,6 +67,24 @@ test('the owner sees what everybody gained today and can correct it', (t) => {
   assert.equal(account().balance, 0);
 });
 
+test('a debt cannot be banked, savings pay it off, and a correction never makes one', () => {
+  const bank = createBank();
+  economy.addBalance('owes', 500);
+  bank.deposit('owes', 'all');
+  economy.charge('owes', 300);
+  assert.equal(bank.deposit('owes', 'all').reason, 'empty');
+  assert.equal(bank.deposit('owes', 10).reason, 'short');
+  assert.equal(bank.setTotal('owes', 100), 100);
+  assert.deepEqual(bank.summary('owes'), { hand: 0, saved: 100 });
+  economy.charge('owes', 300);
+  assert.equal(bank.setTotal('owes', -900), -200, 'taking more away leaves the debt as it is');
+  assert.deepEqual(bank.summary('owes'), { hand: -200, saved: 0 });
+  assert.equal(bank.setTotal('owes', 0), 0);
+  economy.charge('owes', 50);
+  economy.addBalance('owes', 80);
+  assert.equal(economy.getBalance('owes'), 30);
+});
+
 test('amounts are read strictly', () => {
   assert.equal(parseAmount(' All '), 'all');
   assert.equal(parseAmount('1,500'), 1500);

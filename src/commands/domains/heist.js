@@ -26,7 +26,9 @@ const createHeistCommands = (context) => {
     schedule = (run, ms) => setTimeout(run, ms),
     unschedule = clearTimeout,
   } = context;
-  const { RULES } = defaultHeist;
+  const { RULES, JOBS } = defaultHeist;
+  const bread = (amount) => `${Math.round(amount).toLocaleString('en-US')} 🍞`;
+  const jobOf = (crew) => JOBS[crew.job] || JOBS.quick;
   /**
    * One entry per heist this process is running: the reply it lives in, its timer, and the message it is shown on.
    * @type {Map<string, { interaction: any, guildId: string, timer?: any, messageId?: string, step: number, showing?: Promise<void> | null, dirty: boolean }>}
@@ -43,7 +45,7 @@ const createHeistCommands = (context) => {
     'guild-cooldown': (until) => `The town is still on alert. Next heist ${stamp(until)}.`,
     'player-cooldown': (until) => `You are still lying low. You can join a heist again ${stamp(until)}.`,
     busy: () => 'You are already in a crew somewhere else.',
-    short: () => `A heist takes ${RULES.stake} 🍞 in hand.`,
+    short: (until, stake) => `This one takes ${bread(stake)} in hand.${stake > JOBS.quick.stake ? ` A quick job takes only ${bread(JOBS.quick.stake)}.` : ''}`,
     closed: () => 'That crew has already left.',
     in: () => 'That is your job already.',
     full: () => 'The getaway cart is full.',
@@ -61,7 +63,7 @@ const createHeistCommands = (context) => {
 
   const WHISPERS = {
     hide: (at) => `You are ${at}. You can still change your mind.`,
-    touched: (prize) => `There were ${prize} 🍞 inside, and they are yours if you get out. Everybody heard it.`,
+    touched: (prize) => `There were ${bread(prize)} inside, and they are yours if you get out. Everybody heard it.`,
     run: (label) => `You run for it: **${label}**.`,
     vote: (name) => `You look at **${escapeMarkdown(name)}** and say nothing. Yet.`,
     guard: (label) => `The guard is going to look here: **${label}**. Only you know this.`,
@@ -73,8 +75,8 @@ const createHeistCommands = (context) => {
   };
 
   const whisper = (interaction, content, components = []) => interaction.reply({ content, components, flags: MessageFlags.Ephemeral, ...quiet });
-  const refuse = (interaction, { reason, until }) => (REFUSALS[reason]
-    ? whisper(interaction, REFUSALS[reason](until))
+  const refuse = (interaction, { reason, until, stake }) => (REFUSALS[reason]
+    ? whisper(interaction, REFUSALS[reason](until, stake))
     : interaction.deferUpdate());
 
   const row = (...buttons) => new ActionRowBuilder().addComponents(...buttons);
@@ -94,8 +96,9 @@ const createHeistCommands = (context) => {
 
   function lobby(crew) {
     const roster = crew.members.map(({ name, role, pets }) => `${role ? ROLES[role].emoji : '▫️'} ${bold(name)}${pets.map((pet) => ` ${PETS[pet].emoji}`).join('')}`).join('\n');
-    return message('A heist is being planned', [
-      `The crew leaves ${stamp(crew.closesAt)}, two to eight people, four or five minutes. **Pick a job to join.** It costs ${RULES.stake} 🍞, and you only see them again if you get away.`,
+    const { label: size, stake } = jobOf(crew);
+    return message(`${size} is being planned`, [
+      `The crew leaves ${stamp(crew.closesAt)}, two to eight people, four or five minutes. **Pick a job to join.** It costs **${bread(stake)}**, and you only see them again if you get away. Get caught and a lawyer takes another **${bread(stake * RULES.lawyer)}**, even if that puts you in debt. How much is inside, nobody knows yet.`,
       Object.values(ROLES).map(({ emoji, label, does }) => `${emoji} **${label}** ${does}`).join('\n'),
       `Crew (${crew.members.length}/${RULES.maxCrew})\n${roster}`,
       Object.values(PETS).filter((pet) => crew.members.some(({ pets }) => pets.some((id) => PETS[id] === pet)))
@@ -167,7 +170,7 @@ const createHeistCommands = (context) => {
       title: `Grab the money, round ${scene.round} of ${RULES.greedRounds}`,
       story: `${game.opened ? 'You are in' : 'You are in, through the wall'}. The bags are heavy and they jingle.`,
       todo: 'Take **one more bag**: more money, more alarm. Or go **to the door**: no more bags, but a head start when you all run.',
-      facts: [`-# From ${RULES.policeAt}% alarm the police block one more way out. At 100% you all have to run at once.`],
+      facts: [`A bag is worth about **${bread(heist.bagOf(game))}** to whoever gets it out.`, `-# From ${RULES.policeAt}% alarm the police block one more way out. At 100% you all have to run at once.`],
       buttons: [make(press('bag', 0), 'One more bag', ButtonStyle.Primary, '💰'), make(press('out', 0), 'To the door', ButtonStyle.Secondary, '🚪')],
     }),
     escape: ({ scene, game }, press) => ({
@@ -244,11 +247,11 @@ const createHeistCommands = (context) => {
   async function ending({ crew, paper }) {
     const { game } = crew;
     const result = (member) => {
-      const gain = member.payout - RULES.stake;
+      const gain = member.payout - game.stake;
       const bags = member.bags ? ` with ${member.bags} ${member.bags === 1 ? 'bag' : 'bags'}` : '';
       if (member.rescued) return `🎂 ${bold(member.name)} is out, and even.`;
-      if (member.payout) return `${ROLES[member.role].emoji} ${bold(member.name)} **+${gain} 🍞**${bags}`;
-      return `🔒 ${bold(member.name)} lost ${RULES.stake} 🍞`;
+      if (member.payout) return `${ROLES[member.role].emoji} ${bold(member.name)} **+${bread(gain)}**${bags}`;
+      return `🔒 ${bold(member.name)} lost ${bread(game.stake)}${member.bill ? `, and owes a lawyer ${bread(member.bill)}` : ''}`;
     };
     const made = message(`The heist · ${game.target.name}`, [
       game.last.map((event) => tell(event, bold)).join('\n'),
@@ -337,6 +340,7 @@ const createHeistCommands = (context) => {
   async function begin(heistId, by) {
     const run = live.get(heistId);
     if (!run) return { ok: false, reason: 'closed' };
+    const stake = jobOf(heist.getCrew(run.guildId) || {}).stake;
     const result = heist.begin(run.guildId, heistId, { mole: withMole(run.guildId), by });
     if (result.ok) {
       follow(heistId, result);
@@ -344,7 +348,7 @@ const createHeistCommands = (context) => {
     }
     if (result.reason === 'too-few') {
       live.delete(heistId);
-      await put(run, message('Heist called off', [`Nobody else turned up. The ${RULES.stake} 🍞 went back.`]), false).catch(() => {});
+      await put(run, message('Heist called off', [`Nobody else turned up. The ${bread(stake)} went back.`]), false).catch(() => {});
     }
     return result;
   }
@@ -352,7 +356,7 @@ const createHeistCommands = (context) => {
   // ---- For your eyes only -----------------------------------------------------------------
 
   /** Everything about the person who asks: their clue, what their job can do and whether now is the time, the offer. */
-  function eyesOnly(heistId, { member, scene, step, pieces, canMove, offer, withMole: moleNight, canTip }) {
+  function eyesOnly(heistId, { member, scene, step, pieces, canMove, offer, bounty, withMole: moleNight, canTip }) {
     const lines = [];
     const first = [];
     if (scene.kind === 'code') {
@@ -367,7 +371,7 @@ const createHeistCommands = (context) => {
     if (canMove) first.push(make(`power:${heistId}`, 'Do it now', ButtonStyle.Primary, '✨'));
     const buttons = [];
     if (offer) {
-      lines.push(`A note in your pocket, on the bank's paper. **${RULES.moleBounty} 🍞 for you if at least half of the others get caught.** You keep whatever you steal as well. If the crew works out it was you, you get nothing.`);
+      lines.push(`A note in your pocket, on the bank's paper. **${bread(bounty)} for you if at least half of the others get caught.** You keep whatever you steal as well. If the crew works out it was you, you get nothing.`);
       buttons.push(make(`mole:${heistId}:yes`, 'Take the offer', ButtonStyle.Danger), make(`mole:${heistId}:no`, 'Eat the note', ButtonStyle.Secondary));
     } else if (member.mole === 'yes') {
       lines.push('You work for the bank tonight. Look normal.');
@@ -453,6 +457,10 @@ const createHeistCommands = (context) => {
       data: new SlashCommandBuilder()
         .setName('heist')
         .setDescription('Gather a crew and rob a bank that is not a person.')
+        .addStringOption((option) => option
+          .setName('job')
+          .setDescription('The bigger the job, the more it costs to join and the more there is to take.')
+          .addChoices(...Object.entries(JOBS).map(([value, { label, stake }]) => ({ name: `${label}, ${stake.toLocaleString('en-US')} BREAD to join`, value }))))
         .setDMPermission(false),
       componentPrefix: PREFIX,
       async execute(interaction) {
@@ -460,7 +468,7 @@ const createHeistCommands = (context) => {
           await interaction.reply({ content: 'Heists need a server and a crew.', flags: MessageFlags.Ephemeral });
           return;
         }
-        const result = heist.open(interaction.guildId, interaction.user.id, nameOf(interaction));
+        const result = heist.open(interaction.guildId, interaction.user.id, nameOf(interaction), interaction.options?.getString('job') ?? undefined);
         if (!result.ok) {
           await refuse(interaction, result);
           return;
