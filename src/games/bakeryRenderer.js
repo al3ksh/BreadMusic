@@ -1,5 +1,5 @@
 // @ts-check
-const sharp = require('sharp');
+const { toPng } = require('./toPng');
 const { UPGRADES } = require('./bakery');
 const { createCanvas, breadRows, mix } = require('./pixelArt');
 
@@ -348,7 +348,7 @@ function buildBakerySvg({ view, username, bread = 'toast', now = Date.now() }) {
 }
 
 async function renderBakeryImage(input) {
-  return sharp(Buffer.from(buildBakerySvg(input))).png({ compressionLevel: 9, palette: true }).toBuffer();
+  return toPng(buildBakerySvg(input));
 }
 
 module.exports = { buildBakerySvg, renderBakeryImage, duration };

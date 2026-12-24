@@ -1,5 +1,5 @@
 // @ts-check
-const sharp = require('sharp');
+const { toPng } = require('../games/toPng');
 const { renderBrandMark } = require('../games/brandAssets');
 
 // Shared frame and drawing helpers for the /stats images (1200x700, Arcade look).
@@ -144,7 +144,7 @@ function frame({ eyebrow, title, scope, subject, body, footer, defs = '' }) {
 }
 
 async function renderSvg(svg) {
-  return sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
+  return toPng(svg);
 }
 
 module.exports = {

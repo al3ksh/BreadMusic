@@ -1,5 +1,5 @@
 // @ts-check
-const sharp = require('sharp');
+const { toPng } = require('./toPng');
 const { renderBrandMark } = require('./brandAssets');
 const { CLIPS, escapeXml, truncate, visual } = require('./arcadeVisuals');
 
@@ -59,7 +59,7 @@ function buildArcadeSvg({ type, title, username, status, detail, accent = '#8f82
 }
 
 async function renderArcadeImage(input) {
-  return sharp(Buffer.from(buildArcadeSvg(input))).png({ compressionLevel: 9 }).toBuffer();
+  return toPng(buildArcadeSvg(input));
 }
 
 module.exports = { WIDTH, HEIGHT, compactNumber, buildArcadeSvg, renderArcadeImage };

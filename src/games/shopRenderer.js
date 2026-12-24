@@ -1,6 +1,6 @@
 // @ts-check
 // The shop's image cards, in the same look as the arcade ones. Breads are drawn square by square.
-const sharp = require('sharp');
+const { toPng } = require('./toPng');
 const { renderBrandMark } = require('./brandAssets');
 const { PALETTE } = require('./breadArt');
 
@@ -73,10 +73,6 @@ function frame(title, detail, body, footer) {
     ${body}
     <text x="40" y="662" class="detail">${escapeXml(footer)}</text>
   </svg>`;
-}
-
-function toPng(svg) {
-  return sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
 }
 
 /** @param {{ items: Array<{ bread: any, price: number, owned: boolean }>, title?: string }} view */

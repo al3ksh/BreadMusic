@@ -1,5 +1,5 @@
 // @ts-check
-const sharp = require('sharp');
+const { toPng } = require('./toPng');
 const { escapeXml, toast, truncate } = require('./arcadeVisuals');
 const { renderBrandMark } = require('./brandAssets');
 
@@ -156,7 +156,7 @@ function buildBlackjackSvg({ username, game, balance, dealerValue, playerValue }
 
 async function renderBlackjackImage(input) {
   const svg = buildBlackjackSvg(input);
-  return sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
+  return toPng(svg);
 }
 
 module.exports = {

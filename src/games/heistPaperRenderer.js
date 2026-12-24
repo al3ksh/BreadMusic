@@ -1,6 +1,6 @@
 // @ts-check
 // The front page of The Daily Crumb, printed after every heist.
-const sharp = require('sharp');
+const { toPng } = require('./toPng');
 const { createCanvas, breadRows, mix } = require('./pixelArt');
 
 const WIDTH = 1200;
@@ -187,7 +187,7 @@ function buildHeistPaperSvg({ paper, members, now = Date.now() }) {
 }
 
 async function renderHeistPaper(input) {
-  return sharp(Buffer.from(buildHeistPaperSvg(input))).png({ compressionLevel: 9, palette: true }).toBuffer();
+  return toPng(buildHeistPaperSvg(input));
 }
 
 module.exports = { buildHeistPaperSvg, renderHeistPaper };

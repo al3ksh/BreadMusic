@@ -23,6 +23,8 @@ const MOVING = {
 const RESULT = { x: 42, y: 102, width: 1116, height: 477 };
 const PALETTE_SIZE = 255;
 const FLAT_COLORS = 64;
+// Frames share their threads with every file the bot reads, so a few at once and never all twenty.
+const FRAMES_AT_ONCE = 2;
 
 async function drawArea(input, area) {
   const svg = buildArcadeSvg(input, { ...area, scale: SCALE, partial: area !== CARD });
@@ -126,9 +128,15 @@ function writePatch(gif, patch, options) {
 
 async function encodeFrames(frames) {
   const moving = MOVING[frames[0].input.type];
-  const pictures = await Promise.all(frames.map(({ input }, index) => (
-    drawArea(input, index === 0 ? CARD : index === frames.length - 1 ? RESULT : moving)
-  )));
+  const pictures = new Array(frames.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: FRAMES_AT_ONCE }, async () => {
+    while (next < frames.length) {
+      const index = next;
+      next += 1;
+      pictures[index] = await drawArea(frames[index].input, index === 0 ? CARD : index === frames.length - 1 ? RESULT : moving);
+    }
+  }));
 
   const colors = createColorIndex([pictures[0], pictures[Math.floor(frames.length / 2)], pictures[pictures.length - 1]]);
   const transparentIndex = colors.palette.length;

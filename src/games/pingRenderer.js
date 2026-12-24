@@ -1,6 +1,6 @@
 // @ts-check
 // The /ping card: a letter on its way to Discord and back, carried by whatever the latency deserves.
-const sharp = require('sharp');
+const { toPng } = require('./toPng');
 const { createCanvas, breadRows, mix } = require('./pixelArt');
 
 const CELL = 6;
@@ -198,7 +198,7 @@ function buildPingSvg({ latency, gateway = -1, bread = 'toast', line }) {
 
 /** @param {Parameters<typeof buildPingSvg>[0]} input */
 async function renderPingImage(input) {
-  return sharp(Buffer.from(buildPingSvg(input))).png({ compressionLevel: 9, palette: true }).toBuffer();
+  return toPng(buildPingSvg(input));
 }
 
 module.exports = { TIERS, tierOf, buildPingSvg, renderPingImage };

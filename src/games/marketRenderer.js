@@ -1,5 +1,5 @@
 // @ts-check
-const sharp = require('sharp');
+const { toPng } = require('./toPng');
 const { renderBrandMark } = require('./brandAssets');
 
 const WIDTH = 1200;
@@ -110,7 +110,7 @@ function buildMarketSvg(board, username) {
 }
 
 async function renderMarketImage(board, username) {
-  return sharp(Buffer.from(buildMarketSvg(board, username))).png({ compressionLevel: 9 }).toBuffer();
+  return toPng(buildMarketSvg(board, username));
 }
 
 module.exports = { WIDTH, HEIGHT, buildMarketSvg, renderMarketImage };
