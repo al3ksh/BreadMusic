@@ -110,7 +110,7 @@ test('/autoplay next explains why it cannot reroll', async () => {
   const guildId = 'command-next';
   setAutoplay(guildId, false);
   const { run } = setup(guildId);
-  assert.equal(await run('next'), 'Autoplay is off.');
+  assert.equal(await run('next'), '⚠️ Autoplay is off.');
 });
 
 test('/autoplay toggle stays DJ-only', async () => {
@@ -118,11 +118,11 @@ test('/autoplay toggle stays DJ-only', async () => {
   setAutoplay(guildId, false);
   const { run, calls } = setup(guildId);
   const reply = await run('toggle');
-  assert.equal(reply.embeds[0].data.title, 'Autoplay on');
+  assert.equal(reply.embeds[0].data.title, '🤖 Autoplay on');
   assert.equal(reply.embeds[0].data.color, 0x5a5494);
   assert.deepEqual(calls, ['assertDJ']);
   const off = await run('toggle');
-  assert.equal(off.embeds[0].data.title, 'Autoplay off');
+  assert.equal(off.embeds[0].data.title, '🤖 Autoplay off');
   assert.equal(off.embeds[0].data.color, 0x424c8a);
 });
 

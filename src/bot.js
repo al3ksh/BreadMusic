@@ -58,6 +58,7 @@ const {
   setVoiceTrackStatus,
 } = require('./music/voiceStatus');
 const { createRadioNowPlaying } = require('./music/radioNowPlaying');
+const { withNotice } = require('./utils/notice');
 const { buildAccessDeniedMessage, isGuildAllowed } = require('./access/guildAccess');
 const { attachSongClock } = require('./music/songClock');
 const { createNodeRecovery } = require('./music/nodeRecovery');
@@ -901,9 +902,7 @@ async function handleInteractionError(interaction, error) {
     console.error('Command execution error:', error);
   }
 
-  const content = isCommandError
-    ? error.message
-    : 'Something went wrong. Please try again.';
+  const content = withNotice(isCommandError ? error.message : 'Something went wrong. Please try again.');
   const ephemeral = isCommandError ? error.ephemeral : true;
 
   try {

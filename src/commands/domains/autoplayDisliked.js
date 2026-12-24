@@ -73,13 +73,13 @@ async function handleDislikedComponent(context, interaction) {
   if (ownerId !== interaction.user.id) throw new context.CommandError('This list belongs to someone else. Open your own with `/autoplay disliked`.');
   const [value] = interaction.values ?? [];
   const dislikes = userTaste.getDislikes(ownerId);
-  let notice = 'That entry was already gone.';
+  let notice = '⚠️ That entry was already gone.';
   if (value?.startsWith('a:')) {
     const artist = dislikes.artists.find((entry) => entry.artistKey === value.slice(2));
-    if (userTaste.unblockArtist(ownerId, value.slice(2))) notice = `Unblocked **${artist?.author ?? 'the artist'}**.`;
+    if (userTaste.unblockArtist(ownerId, value.slice(2))) notice = `↩️ Unblocked **${artist?.author ?? 'the artist'}**.`;
   } else if (value?.startsWith('t:')) {
     const track = dislikes.tracks.find((entry) => entry.key === value.slice(2));
-    if (userTaste.removeDislike(ownerId, value.slice(2))) notice = `Undid your dislike of **${track?.title ?? 'the track'}**.`;
+    if (userTaste.removeDislike(ownerId, value.slice(2))) notice = `↩️ Undid your dislike of **${track?.title ?? 'the track'}**.`;
   }
   await interaction.update(buildDislikedPanel(context, ownerId, { notice }));
 }

@@ -130,7 +130,7 @@ test('the economy cards use BREAD, the brand colour and grouped numbers', async 
   assert.equal(leaderboard.components[0].accent_color, 0x5a5494);
 
   board = [];
-  assert.deepEqual(await run('leaderboard'), ['Nobody on this server has any BREAD yet.']);
+  assert.deepEqual(await run('leaderboard'), ['🤷 Nobody on this server has any BREAD yet.']);
 
   board = null;
   const [removed, failure] = await run('leaderboard');

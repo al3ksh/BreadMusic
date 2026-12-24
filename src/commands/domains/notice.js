@@ -5,6 +5,7 @@ const defaultRobbery = require('../../games/robbery');
 const { getTown, NOTICE_PRICE } = require('../../games/town');
 const { NOTICES } = require('../../games/townStories');
 const { flushPendingSaves } = require('../../state/sqliteStore');
+const { withNotice } = require('../../utils/notice');
 
 const REFUSALS = {
   off: 'This server has no town channel, so there is no paper to print it in. An admin can pick one with `/config set town_channel`.',
@@ -22,7 +23,7 @@ const createNoticeCommands = (context) => {
   } = context;
   const town = () => context.town || getTown();
   const whisper = (interaction, content) =>
-    interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    interaction.reply({ content: withNotice(content), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 
   return [{
     data: new SlashCommandBuilder()
@@ -51,7 +52,7 @@ const createNoticeCommands = (context) => {
       if (!placed.ok) return whisper(interaction, REFUSALS[placed.reason]);
       economy.removeBalance(user.id, placed.price);
       flushPendingSaves();
-      return whisper(interaction, `Paid ${placed.price} BREAD. It goes in the next paper:\n> ${escapeMarkdown(placed.text, { maskedLink: true })}`);
+      return whisper(interaction, `🧾 Paid ${placed.price} BREAD. It goes in the next paper:\n> ${escapeMarkdown(placed.text, { maskedLink: true })}`);
     },
   }];
 };

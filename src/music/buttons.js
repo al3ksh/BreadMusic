@@ -2,7 +2,7 @@
 const { MessageFlags } = require('discord.js');
 const { CommandError, ensurePlayer } = require('./utils');
 const { BUTTONS } = require('./ui');
-const { handleSkipRequest, clearVoteSkip, getTrackKey, getTrackToken } = require('./skipManager');
+const { handleSkipRequest, describeSkip, clearVoteSkip, getTrackKey, getTrackToken } = require('./skipManager');
 const { markPlayerStopping } = require('./playerLifecycle');
 const { savePlayerState } = require('../state/queueStore');
 const { withGuildMutex } = require('./guildMutex');
@@ -20,13 +20,14 @@ const {
 const { toggleLiked, stationIdOf, LIBRARY_LIMITS } = require('./library');
 const { toggleStationHeart } = require('./radioPlayback');
 const { clearVoiceTrackStatus } = require('./voiceStatus');
+const { withNotice } = require('../utils/notice');
 
 // Buttons on the player, queue and vote-skip messages.
 function createMusicButtons({ client, broadcastPlayerUpdate }) {
   async function handleMusicButton(interaction) {
     const [, action, guildId] = interaction.customId.split(':');
     if (!guildId || guildId !== interaction.guildId) {
-      await interaction.reply({ content: 'Invalid button.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.reply({ content: '⚠️ Invalid button.', flags: MessageFlags.Ephemeral }).catch(() => {});
       return;
     }
 
@@ -57,7 +58,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
   async function handleQueueButton(interaction) {
     const [, action, guildId, pageString, ownerId] = interaction.customId.split(':');
     if (ownerId && ownerId !== interaction.user.id) {
-      await interaction.reply({ content: 'Only the author can use this pagination.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.reply({ content: '⚠️ Only the author can use this pagination.', flags: MessageFlags.Ephemeral }).catch(() => {});
       return;
     }
 
@@ -87,7 +88,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
       const restarted = await restartCurrent(player);
       if (!restarted) {
         await interaction
-          .followUp({ content: 'Nothing is playing to restart.', flags: MessageFlags.Ephemeral })
+          .followUp({ content: '⚠️ Nothing is playing to restart.', flags: MessageFlags.Ephemeral })
           .catch(() => {});
       }
       return;
@@ -102,7 +103,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
       }
       await savePlayerState(player).catch(() => {});
     } else {
-      await interaction.followUp({ content: result.message, flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.followUp({ content: describeSkip(result), flags: MessageFlags.Ephemeral }).catch(() => {});
     }
   }
 
@@ -122,7 +123,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
       await interaction.reply({
         content: station.saved
           ? `⭐ Saved **${station.name}**. Find it at the top of \`/radio\` and in the Activity radio tab.`
-          : `Removed **${station.name}** from your saved stations.`,
+          : `🗑️ Removed **${station.name}** from your saved stations.`,
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -131,7 +132,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
     if (!result) throw new CommandError('This track cannot be saved.');
     broadcastPlayerUpdate(interaction.guildId);
     await interaction.reply({
-      content: result.liked ? `Saved **${track.info.title}** to your Library.` : `Removed **${track.info.title}** from your Library.`,
+      content: result.liked ? `❤️ Saved **${track.info.title}** to your Library.` : `💔 Removed **${track.info.title}** from your Library.`,
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -144,7 +145,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
     if (!result) throw new CommandError('This track cannot be liked.');
     broadcastPlayerUpdate(interaction.guildId);
     await interaction.reply({
-      content: result.liked ? `👍 Liked **${track.info.title}**. Autoplay will pick more like it.` : `Removed your like from **${track.info.title}**.`,
+      content: result.liked ? `👍 Liked **${track.info.title}**. Autoplay will pick more like it.` : `↩️ Removed your like from **${track.info.title}**.`,
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -155,7 +156,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
     const track = player.queue.current;
     if (undislikeTrack(interaction.user.id, track)) {
       broadcastPlayerUpdate(interaction.guildId);
-      await interaction.reply({ content: `Removed your dislike from **${track.info.title}**.`, flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: `↩️ Removed your dislike from **${track.info.title}**.`, flags: MessageFlags.Ephemeral });
       return;
     }
     if (!dislikeTrack(interaction.guildId, interaction.user.id, track)) {
@@ -174,7 +175,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
     const result = await rerollNext(player, client);
     if (!result.ok) {
       await interaction
-        .followUp({ content: REROLL_FAILURES[result.reason] ?? 'Could not reroll.', flags: MessageFlags.Ephemeral })
+        .followUp({ content: withNotice(REROLL_FAILURES[result.reason] ?? 'Could not reroll.'), flags: MessageFlags.Ephemeral })
         .catch(() => {});
       return;
     }
@@ -204,7 +205,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
       const restarted = await restartCurrent(player);
       if (!restarted) {
         await interaction
-          .followUp({ content: 'Nothing is playing to restart.', flags: MessageFlags.Ephemeral })
+          .followUp({ content: '⚠️ Nothing is playing to restart.', flags: MessageFlags.Ephemeral })
           .catch(() => {});
       }
       return;
@@ -212,7 +213,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
     const current = player.queue.current;
     const previous = await player.queue.shiftPrevious();
     if (!previous) {
-      await interaction.followUp({ content: 'No previous track.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.followUp({ content: '⚠️ No previous track.', flags: MessageFlags.Ephemeral }).catch(() => {});
       return;
     }
     if (current) {
@@ -241,7 +242,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
     assertDJ(interaction, config);
     await interaction.deferUpdate();
     if (player.queue.tracks.length === 0) {
-      await interaction.followUp({ content: 'No tracks to shuffle.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.followUp({ content: '⚠️ No tracks to shuffle.', flags: MessageFlags.Ephemeral }).catch(() => {});
       return;
     }
     await player.queue.shuffle();
@@ -253,13 +254,13 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
   async function handleVoteSkipButton(interaction) {
     const [, guildId, trackToken] = interaction.customId.split(':');
     if (!guildId || guildId !== interaction.guildId) {
-      await interaction.reply({ content: 'This vote is no longer valid.', flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: '⚠️ This vote is no longer valid.', flags: MessageFlags.Ephemeral });
       return;
     }
 
     const player = client.lavalink?.getPlayer(guildId);
     if (!player?.queue?.current || getTrackToken(getTrackKey(player.queue.current)) !== trackToken) {
-      await interaction.reply({ content: 'This track is no longer playing.', flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: '⚠️ This track is no longer playing.', flags: MessageFlags.Ephemeral });
       await clearVoteSkip(guildId);
       return;
     }
@@ -274,7 +275,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
       await handleAutoplay(player, result.lastTrack, client);
     }
     if (result.skipped) await savePlayerState(player).catch(() => {});
-    await interaction.editReply(result.message);
+    await interaction.editReply(describeSkip(result));
   }
 
   async function showLyrics(interaction) {

@@ -2,6 +2,7 @@
 const { setTimeout: wait } = require('node:timers/promises');
 const defaultRobbery = require('../../games/robbery');
 const { getTown } = require('../../games/town');
+const { withNotice } = require('../../utils/notice');
 
 const SUSPENSE_MS = 2500;
 
@@ -22,7 +23,7 @@ const createRobberyCommands = (context) => {
     self: () => 'Robbing yourself is just moving money between pockets.',
     'in-peace': () => 'You asked for peace here, and it works both ways. `/rob peace` brings you back.',
     'victim-out': () => 'They asked for peace here, so they are off limits.',
-    cooldown: (until) => `Lie low for a bit. You can try again ${stamp(until)}.`,
+    cooldown: (until) => `⏰ Lie low for a bit. You can try again ${stamp(until)}.`,
     shielded: (until) => `They were robbed recently and are on their guard. Try ${stamp(until)}.`,
     pair: (until) => `Twice a week is enough for one person. Again ${stamp(until)}.`,
     away: () => 'They have not been around lately, so they are left alone.',
@@ -38,11 +39,11 @@ const createRobberyCommands = (context) => {
   const embed = (description) => new EmbedBuilder().setColor(BRAND_COLORS.primary).setDescription(description);
   const quiet = { allowedMentions: { parse: [] } };
   const whisper = (interaction, content) =>
-    interaction.reply({ content, flags: MessageFlags.Ephemeral, ...quiet });
+    interaction.reply({ content: withNotice(content), flags: MessageFlags.Ephemeral, ...quiet });
 
-  const LOCKED = 'Padlock on. It stops the next successful attempt, then it is used up.';
-  const PEACE = 'Peace. Nobody here can rob you, prank you or put you in the paper, and you cannot rob or prank them. `/rob peace` again brings you back, after 24 hours at the earliest.';
-  const BACK = 'You are back. Others here can rob you, and you them. Banked BREAD is safe (`/bank`).';
+  const LOCKED = '🔒 Padlock on. It stops the next successful attempt, then it is used up.';
+  const PEACE = '🤝 Peace. Nobody here can rob you, prank you or put you in the paper, and you cannot rob or prank them. `/rob peace` again brings you back, after 24 hours at the earliest.';
+  const BACK = '⚔️ You are back. Others here can rob you, and you them. Banked BREAD is safe (`/bank`).';
 
   async function attempt(interaction) {
     const { guildId, user } = interaction;
@@ -63,7 +64,7 @@ const createRobberyCommands = (context) => {
     }
     const opening = ({ odds, win, risk }) => {
       const chance = Math.round(odds * 100);
-      return `<@${user.id}> is creeping up on <@${target.id}>.\n`
+      return `👜 <@${user.id}> is creeping up on <@${target.id}>.\n`
         + `**${chance}%** to get away with up to ${win} 🍞 · **${100 - chance}%** to get caught and pay up to ${risk} 🍞`;
     };
     await interaction.reply({ embeds: [embed(opening(check))], ...quiet });
@@ -71,7 +72,7 @@ const createRobberyCommands = (context) => {
     const result = robbery.rob(guildId, user.id, target.id);
     if (!result.ok) {
       await interaction.deleteReply().catch(() => {});
-      await interaction.followUp({ content: refusal(result), flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.followUp({ content: withNotice(refusal(result)), flags: MessageFlags.Ephemeral }).catch(() => {});
       return;
     }
     if (result.outcome !== 'lock') {

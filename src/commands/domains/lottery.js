@@ -1,5 +1,6 @@
 // @ts-check
 const { TICKET_PRICE, WEEKLY_LIMIT, HOUSE_STAKE, getLottery } = require('../../games/lottery');
+const { withNotice } = require('../../utils/notice');
 
 const COMPONENT_PREFIX = 'lottery:';
 
@@ -106,13 +107,13 @@ const createLotteryCommands = (context) => {
       async handleComponent(interaction) {
         const [ownerId, drawAt, bought, count] = interaction.customId.slice(COMPONENT_PREFIX.length).split(':');
         if (ownerId !== interaction.user.id) {
-          await interaction.reply({ content: 'Those are somebody else\'s tickets. `/lottery` gets you your own.', flags: MessageFlags.Ephemeral });
+          await interaction.reply({ content: '⚠️ Those are somebody else\'s tickets. `/lottery` gets you your own.', flags: MessageFlags.Ephemeral });
           return;
         }
         const result = draws().buy(ownerId, Number(count), { drawAt: Number(drawAt), bought: Number(bought) });
         // A button from before stays harmless: it only brings the message up to date.
         if (!result.ok && result.reason !== 'stale') {
-          await interaction.reply({ content: refusal(result), flags: MessageFlags.Ephemeral });
+          await interaction.reply({ content: withNotice(refusal(result)), flags: MessageFlags.Ephemeral });
           return;
         }
         await interaction.deferUpdate();

@@ -2,6 +2,7 @@
 const { likeTrack, dislikeTrack, rerollNext, REROLL_FAILURES } = require('../../music/autoplay');
 const { buildDislikedPanel, handleDislikedComponent } = require('./autoplayDisliked');
 const { setPlayerVolume } = require('../../music/volume');
+const { withNotice } = require('../../utils/notice');
 
 const createMusicControlCommands = (context) => {
   const {
@@ -47,14 +48,14 @@ const createMusicControlCommands = (context) => {
         const track = player.queue.current;
         const result = likeTrack(interaction.user.id, track);
         if (!result) {
-          await interaction.editReply('This track cannot be liked.');
+          await interaction.editReply('⚠️ This track cannot be liked.');
           return;
         }
         await interaction.client.musicUI.refresh(player);
         await interaction.editReply(
           result.liked
             ? `\uD83D\uDC4D Liked **${track.info.title}**. Autoplay will pick more like it.`
-            : `Removed your like from **${track.info.title}**.`,
+            : `↩️ Removed your like from **${track.info.title}**.`,
         );
         return;
       }
@@ -65,20 +66,20 @@ const createMusicControlCommands = (context) => {
         const blockArtist = interaction.options.getBoolean('artist') === true;
         const disliked = dislikeTrack(interaction.guildId, interaction.user.id, track, { artist: blockArtist });
         if (!disliked) {
-          await interaction.editReply('This track cannot be disliked.');
+          await interaction.editReply('⚠️ This track cannot be disliked.');
           return;
         }
         const what = disliked.blockedArtist
           ? `Blocked **${track.info.author || 'this artist'}** for your autoplay`
           : `Disliked **${track.info.title}**. Autoplay will steer clear of it`;
-        await interaction.editReply(`👎 ${what}. Undo it with \`/autoplay disliked\`.`);
+        await interaction.editReply(`${disliked.blockedArtist ? '🚫' : '👎'} ${what}. Undo it with \`/autoplay disliked\`.`);
         return;
       }
 
       if (subcommand === 'next') {
         const result = await rerollNext(player, interaction.client);
         if (!result.ok) {
-          await interaction.editReply(REROLL_FAILURES[result.reason] ?? 'Could not reroll.');
+          await interaction.editReply(withNotice(REROLL_FAILURES[result.reason] ?? 'Could not reroll.'));
           return;
         }
         await interaction.client.musicUI.refresh(player);
@@ -94,7 +95,7 @@ const createMusicControlCommands = (context) => {
       const enabled = toggleAutoplay(interaction.guildId);
 
       const embed = new EmbedBuilder()
-        .setTitle(enabled ? 'Autoplay on' : 'Autoplay off')
+        .setTitle(enabled ? '🤖 Autoplay on' : '🤖 Autoplay off')
         .setDescription(
           enabled
             ? 'When the queue ends, I\'ll automatically find and play similar tracks based on the last played song.'
@@ -146,7 +147,7 @@ const createMusicControlCommands = (context) => {
       const clamped = Math.min(config.maxVolume, Math.max(0, requested));
       await setPlayerVolume(player, clamped);
       await queuePersist(player);
-      await interaction.editReply(`Volume set to ${clamped}% (limit: ${config.maxVolume}%).`);
+      await interaction.editReply(`🔊 Volume set to **${clamped}%** (limit: ${config.maxVolume}%).`);
       await interaction.client.musicUI.refresh(player);
     },
   },

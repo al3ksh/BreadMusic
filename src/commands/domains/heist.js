@@ -8,6 +8,7 @@ const defaultEconomy = require('../../games/economy');
 const { getPlot } = require('../../games/plot');
 const { getTown } = require('../../games/town');
 const { getConfig } = require('../../state/guildConfig');
+const { withNotice } = require('../../utils/notice');
 
 const PREFIX = 'heist:';
 const PAPER = 'daily-crumb.png';
@@ -83,7 +84,7 @@ const createHeistCommands = (context) => {
 
   const whisper = (interaction, content, components = []) => interaction.reply({ content, components, flags: MessageFlags.Ephemeral, ...quiet });
   const refuse = (interaction, { reason, until, stake }) => (REFUSALS[reason]
-    ? whisper(interaction, REFUSALS[reason](until, stake))
+    ? whisper(interaction, withNotice(REFUSALS[reason](until, stake)))
     : interaction.deferUpdate());
 
   const row = (...buttons) => new ActionRowBuilder().addComponents(...buttons);
@@ -408,9 +409,9 @@ const createHeistCommands = (context) => {
   }
 
   const MOLE_SAID = {
-    yes: 'Deal. Do as little as you can get away with, or leave a door open for them. Look here again to do that.',
-    no: 'It tastes of paper and honesty.',
-    tip: `The door is open. The alarm went up by ${RULES.noise.tip}%, and nobody knows it was you.`,
+    yes: '🤝 Deal. Do as little as you can get away with, or leave a door open for them. Look here again to do that.',
+    no: '🧾 It tastes of paper and honesty.',
+    tip: `🚪 The door is open. The alarm went up by ${RULES.noise.tip}%, and nobody knows it was you.`,
   };
 
   // ---- What Discord sends -----------------------------------------------------------------
@@ -446,11 +447,11 @@ const createHeistCommands = (context) => {
       if (action === 'share') {
         // Stays open, because the same message also holds the big move.
         const seen = heist.secret(interaction.guildId, heistId, interaction.user.id);
-        await interaction.update(seen.ok ? eyesOnly(heistId, seen) : { content: 'Shared.', components: [] });
+        await interaction.update(seen.ok ? eyesOnly(heistId, seen) : { content: '✅ Shared.', components: [] });
         await shown;
         return;
       }
-      await (result.whisper ? whisper(interaction, WHISPERS[result.whisper[0]](result.whisper[1])) : interaction.deferUpdate());
+      await (result.whisper ? whisper(interaction, `🤫 ${WHISPERS[result.whisper[0]](result.whisper[1])}`) : interaction.deferUpdate());
       await shown;
     },
     /** The big move, from the private message. That message may be older than the scene, so it counts for whatever is on now. */
@@ -500,7 +501,7 @@ const createHeistCommands = (context) => {
       componentPrefix: PREFIX,
       async execute(interaction) {
         if (!interaction.guildId) {
-          await interaction.reply({ content: 'Heists need a server and a crew.', flags: MessageFlags.Ephemeral });
+          await interaction.reply({ content: '⚠️ Heists need a server and a crew.', flags: MessageFlags.Ephemeral });
           return;
         }
         const result = heist.open(interaction.guildId, interaction.user.id, nameOf(interaction), interaction.options?.getString('job') ?? undefined);

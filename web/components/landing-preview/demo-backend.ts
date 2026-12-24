@@ -151,7 +151,7 @@ export function createDemoBackend(host: DemoHost, originalFetch: typeof fetch = 
     const resolved = action.type === 'command' ? { ...action, random: Math.random() } : action;
     const preview = demoReducer(state, resolved.type === 'command' ? { ...resolved, silent: false } : resolved);
     const newest = preview.messages.at(-1);
-    if (preview.sequence !== state.sequence && newest?.private && newest.kind === 'text' && unchanged(state, preview)) throw new DemoError(400, newest.text || 'That did not work.');
+    if (preview.sequence !== state.sequence && newest?.private && newest.kind === 'text' && unchanged(state, preview)) throw new DemoError(400, newest.text?.replace(/^⚠️ /, '') || 'That did not work.');
     host.dispatch(resolved);
     return demoReducer(state, resolved);
   };

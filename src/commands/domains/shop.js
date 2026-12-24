@@ -2,6 +2,7 @@
 const { AttachmentBuilder } = require('discord.js');
 const { defaultShop, itemOf, SHOP_ITEMS } = require('../../games/shop');
 const renderer = require('../../games/shopRenderer');
+const { withNotice } = require('../../utils/notice');
 
 const PREFIX = 'shop:';
 const NOBODY = '0';
@@ -67,7 +68,7 @@ const createShopCommands = (context) => {
     const title = isGift ? 'A gift, at full price' : "Today's shelf";
     return {
       ...await card(() => renderer.renderShelf({ items, title }), title, listed),
-      content: `You have ${amount(shop.balance(userId))} BREAD. The shelf changes ${relative(shop.endsAt())}.`,
+      content: `🍞 You have ${amount(shop.balance(userId))} BREAD. The shelf changes ${relative(shop.endsAt())}.`,
       components: [menuRow(userId, target)],
     };
   }
@@ -95,13 +96,13 @@ const createShopCommands = (context) => {
     const why = refusal ? refusalText(refusal, true) : '';
     return {
       ...await card(() => renderer.renderBread({ bread, title, price, lines }), bread.name, [`${amount(price)} BREAD`, ...lines].join('\n')),
-      content: notice || why,
+      content: withNotice(notice || why),
       components: [menuRow(userId, target), new ActionRowBuilder().addComponents(confirm, back)],
     };
   }
 
   const show = (interaction, view) => interaction.editReply({ ...view, attachments: [], allowedMentions: { parse: [] } });
-  const refuse = (interaction, content) => interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+  const refuse = (interaction, content) => interaction.reply({ content: withNotice(content), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 
   async function findMember(interaction, userId) {
     if (!interaction.guild) return null;
@@ -131,13 +132,13 @@ const createShopCommands = (context) => {
     const result = shop.gift(userId, member.id, id);
     if (!result.ok) return show(interaction, await breadView(userId, member.id, id, { ...names, notice: refusalText(result, true) }));
 
-    await show(interaction, { content: `Sent. You have ${amount(result.balance)} BREAD left.`, files: [], embeds: [], components: [] });
+    await show(interaction, { content: `🤝 Sent. You have ${amount(result.balance)} BREAD left.`, files: [], embeds: [], components: [] });
     const title = `A gift for ${member.displayName}`;
     const lines = [`From ${interaction.member?.displayName || interaction.user.username}`, 'Waiting in the runner'];
     // The gift is already made; an announcement that fails must not read as a failed purchase.
     return interaction.followUp({
       ...await card(() => renderer.renderBread({ bread: result.bread, title, lines }), title, `${result.bread.name}. ${lines.join('. ')}.`),
-      content: `<@${userId}> gave <@${member.id}> a bread: ${result.bread.name}.`,
+      content: `🤝 <@${userId}> gave <@${member.id}> a bread: ${result.bread.name}.`,
       allowedMentions: { parse: [] },
     }).catch((error) => console.warn('[Shop] Gift announcement failed:', error.message));
   }
@@ -177,7 +178,7 @@ const createShopCommands = (context) => {
       let member = null;
       if (target !== NOBODY) {
         member = await findMember(interaction, target);
-        if (!member) return show(interaction, { content: 'They are not on this server any more.', files: [], embeds: [], components: [] });
+        if (!member) return show(interaction, { content: '⚠️ They are not on this server any more.', files: [], embeds: [], components: [] });
       }
       if (action === 'back') return show(interaction, await shelfView(ownerId, target));
       if (action === 'pick') return show(interaction, await breadView(ownerId, target, id, { targetName: member?.displayName }));

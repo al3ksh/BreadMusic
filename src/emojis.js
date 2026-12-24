@@ -24,6 +24,7 @@ const PICTURES = {
   '👍': 'thumb_up', '👎': 'thumb_down', '🚫': 'blocked', '❤️': 'liked', '💜': 'liked',
   '⬅️': 'prev_page', '➡️': 'next_page', '↩️': 'undo',
   '👋': 'hello', '⚙️': 'settings', '🎧': 'headphones', '🌐': 'web',
+  '⏩': 'seek', '🔊': 'volume', '🗑️': 'removed', '↕️': 'moved', '💔': 'unliked', '⚠️': 'notice',
   '📊': 'chart', '🥇': 'ranking', '📅': 'calendar', '🗓️': 'calendar', '🔗': 'link', '🕒': 'hours',
   // Money and games
   '🍞': 'bread', '💰': 'bag', '🪙': 'coin', '👜': 'handbag', '🤷': 'shrug', '🚨': 'siren', '🧾': 'receipt', '🌟': 'star',

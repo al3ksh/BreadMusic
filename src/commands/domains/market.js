@@ -1,6 +1,7 @@
 // @ts-check
 const { COMPANIES, SHARE_LIMIT, SELL_FEE, getMarket } = require('../../games/market');
 const defaultRenderer = require('../../games/marketRenderer');
+const { withNotice } = require('../../utils/notice');
 
 const IMAGE_NAME = 'bread-market.png';
 
@@ -17,7 +18,7 @@ const createMarketCommands = (context) => {
   const choices = COMPANIES.map((company) => ({ name: company.name, value: company.id }));
   const companyOption = (name, description) => (option) => option.setName(name).setDescription(description).addChoices(...choices);
 
-  const refuse = (interaction, content) => interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+  const refuse = (interaction, content) => interaction.reply({ content: withNotice(content), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 
   function refusal(result) {
     if (result.reason === 'funds') return `That costs **${result.total}** BREAD and you have **${result.balance}**.`;
@@ -56,7 +57,7 @@ const createMarketCommands = (context) => {
   async function showBoard(interaction) {
     await interaction.deferReply();
     const board = exchange().view(interaction.user.id);
-    const content = `Trade with \`/market buy:\` or \`/market sell:\` plus \`shares:\`. New prices <t:${Math.floor(board.nextAt / 1000)}:R>.`;
+    const content = `📊 Trade with \`/market buy:\` or \`/market sell:\` plus \`shares:\`. New prices <t:${Math.floor(board.nextAt / 1000)}:R>.`;
     try {
       const image = await marketRenderer.renderMarketImage(board, interaction.user.username);
       await interaction.editReply({ content, files: [{ attachment: image, name: IMAGE_NAME }], allowedMentions: { parse: [] } });

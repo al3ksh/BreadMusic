@@ -119,7 +119,7 @@ test('blackjack replay with a bet the player cannot cover explains why', async (
   const interaction = createInteraction({ customId: `bj:replay:${userId}:500000`, userId });
   await handleBlackjackButton(interaction);
   assert.equal(interaction.last().name, 'followUp');
-  assert.match(interaction.last().payload.content, /^That is more than you have\./);
+  assert.match(interaction.last().payload.content, /^⚠️ That is more than you have\./);
   assert.equal(getGame(userId), undefined);
 });
 

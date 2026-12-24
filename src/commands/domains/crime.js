@@ -2,6 +2,7 @@
 const { getCrime, OPEN_MS } = require('../../games/crime');
 const { getPlot } = require('../../games/plot');
 const { getTown } = require('../../games/town');
+const { withNotice } = require('../../utils/notice');
 
 const PREFIX = 'crime:';
 /** Where a story reads like it was posted. */
@@ -46,7 +47,7 @@ const createCrimeCommands = (context) => {
     }
   }
 
-  const whisper = (interaction, content) => interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+  const whisper = (interaction, content) => interaction.reply({ content: withNotice(content), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 
   const told = ({ story, said }) => [story.text, ...said.flatMap(({ label, text }) => [`**→ ${label}**`, text])];
 
@@ -108,7 +109,7 @@ const createCrimeCommands = (context) => {
         const userId = interaction.user.id;
         const dealt = crime().deal(userId);
         if (!dealt.ok) {
-          await whisper(interaction, `You are lying low. Try again <t:${Math.ceil(dealt.retryAt / 1000)}:R>.`);
+          await whisper(interaction, `⏰ You are lying low. Try again <t:${Math.ceil(dealt.retryAt / 1000)}:R>.`);
           return;
         }
         await interaction.reply(open(userId, dealt));

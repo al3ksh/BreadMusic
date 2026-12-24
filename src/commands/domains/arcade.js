@@ -1,5 +1,6 @@
 // @ts-check
 const { betOption, readBet, suggestBet, shortOfBread, opponentShortOfBread } = require('../../games/bets');
+const { withNotice } = require('../../utils/notice');
 
 function arcadeOutcome(result) {
   return result === 'win' ? 'win' : result === 'draw' ? 'draw' : 'loss';
@@ -40,13 +41,13 @@ const createArcadeCommands = (context) => {
     async execute(interaction) {
       const { bet, error: betError } = readBet(interaction, { getBalance });
       if (betError) {
-        await interaction.reply({ content: betError, flags: MessageFlags.Ephemeral });
+        await interaction.reply({ content: withNotice(betError), flags: MessageFlags.Ephemeral });
         return;
       }
       const result = playSlots(interaction.user.id, bet);
 
       if (!result.success) {
-        await interaction.reply({ content: result.error, flags: MessageFlags.Ephemeral });
+        await interaction.reply({ content: withNotice(result.error), flags: MessageFlags.Ephemeral });
         return;
       }
 
@@ -103,7 +104,7 @@ const createArcadeCommands = (context) => {
     async execute(interaction) {
       const { bet, error: betError } = readBet(interaction, { getBalance });
       if (betError) {
-        await interaction.reply({ content: betError, flags: MessageFlags.Ephemeral });
+        await interaction.reply({ content: withNotice(betError), flags: MessageFlags.Ephemeral });
         return;
       }
       const betType = interaction.options.getString('type', true);
@@ -111,7 +112,7 @@ const createArcadeCommands = (context) => {
       const result = playRoulette(interaction.user.id, bet, betType);
 
       if (!result.success) {
-        await interaction.reply({ content: result.error, flags: MessageFlags.Ephemeral });
+        await interaction.reply({ content: withNotice(result.error), flags: MessageFlags.Ephemeral });
         return;
       }
 
@@ -172,7 +173,7 @@ const createArcadeCommands = (context) => {
     async execute(interaction) {
       const { bet, error: betError } = readBet(interaction, { getBalance });
       if (betError) {
-        await interaction.reply({ content: betError, flags: MessageFlags.Ephemeral });
+        await interaction.reply({ content: withNotice(betError), flags: MessageFlags.Ephemeral });
         return;
       }
       const choice = interaction.options.getString('choice', true);
@@ -180,7 +181,7 @@ const createArcadeCommands = (context) => {
       const result = playCoinflip(interaction.user.id, bet, choice);
 
       if (!result.success) {
-        await interaction.reply({ content: result.error, flags: MessageFlags.Ephemeral });
+        await interaction.reply({ content: withNotice(result.error), flags: MessageFlags.Ephemeral });
         return;
       }
 
@@ -267,7 +268,7 @@ const createArcadeCommands = (context) => {
         const choice = interaction.options.getString('choice');
         if (!choice) {
           await interaction.reply({
-            content: 'Choose your move in `/rps solo` (rock, paper, or scissors).',
+            content: '⚠️ Choose your move in `/rps solo` (rock, paper, or scissors).',
             flags: MessageFlags.Ephemeral,
           });
           return;
@@ -294,38 +295,38 @@ const createArcadeCommands = (context) => {
       const opponent = interaction.options.getUser('opponent');
       if (!opponent) {
         await interaction.reply({
-          content: 'Pick an opponent in `/rps duel`.',
+          content: '⚠️ Pick an opponent in `/rps duel`.',
           flags: MessageFlags.Ephemeral,
         });
         return;
       }
       const { bet, error: betError } = readBet(interaction, { getBalance });
       if (betError) {
-        await interaction.reply({ content: betError, flags: MessageFlags.Ephemeral });
+        await interaction.reply({ content: withNotice(betError), flags: MessageFlags.Ephemeral });
         return;
       }
 
       if (opponent.id === interaction.user.id) {
-        await interaction.reply({ content: "You can't challenge yourself!", flags: MessageFlags.Ephemeral });
+        await interaction.reply({ content: "⚠️ You can't challenge yourself!", flags: MessageFlags.Ephemeral });
         return;
       }
 
       if (opponent.bot) {
-        await interaction.reply({ content: "You can't challenge a bot! Use `/rps solo` to play against the bot.", flags: MessageFlags.Ephemeral });
+        await interaction.reply({ content: "⚠️ You can't challenge a bot! Use `/rps solo` to play against the bot.", flags: MessageFlags.Ephemeral });
         return;
       }
 
       if (bet > 0) {
         if (!hasBalance(interaction.user.id, bet)) {
           await interaction.reply({
-            content: shortOfBread(interaction.user.id, { getBalance }),
+            content: withNotice(shortOfBread(interaction.user.id, { getBalance })),
             flags: MessageFlags.Ephemeral
           });
           return;
         }
         if (!hasBalance(opponent.id, bet)) {
           await interaction.reply({
-            content: opponentShortOfBread(opponent.username),
+            content: withNotice(opponentShortOfBread(opponent.username)),
             flags: MessageFlags.Ephemeral
           });
           return;
@@ -376,7 +377,7 @@ const createArcadeCommands = (context) => {
       const result = rollDice(notation);
 
       if (!result) {
-        await interaction.reply({ content: 'Invalid format. Use e.g. `1d6`, `2d20`.', flags: MessageFlags.Ephemeral });
+        await interaction.reply({ content: '⚠️ Invalid format. Use e.g. `1d6`, `2d20`.', flags: MessageFlags.Ephemeral });
         return;
       }
 

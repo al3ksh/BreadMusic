@@ -253,7 +253,7 @@ test('somebody who left the server is refused, though they used the bot while th
     options: { getSubcommand: () => 'user', getUser: () => ({ id: victim, bot: false }), getMember: () => null },
     reply: async (payload) => { replies.push(payload); },
   });
-  assert.deepEqual(replies.map((reply) => reply.content), ['They are not on this server any more.']);
+  assert.deepEqual(replies.map((reply) => reply.content), ['⚠️ They are not on this server any more.']);
   assert.equal(replies[0].flags, discord.MessageFlags.Ephemeral);
   assert.equal(economy.getBalance(robber), 500);
   assert.equal(economy.getBalance(victim), 1000);
@@ -272,10 +272,10 @@ test('/rob peace says what it does, both ways', async () => {
     return reply.content;
   };
   assert.deepEqual(command.data.toJSON().options.map(({ name }) => name), ['user', 'lock', 'peace']);
-  assert.match(await run('peace'), /^Peace\./);
+  assert.match(await run('peace'), /^🤝 Peace\./);
   assert.match(await run('lock'), /asked for peace/);
   assert.match(await run('peace'), /come back <t:\d+:R>/);
   clock.at += RULES.returnWait;
-  assert.match(await run('peace'), /^You are back/);
-  assert.match(await run('lock'), /^Padlock on/);
+  assert.match(await run('peace'), /^⚔️ You are back/);
+  assert.match(await run('lock'), /^🔒 Padlock on/);
 });

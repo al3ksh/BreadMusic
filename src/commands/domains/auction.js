@@ -3,6 +3,7 @@ const { getAuction, minimumOf, saleMessage, PREFIX } = require('../../games/auct
 const { lotOf } = require('../../games/auctionLots');
 const { getTown } = require('../../games/town');
 const { parseAmount } = require('../../games/bets');
+const { withNotice } = require('../../utils/notice');
 
 const INPUT_ID = 'amount';
 const amount = (value) => `${new Intl.NumberFormat('en-US').format(value)} 🍞`;
@@ -26,7 +27,7 @@ const createAuctionCommands = (context) => {
   // Looked up on use, so building the command list never opens a database.
   const auction = () => context.auction || getAuction();
   const town = () => context.town || getTown();
-  const whisper = (content, more = {}) => ({ content, ...more, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+  const whisper = (content, more = {}) => ({ content: withNotice(content), ...more, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 
   function amountModal(sale) {
     const input = new TextInputBuilder()
@@ -61,7 +62,7 @@ const createAuctionCommands = (context) => {
           return;
         }
         if (sale) {
-          await interaction.reply(whisper('The hammer has just come down. The result will be in the town channel in a moment.'));
+          await interaction.reply(whisper('🔨 The hammer has just come down. The result will be in the town channel in a moment.'));
           return;
         }
         const channelId = town().channelOf(guildId);
@@ -71,8 +72,8 @@ const createAuctionCommands = (context) => {
         }
         const opensAt = auction().opensAt(guildId);
         await interaction.reply(whisper(opensAt
-          ? `Nothing under the hammer right now. The next lot goes up ${stamp(opensAt, 'R')}, ${stamp(opensAt, 'f')}, in <#${channelId}>.`
-          : `The next lot is being carried in. If it does not show up in <#${channelId}>, I am probably not allowed to post there.`));
+          ? `⏳ Nothing under the hammer right now. The next lot goes up ${stamp(opensAt, 'R')}, ${stamp(opensAt, 'f')}, in <#${channelId}>.`
+          : `⏳ The next lot is being carried in. If it does not show up in <#${channelId}>, I am probably not allowed to post there.`));
       },
       async handleComponent(interaction) {
         const [action, week, shown] = interaction.customId.slice(PREFIX.length).split(':');
@@ -96,7 +97,7 @@ const createAuctionCommands = (context) => {
         }
         auction().refresh(interaction.client, guildId);
         const late = result.extended ? ` That was close, so the hammer waits until ${stamp(result.sale.endsAt, 'T')}.` : '';
-        await interaction.reply(whisper(`**${amount(result.amount)}** it is, and it is paid. If somebody goes higher, you get all of it back.${late}`));
+        await interaction.reply(whisper(`🔨 **${amount(result.amount)}** it is, and it is paid. If somebody goes higher, you get all of it back.${late}`));
       },
     },
   ];

@@ -212,7 +212,7 @@ const createSoundCommands = (context) => {
         if (forget) {
           const removed = library.removeSound(interaction.user?.id, forget);
           if (!removed) throw new CommandError('You have no saved sound with that name.');
-          await interaction.editReply(`Deleted your saved sound **${removed.name}**.`);
+          await interaction.editReply(`🗑️ Deleted your saved sound **${removed.name}**.`);
           return;
         }
 

@@ -80,7 +80,7 @@ test('queue loop, stop/disconnect and play from empty', () => {
   let state = command(initialState(), '/loop queue');
   state = command(state, '/skip'); assert.equal(state.queue.at(-1).title, 'Instant Crush');
   state = command(state, '/stop'); assert.equal(state.current, null); assert.equal(state.queue.length, 0);
-  state = command(state, '/queue'); assert.equal(state.messages.at(-1).text, 'The queue is empty.');
+  state = command(state, '/queue'); assert.equal(state.messages.at(-1).text, '⚠️ The queue is empty.');
   state = command(state, '/play Quebonafide'); assert.equal(state.current.title, 'BUBBLETEA');
   assert.equal(state.position, 0); assert.equal(state.paused, false);
 });
@@ -98,7 +98,7 @@ test('pagination, bounded history and unsupported query feedback', () => {
 test('autoplay picks a track when the queue runs out and shows it as up next', () => {
   const { autoplayNext } = load('./demo-state');
   let state = command(initialState(), '/autoplay toggle');
-  assert.equal(state.autoplay, true); assert.equal(state.messages.at(-1).embed.title, 'Autoplay on');
+  assert.equal(state.autoplay, true); assert.equal(state.messages.at(-1).embed.title, '🤖 Autoplay on');
   state = command(command(state, '/skip'), '/skip');
   assert.equal(state.current.title, 'BUBBLETEA'); assert.equal(state.queue.length, 0);
   const upNext = autoplayNext(state);
@@ -109,7 +109,7 @@ test('autoplay picks a track when the queue runs out and shows it as up next', (
   state = command(state, '/skip');
   assert.equal(state.current.title, picked.title); assert.equal(state.current.autoplay, true);
   assert.match(textOf(playerCard(state)), /\n-# Picked by autoplay\n/);
-  assert.equal(command(initialState(), '/autoplay next').messages.at(-1).text, 'Autoplay is off.');
+  assert.equal(command(initialState(), '/autoplay next').messages.at(-1).text, '⚠️ Autoplay is off.');
 });
 test('dislike keeps playing, cancels a like and is avoided by autoplay; artist block and disliked panel', () => {
   const { autoplayNext } = load('./demo-state');

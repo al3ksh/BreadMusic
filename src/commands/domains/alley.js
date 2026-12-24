@@ -1,5 +1,6 @@
 // @ts-check
 const { getAlley } = require('../../games/alley');
+const { withNotice } = require('../../utils/notice');
 
 const PREFIX = 'alley:';
 
@@ -71,11 +72,11 @@ const createAlleyCommands = (context) => {
       async handleComponent(interaction) {
         const [, , ownerId, id, price] = interaction.customId.split(':');
         if (interaction.user.id !== ownerId) {
-          await interaction.reply({ content: 'That is somebody else\'s deal. `/alley` gets you your own.', flags: MessageFlags.Ephemeral });
+          await interaction.reply({ content: '⚠️ That is somebody else\'s deal. `/alley` gets you your own.', flags: MessageFlags.Ephemeral });
           return;
         }
         const result = alley().buy(ownerId, id, { expected: Number(price) });
-        const notice = result.ok ? `**Sold.** ${result.good.name} is yours until you need it.` : REFUSALS[result.reason](result);
+        const notice = result.ok ? `🤝 **Sold.** ${result.good.name} is yours until you need it.` : withNotice(REFUSALS[result.reason](result));
         await interaction.update(view(ownerId, notice));
       },
     },

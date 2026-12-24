@@ -71,7 +71,7 @@ test('/balance passes on the bailiff\'s visit, and the paper hears about it', as
   const item = itemOf('flamingos');
   const view = { placed: {}, owned: [item], seized: item, news: { kind: 'seized', item } };
   const { drawn, told, run } = setup({ getBalance: () => -40, plot: { view: () => view } });
-  assert.match((await run()).embeds[0].toJSON().description, /^The bailiff has been.*Plastic flamingos/);
+  assert.match((await run()).embeds[0].toJSON().description, /^🚨 The bailiff has been.*Plastic flamingos/);
   assert.deepEqual(told, [['g', { type: 'bailiff', userId: 'me', name: 'Alex', item: 'plastic flamingos' }]]);
   assert.equal(drawn[0].title, '');
 });

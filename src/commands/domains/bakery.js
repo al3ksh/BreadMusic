@@ -3,6 +3,7 @@ const { AttachmentBuilder } = require('discord.js');
 const defaultBakery = require('../../games/bakery');
 const { defaultShop } = require('../../games/shop');
 const { renderBakeryImage: defaultRender } = require('../../games/bakeryRenderer');
+const { withNotice } = require('../../utils/notice');
 
 const COMPONENT_PREFIX = 'bakery:';
 const IMAGE_NAME = 'bakery.png';
@@ -59,9 +60,9 @@ const createBakeryCommands = (context) => {
 
   /** The whole card message. `owner` gets the buttons; a visitor only looks. */
   async function card(user, view, { owner, note = '' }) {
-    const status = view.full ? 'Shelf full.' : `Shelf full ${stamp(view.fullAt)}.`;
+    const status = view.full ? '🧺 The shelf is full.' : `🧺 Shelf full ${stamp(view.fullAt)}.`;
     const message = {
-      content: [note, status].filter(Boolean).join(' '),
+      content: [note, status].filter(Boolean).join('\n'),
       embeds: [],
       files: [],
       attachments: [],
@@ -93,25 +94,25 @@ const createBakeryCommands = (context) => {
     };
   }
 
-  const whisper = (content) => ({ content, flags: MessageFlags.Ephemeral, allowedMentions: QUIET });
+  const whisper = (content) => ({ content: withNotice(content), flags: MessageFlags.Ephemeral, allowedMentions: QUIET });
 
   /** Applies a press and says what to show for it: a note on the card, or a private refusal. */
   function act(action, userId, kind, level) {
     if (action === 'open') {
       const result = bakery.open(userId);
-      if (result.ok) return { note: 'The doors are open.' };
+      if (result.ok) return { note: '🎉 The doors are open.' };
       return result.reason === 'funds'
         ? { refusal: `Opening costs ${OPEN_PRICE} BREAD and you do not have it yet.` }
         : { note: '' };
     }
     if (action === 'collect') {
       const result = bakery.collect(userId);
-      if (result.ok) return { note: `Collected **${result.amount}** BREAD.` };
+      if (result.ok) return { note: `🍞 Collected **${result.amount}** BREAD.` };
       const view = bakery.view(userId);
       return { refusal: view ? `Nothing whole on the shelf yet. The first one is ready ${stamp(view.nextBreadAt)}.` : 'You have no bakery yet.' };
     }
     const result = bakery.upgrade(userId, kind, Number(level));
-    if (result.ok) return { note: `${NAMES[kind]} is now level ${result.level}.` };
+    if (result.ok) return { note: `✨ ${NAMES[kind]} is now level ${result.level}.` };
     if (result.reason === 'funds') return { refusal: `That costs ${result.price} BREAD and you do not have that in hand.` };
     // An old message: show what is true now.
     return result.reason === 'stale' ? { note: '' } : { refusal: 'That cannot be upgraded.' };

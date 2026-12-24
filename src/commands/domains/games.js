@@ -1,5 +1,6 @@
 // @ts-check
 const { betOption, readBet, suggestBet, shortOfBread } = require('../../games/bets');
+const { withNotice } = require('../../utils/notice');
 
 const createBlackjackCommands = (context) => {
   const {
@@ -22,17 +23,17 @@ const createBlackjackCommands = (context) => {
     async execute(interaction) {
       const { bet, error: betError } = readBet(interaction, { getBalance });
       if (betError) {
-        await interaction.reply({ content: betError, flags: MessageFlags.Ephemeral });
+        await interaction.reply({ content: withNotice(betError), flags: MessageFlags.Ephemeral });
         return;
       }
 
       if (bet > 0 && !hasBalance(interaction.user.id, bet)) {
-        await interaction.reply({ content: shortOfBread(interaction.user.id, { getBalance }), flags: MessageFlags.Ephemeral });
+        await interaction.reply({ content: withNotice(shortOfBread(interaction.user.id, { getBalance })), flags: MessageFlags.Ephemeral });
         return;
       }
 
       if (getBlackjackGame(interaction.user.id)) {
-        await interaction.reply({ content: 'You already have an active game! Finish it first.', flags: MessageFlags.Ephemeral });
+        await interaction.reply({ content: '⚠️ You already have an active game! Finish it first.', flags: MessageFlags.Ephemeral });
         return;
       }
 
@@ -40,7 +41,7 @@ const createBlackjackCommands = (context) => {
       await interaction.deferReply();
       const game = startBlackjack(interaction.user.id, bet, interaction.guildId);
       if (game.error) {
-        await interaction.editReply({ content: game.error });
+        await interaction.editReply({ content: withNotice(game.error) });
         return;
       }
       showBlackjackTimeout(interaction, game);

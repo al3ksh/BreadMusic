@@ -192,7 +192,7 @@ test('/prank goose and sign answer only the prankster, by display name', async (
   const base = setup();
   const { run, posts } = commandFor(base);
   const goose = await run('goose');
-  assert.match(goose, /^Paid 250 BREAD\..*\*\*\\\*jan\\\*\*\*.*told nothing/);
+  assert.match(goose, /^🪿 Paid 250 BREAD\..*\*\*\\\*jan\\\*\*\*.*told nothing/);
   assert.match(await run('sign', { to: 'kasia', signed: true }), /Paid 300 BREAD\..*"HONK IF THEY OWE YOU".*Your name is on the back/);
   assert.equal(base.pranks.active('g', 'kasia').sign.by, 'Secret ola');
   assert.match(prankNews(base.pranks.active('g', 'kasia')), /The sign is from \*\*Secret ola\*\*/);
@@ -219,9 +219,9 @@ test('/prank refuses politely, for free, and in private', async () => {
 test('an invoice goes to the town channel without a ping and without the sender', async () => {
   const base = setup();
   const { run, posts, drawn } = commandFor(base);
-  assert.match(await run('invoice'), /^Paid 200 BREAD\..*<#paper>\. Your name is not on it\.$/);
+  assert.match(await run('invoice'), /^🧾 Paid 200 BREAD\..*<#paper>\. Your name is not on it\.$/);
   assert.deepEqual(posts[0].allowedMentions, { parse: [] });
-  assert.equal(posts[0].content, 'Post for **\\*jan\\***. It is only an invoice.');
+  assert.equal(posts[0].content, '🧾 Post for **\\*jan\\***. It is only an invoice.');
   assert.ok(!JSON.stringify([posts[0], drawn[0]]).match(/ola/i));
   await run('invoice', { to: 'kasia', signed: true });
   assert.equal(drawn[1].from, 'Secret ola');
@@ -239,7 +239,7 @@ test('an invoice that cannot be posted or drawn costs nothing and does not count
   assert.equal(warned.mock.callCount(), 2);
   assert.equal(base.balanceOf('ola'), 5000);
   const working = commandFor(base);
-  assert.match(await working.run('invoice'), /^Paid 200/);
+  assert.match(await working.run('invoice'), /^🧾 Paid 200/);
   assert.equal(base.store.get('g').invoices, 1);
 });
 
@@ -248,7 +248,7 @@ test('two presses at once send one invoice and charge once', async () => {
   const { run, posts } = commandFor(base);
   const answers = await Promise.all([run('invoice'), run('invoice')]);
   assert.equal(posts.length, 1);
-  assert.equal(answers.filter((text) => /^Paid/.test(text)).length, 1);
+  assert.equal(answers.filter((text) => /^🧾 Paid/.test(text)).length, 1);
   assert.equal(base.balanceOf('ola'), 4800);
 });
 

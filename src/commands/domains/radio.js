@@ -26,7 +26,7 @@ const createRadioCommands = (context) => {
 
   async function failQuietly(interaction, title, description) {
     await interaction.deleteReply().catch(() => {});
-    await interaction.followUp({ content: `**${title}**\n${description}`, flags: MessageFlags.Ephemeral });
+    await interaction.followUp({ content: `⚠️ **${title}**\n${description}`, flags: MessageFlags.Ephemeral });
   }
 
   function buildStationCard(station, replaced) {
@@ -74,7 +74,7 @@ const createRadioCommands = (context) => {
         const userId = interaction.user.id;
         if (library.isStationSaved(userId, stationId)) {
           library.removeStation(userId, stationId);
-          await interaction.reply({ content: 'Removed the station from your saved stations.', flags: MessageFlags.Ephemeral });
+          await interaction.reply({ content: '🗑️ Removed the station from your saved stations.', flags: MessageFlags.Ephemeral });
           return;
         }
         let station;

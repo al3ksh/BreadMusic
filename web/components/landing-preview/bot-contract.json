@@ -404,9 +404,13 @@
     "📻": "radio",
     "⭐": "saved",
     "🎚️": "sound",
+    "🤖": "robot",
     "👍": "thumb_up",
     "👎": "thumb_down",
     "🚫": "blocked",
+    "🔊": "volume",
+    "🗑️": "removed",
+    "⚠️": "notice",
     "🎲": "dice"
   }
 }

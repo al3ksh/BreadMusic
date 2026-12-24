@@ -4,6 +4,7 @@ const { renderInvoice: defaultRender } = require('../../games/invoiceRenderer');
 const { getPranks, LIMITS, PRICES } = require('../../games/pranks');
 const { SIGNS } = require('../../games/prankStories');
 const { getTown } = require('../../games/town');
+const { withNotice } = require('../../utils/notice');
 
 const IMAGE_NAME = 'invoice.png';
 const QUIET = { parse: [] };
@@ -46,11 +47,11 @@ const createPrankCommands = (context) => {
   const pranks = () => context.pranks || getPranks();
   const town = () => context.town || getTown();
   const whisper = (interaction, content) =>
-    interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: QUIET });
+    interaction.reply({ content: withNotice(content), flags: MessageFlags.Ephemeral, allowedMentions: QUIET });
 
   const DONE = {
-    goose: ({ price, until }, name, signed) => `Paid ${price} BREAD. A goose now stands in front of the \`/balance\` card of ${name} until ${stamp(until, 'f')}. ${signed ? 'It will tell them who sent it.' : 'It has been told nothing.'}`,
-    sign: ({ price, until, text }, name, signed) => `Paid ${price} BREAD. The sign on the plot of ${name} says "${text}" until ${stamp(until, 'f')}. ${signed ? 'Your name is on the back.' : 'You were never there.'}`,
+    goose: ({ price, until }, name, signed) => `🪿 Paid ${price} BREAD. A goose now stands in front of the \`/balance\` card of ${name} until ${stamp(until, 'f')}. ${signed ? 'It will tell them who sent it.' : 'It has been told nothing.'}`,
+    sign: ({ price, until, text }, name, signed) => `🔨 Paid ${price} BREAD. The sign on the plot of ${name} says "${text}" until ${stamp(until, 'f')}. ${signed ? 'Your name is on the back.' : 'You were never there.'}`,
   };
 
   /** Everything is counted and paid by now. If the page does not reach the channel, all of it is given back. */
@@ -62,17 +63,17 @@ const createPrankCommands = (context) => {
       if (!channel?.isTextBased?.()) throw Object.assign(new Error('The town channel is out of reach'), { code: 50001 });
       const image = await renderInvoice(played.invoice);
       const file = new AttachmentBuilder(image, { name: IMAGE_NAME, description: 'An invoice for nothing. It is a prank, and nobody has to pay it.' });
-      await channel.send({ content: `Post for ${name}. It is only an invoice.`, files: [file], allowedMentions: QUIET });
+      await channel.send({ content: `🧾 Post for ${name}. It is only an invoice.`, files: [file], allowedMentions: QUIET });
     } catch (error) {
       played.undo();
       const locked = NO_PERMISSION.has(error?.code);
       if (!locked) console.warn('Prank invoice was not posted:', error?.message ?? error);
       const why = locked ? 'I am not allowed to post pictures in the town channel, so an admin has to fix that first.' : 'The invoice got lost in the post.';
-      await interaction.editReply({ content: `${why} You have your ${played.price} BREAD back, and today it does not count.`, allowedMentions: QUIET }).catch(() => {});
+      await interaction.editReply({ content: `⚠️ ${why} You have your ${played.price} BREAD back, and today it does not count.`, allowedMentions: QUIET }).catch(() => {});
       return;
     }
     const from = signed ? 'Your name is on it.' : 'Your name is not on it.';
-    await interaction.editReply({ content: `Paid ${played.price} BREAD. The invoice for ${name} is in <#${channelId}>. ${from}`, allowedMentions: QUIET }).catch(() => {});
+    await interaction.editReply({ content: `🧾 Paid ${played.price} BREAD. The invoice for ${name} is in <#${channelId}>. ${from}`, allowedMentions: QUIET }).catch(() => {});
   }
 
   const victim = (option) => option.setName('user').setDescription('Somebody here who uses Bread.').setRequired(true);

@@ -21,6 +21,7 @@ const LINES = {
   music: ['Music'], liked: ['Heart'], settings: ['Settings'], hello: ['Hand'], headphones: ['Headphones'], web: ['Globe'],
   sound: ['SlidersHorizontal'], radio: ['RadioTower'], saved: ['Star', AMBER], robot: ['Bot'], blocked: ['Ban', RED],
   thumb_up: ['ThumbsUp'], thumb_down: ['ThumbsDown'], vote: ['SkipForward'],
+  seek: ['FastForward'], volume: ['Volume2'], removed: ['Trash2'], moved: ['ArrowDownUp'], unliked: ['HeartOff'], notice: ['CircleAlert', AMBER],
   chart: ['ChartColumn'], ranking: ['Trophy'], calendar: ['CalendarDays'], link: ['Link'], hours: ['Clock3'],
 };
 

@@ -107,7 +107,7 @@ test('player buttons from another guild are refused', async () => {
   const ctx = setup();
   const event = ctx.interaction('music:skip:some-other-guild');
   await ctx.buttons.handleMusicButton(event);
-  assert.equal(event.replies[0].payload.content, 'Invalid button.');
+  assert.equal(event.replies[0].payload.content, '⚠️ Invalid button.');
   assert.deepEqual(ctx.calls, []);
 });
 

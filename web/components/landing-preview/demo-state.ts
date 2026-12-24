@@ -58,7 +58,7 @@ function reduce(state: DemoState, action: DemoAction): DemoState {
     if (!state.current || state.current.seekable === false || !Number.isFinite(action.position) || !duration(state.current)) return state;
     return { ...state, position: Math.max(0, Math.min(duration(state.current) - .001, action.position)) };
   }
-  if (action.type === 'error') return post(state, { kind: 'text', text: action.message, command: action.command, private: true });
+  if (action.type === 'error') return post(state, { kind: 'text', text: `⚠️ ${action.message}`, command: action.command, private: true });
   if (action.type === 'remove') return { ...state, queue: state.queue.filter((_, index) => index !== action.index) };
   if (action.type === 'move') {
     if (![action.from, action.to].every(index => Number.isInteger(index) && index >= 0 && index < state.queue.length)) return state;
@@ -84,12 +84,12 @@ function reduce(state: DemoState, action: DemoAction): DemoState {
   if (action.type === 'saveStation') {
     const station = demoStations.find(entry => entry.id === action.id);
     if (!station) return state;
-    if (state.savedStations.includes(station.id)) return post({ ...state, savedStations: state.savedStations.filter(id => id !== station.id) }, { kind: 'text', text: 'Removed the station from your saved stations.', private: true });
+    if (state.savedStations.includes(station.id)) return post({ ...state, savedStations: state.savedStations.filter(id => id !== station.id) }, { kind: 'text', text: '🗑️ Removed the station from your saved stations.', private: true });
     return post({ ...state, savedStations: [...state.savedStations, station.id] }, { kind: 'text', text: `⭐ Saved **${station.name}**. Find it at the top of \`/radio\` and in the Activity radio tab.`, private: true });
   }
   if (action.type === 'resolved') {
-    if (!action.tracks.length) return post(state, { kind: 'text', text: 'No results found. Try another title or artist.', command: action.command, private: true });
-    if (state.queue.length + action.tracks.length > 50) return post(state, { kind: 'text', text: 'Preview queue is full (50 tracks). Remove tracks before adding more.', private: true });
+    if (!action.tracks.length) return post(state, { kind: 'text', text: '⚠️ No results found. Try another title or artist.', command: action.command, private: true });
+    if (state.queue.length + action.tracks.length > 50) return post(state, { kind: 'text', text: '⚠️ Preview queue is full (50 tracks). Remove tracks before adding more.', private: true });
     const [track, ...rest] = action.tracks;
     const start = !state.current || action.mode === 'now';
     const queued = action.mode === 'next' ? [...action.tracks, ...state.queue] : [...state.queue, ...action.tracks];
@@ -105,7 +105,7 @@ function reduce(state: DemoState, action: DemoAction): DemoState {
   const [raw, ...parts] = command.split(/\s+/);
   const name = raw.toLowerCase();
   const query = parts.join(' ').replace(/^(query|value|mode|position|station|preset|view):\s*/i, '');
-  const response = (text: string) => post(state, { kind: 'text', command, text, private: true });
+  const response = (text: string) => post(state, { kind: 'text', command, text: `⚠️ ${text}`, private: true });
   if (name === '/play') {
     const normalized = query.toLowerCase().replace(/\s*-\s*/g, ' ');
     const track = demoTracks.find((entry) => normalized && `${entry.artist} ${entry.title}`.toLowerCase().includes(normalized)) || demoTracks.find((entry) => normalized && `${entry.title} ${entry.artist}`.toLowerCase().includes(normalized));
@@ -140,7 +140,7 @@ function reduce(state: DemoState, action: DemoAction): DemoState {
     const [sub = 'toggle', ...options] = parts.map(part => part.toLowerCase());
     if (sub === 'toggle') {
       const enabled = !state.autoplay;
-      return post({ ...state, autoplay: enabled }, { kind: 'embed', command, embed: { title: enabled ? 'Autoplay on' : 'Autoplay off', description: enabled ? 'When the queue ends, I\'ll automatically find and play similar tracks based on the last played song.' : 'Autoplay has been turned off. Playback will stop when the queue is empty.', color: enabled ? 0x5a5494 : 0x424c8a } });
+      return post({ ...state, autoplay: enabled }, { kind: 'embed', command, embed: { title: enabled ? '🤖 Autoplay on' : '🤖 Autoplay off', description: enabled ? 'When the queue ends, I\'ll automatically find and play similar tracks based on the last played song.' : 'Autoplay has been turned off. Playback will stop when the queue is empty.', color: enabled ? 0x5a5494 : 0x424c8a } });
     }
     if (sub === 'disliked') {
       const artists = [...new Set(state.disliked.filter(entry => entry.blockedArtist).map(entry => entry.artist))].map(artist => `🚫 ${artist}`);
@@ -164,10 +164,10 @@ function reduce(state: DemoState, action: DemoAction): DemoState {
     const disliked = [...state.disliked.filter(entry => blockedArtist ? !(entry.blockedArtist && entry.artist === track.artist) : entry.title !== track.title), { title: track.title, artist: track.artist, blockedArtist }];
     const what = blockedArtist ? `Blocked **${track.artist}** for your autoplay` : `Disliked **${track.title}**. Autoplay will steer clear of it`;
     const tasteLiked = state.tasteLiked.filter(entry => entry !== trackKey(track));
-    return post({ ...state, disliked, tasteLiked }, { kind: 'text', command, text: `👎 ${what}. Undo it with \`/autoplay disliked\`.`, private: true });
+    return post({ ...state, disliked, tasteLiked }, { kind: 'text', command, text: `${blockedArtist ? '🚫' : '👎'} ${what}. Undo it with \`/autoplay disliked\`.`, private: true });
   }
   if (name === '/slots') return query ? response('This preview only supports /slots without a bet. No real balance is used.') : post(state, { kind: 'slots', command, round: Math.floor((action.random ?? 0) * 4) });
-  if (name === '/help') return response('Preview commands: /play, /radio, /autoplay, /sound, /stats, /queue, /nowplaying, /pause, /resume, /skip, /back, /stop, /volume, /seek, /loop, /shuffle, /slots.');
+  if (name === '/help') return post(state, { kind: 'text', command, text: 'Preview commands: /play, /radio, /autoplay, /sound, /stats, /queue, /nowplaying, /pause, /resume, /skip, /back, /stop, /volume, /seek, /loop, /shuffle, /slots.', private: true });
   if (!['/queue', '/nowplaying', '/pause', '/resume', '/skip', '/stop', '/volume', '/seek', '/loop', '/shuffle', '/back', '/lyrics'].includes(name)) return response('This command is not in the local preview. Type /help for the available commands.');
   if (!state.current) return response(name === '/queue' ? 'The queue is empty.' : 'Nothing playing. Add a track with /play.');
   if (name === '/queue') return post(state, { kind: 'queue', command, private: true });
@@ -187,7 +187,7 @@ function reduce(state: DemoState, action: DemoAction): DemoState {
   if (name === '/volume') {
     if (!/^-?\d+$/.test(query)) return response('Enter a whole number, for example /volume 50.');
     const volume = Math.max(0, Math.min(100, Number(query)));
-    return post({ ...state, volume }, { kind: 'text', command, text: `Volume set to ${volume}% (limit: 100%).`, private: true });
+    return post({ ...state, volume }, { kind: 'text', command, text: `🔊 Volume set to **${volume}%** (limit: 100%).`, private: true });
   }
   if (name === '/seek') {
     if (state.current.seekable === false) return response('This track cannot be seeked.');

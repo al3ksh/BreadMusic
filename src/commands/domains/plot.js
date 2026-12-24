@@ -5,6 +5,7 @@ const { getCrime, helperOf } = require('../../games/crime');
 const { defaultShop } = require('../../games/shop');
 const { getTown } = require('../../games/town');
 const { renderPlotImage: defaultRender } = require('../../games/plotRenderer');
+const { withNotice } = require('../../utils/notice');
 
 const COMPONENT_PREFIX = 'plot:';
 const IMAGE_NAME = 'plot.png';
@@ -29,8 +30,8 @@ const REFUSALS = {
 };
 
 const NEWS = {
-  seized: ({ item }) => `The bailiff has been. He took the cheapest thing in sight: **${item.name}**.`,
-  returned: ({ item }) => `The debt is paid. **${item.name}** is back where it stood, slightly dusty.`,
+  seized: ({ item }) => `🚨 The bailiff has been. He took the cheapest thing in sight: **${item.name}**.`,
+  returned: ({ item }) => `✅ The debt is paid. **${item.name}** is back where it stood, slightly dusty.`,
 };
 
 /** What the bailiff did, in words, and a line about it for the paper. */
@@ -53,7 +54,7 @@ const createPlotCommands = (context) => {
 
   const town = () => context.town || getTown();
 
-  const whisper = (content) => ({ content, flags: MessageFlags.Ephemeral, allowedMentions: QUIET });
+  const whisper = (content) => ({ content: withNotice(content), flags: MessageFlags.Ephemeral, allowedMentions: QUIET });
 
   const menu = (id, placeholder, options) => new ActionRowBuilder().addComponents(
     new StringSelectMenuBuilder().setCustomId(`${COMPONENT_PREFIX}${id}`).setPlaceholder(placeholder).addOptions(options),
@@ -81,9 +82,9 @@ const createPlotCommands = (context) => {
   }
 
   function status(view, own) {
-    if (view.seized) return `The bailiff has ${own ? 'your' : 'their'} **${view.seized.name}** until the debt is paid.`;
-    if (view.bailiffAt) return `In debt. The bailiff comes ${stamp(view.bailiffAt)}.`;
-    if (!view.owned.length) return own ? 'This is your land. Nobody else wanted it.' : 'Nothing here yet, apart from the weather.';
+    if (view.seized) return `🚨 The bailiff has ${own ? 'your' : 'their'} **${view.seized.name}** until the debt is paid.`;
+    if (view.bailiffAt) return `⏰ In debt. The bailiff comes ${stamp(view.bailiffAt)}.`;
+    if (!view.owned.length) return own ? '🌾 This is your land. Nobody else wanted it.' : '🌾 Nothing here yet, apart from the weather.';
     return '';
   }
 
@@ -120,7 +121,7 @@ const createPlotCommands = (context) => {
   function offer(guildId, user, view, item) {
     const there = itemOf(view.placed[item.slot]);
     const note = [
-      `**${item.name}**, ${amount(item.price)} BREAD. ${item.line}`,
+      `👉 **${item.name}**, ${amount(item.price)} BREAD. ${item.line}`,
       `This is how it would look.${there ? ` ${there.name} goes into storage, still yours.` : ''}`,
     ].join('\n');
     const buttons = new ActionRowBuilder().addComponents(
@@ -132,7 +133,7 @@ const createPlotCommands = (context) => {
     return card(guildId, user, imagined, { own: true, note, components: [buttons] });
   }
 
-  const bought = ({ item, price, replaced }) => `**${item.name}** is yours for ${amount(price)} BREAD.${replaced ? ` ${replaced.name} went into storage.` : ''}`;
+  const bought = ({ item, price, replaced }) => `🎉 **${item.name}** is yours for ${amount(price)} BREAD.${replaced ? ` ${replaced.name} went into storage.` : ''}`;
 
   /**
    * Applies a press, all of it before the first await.
@@ -145,7 +146,7 @@ const createPlotCommands = (context) => {
     if (action === 'put') {
       const result = plot.place(userId, id);
       if (!result.ok) return { refusal: REFUSALS[result.reason](result), news: result.news };
-      return { note: `**${result.item.name}** is out.${result.replaced ? ` ${result.replaced.name} went into storage.` : ''}`, news: result.news };
+      return { note: `✨ **${result.item.name}** is out.${result.replaced ? ` ${result.replaced.name} went into storage.` : ''}`, news: result.news };
     }
     const item = itemOf(id);
     if (action === 'buy' && item && item.price >= ASK_FROM) {

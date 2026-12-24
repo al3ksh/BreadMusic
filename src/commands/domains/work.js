@@ -1,5 +1,6 @@
 // @ts-check
 const { getWork, INGREDIENTS, PASTRIES, INTRUDERS, OPEN_MS, TILL_ROUNDS, PACK, RECIPE, PANTRY, COFFEE } = require('../../games/work');
+const { withNotice } = require('../../utils/notice');
 
 const PREFIX = 'work:';
 const NOTHING = { parse: [] };
@@ -27,7 +28,7 @@ const createWorkCommands = (context) => {
   } = context;
   const work = () => context.work || getWork();
 
-  const whisper = (interaction, content) => interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: NOTHING });
+  const whisper = (interaction, content) => interaction.reply({ content: withNotice(content), flags: MessageFlags.Ephemeral, allowedMentions: NOTHING });
 
   function message(kind, lines, footer, rows) {
     const embed = new EmbedBuilder()
@@ -232,7 +233,7 @@ const createWorkCommands = (context) => {
     else {
       const { line, rows } = after(userId, { energy: result.energy, shifts: result.shifts }, false);
       // The refusal keeps the coffee button, so it can be answered right there.
-      await interaction.reply({ content: line, components: rows, flags: MessageFlags.Ephemeral, allowedMentions: NOTHING });
+      await interaction.reply({ content: withNotice(line), components: rows, flags: MessageFlags.Ephemeral, allowedMentions: NOTHING });
     }
   }
 
@@ -263,7 +264,7 @@ const createWorkCommands = (context) => {
           if (!drunk.ok) await whisper(interaction, COFFEE_NO[drunk.reason](drunk));
           else {
             const { line, rows } = after(ownerId, drunk, Boolean(interaction.message?.embeds?.length));
-            const said = `The coffee is terrible and it works. ${line}`;
+            const said = `☕ The coffee is terrible and it works. ${line}`;
             // Under a finished shift there is a card to rewrite, under a refusal only the line.
             const [embed] = interaction.message?.embeds || [];
             await interaction.update(embed ? { embeds: [EmbedBuilder.from(embed).setDescription(said)], components: rows } : { content: said, components: rows });

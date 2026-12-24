@@ -210,6 +210,11 @@ async function handleSkipRequest(interaction, player, config, client) {
   };
 }
 
+/** The private answer to whoever pressed skip. The website shows the bare message instead. */
+function describeSkip({ skipped, vote, message }) {
+  return `${skipped ? '⏭️' : vote ? '🗳️' : '⚠️'} ${message}`;
+}
+
 function getVoteSkipSnapshot(player, config, guild = null) {
   const voiceChannel = player?.voiceChannelId
     ? guild?.channels?.cache?.get(player.voiceChannelId)
@@ -226,6 +231,7 @@ function getVoteSkipSnapshot(player, config, guild = null) {
 
 module.exports = {
   handleSkipRequest,
+  describeSkip,
   clearVoteSkip,
   getVoteSkipSnapshot,
   getTrackKey,

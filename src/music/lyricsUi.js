@@ -9,6 +9,7 @@ const {
 const { CommandError } = require('../utils/commandError');
 const { BRAND_COLORS } = require('../theme');
 const { resolveArtwork } = require('./trackCards');
+const { withNotice } = require('../utils/notice');
 const {
   findActiveLyricIndex,
   findLyrics,
@@ -179,13 +180,13 @@ class LyricsUI {
   async toggle(interaction) {
     const guildId = interaction.customId.slice(LIVE_LYRICS_BUTTON_PREFIX.length);
     if (!guildId || guildId !== interaction.guildId) {
-      await interaction.reply({ content: 'Invalid lyrics button.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.reply({ content: '⚠️ Invalid lyrics button.', flags: MessageFlags.Ephemeral }).catch(() => {});
       return;
     }
 
     const document = this.getDocument(interaction);
     if (!document) {
-      await interaction.reply({ content: 'These lyrics controls have expired.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.reply({ content: '⚠️ These lyrics controls have expired.', flags: MessageFlags.Ephemeral }).catch(() => {});
       return;
     }
 
@@ -278,7 +279,7 @@ class LyricsUI {
   async close(interaction) {
     const guildId = interaction.customId.slice(CLOSE_LYRICS_BUTTON_PREFIX.length);
     if (!guildId || guildId !== interaction.guildId) {
-      await interaction.reply({ content: 'Invalid lyrics button.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.reply({ content: '⚠️ Invalid lyrics button.', flags: MessageFlags.Ephemeral }).catch(() => {});
       return;
     }
 
@@ -294,13 +295,13 @@ class LyricsUI {
   async changePage(interaction) {
     const [direction, guildId] = interaction.customId.slice(PAGE_LYRICS_BUTTON_PREFIX.length).split(':');
     if (!['previous', 'next'].includes(direction) || !guildId || guildId !== interaction.guildId) {
-      await interaction.reply({ content: 'Invalid lyrics page.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.reply({ content: '⚠️ Invalid lyrics page.', flags: MessageFlags.Ephemeral }).catch(() => {});
       return;
     }
 
     const document = this.getDocument(interaction);
     if (!document) {
-      await interaction.reply({ content: 'These lyrics controls have expired.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.reply({ content: '⚠️ These lyrics controls have expired.', flags: MessageFlags.Ephemeral }).catch(() => {});
       return;
     }
 
@@ -375,7 +376,7 @@ class LyricsUI {
   }
 
   async sendPrivateError(interaction, content) {
-    await interaction.followUp({ content, flags: MessageFlags.Ephemeral }).catch(() => {});
+    await interaction.followUp({ content: withNotice(content), flags: MessageFlags.Ephemeral }).catch(() => {});
   }
 }
 

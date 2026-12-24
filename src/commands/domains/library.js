@@ -70,7 +70,7 @@ const createLibraryCommands = (context) => {
 
   function describeSave(result, verb) {
     const skipped = result.skipped > 0 ? ` (${result.skipped} skipped: duplicates, uploads or streams)` : '';
-    return `${verb} **${result.added}** track${result.added === 1 ? '' : 's'} to **${result.playlist.name}**${skipped}.`;
+    return `📜 ${verb} **${result.added}** track${result.added === 1 ? '' : 's'} to **${result.playlist.name}**${skipped}.`;
   }
 
   async function play(interaction) {
@@ -102,16 +102,16 @@ const createLibraryCommands = (context) => {
     if (!library.getPlaylist(userId, name)) {
       const created = library.createPlaylist(userId, name, tracks);
       if (!created.ok) throw new CommandError(CREATE_FAILURES[created.reason]);
-      await interaction.editReply(`Created **${created.playlist.name}** with **${tracks[0].info.title}**.`);
+      await interaction.editReply(`📜 Created **${created.playlist.name}** with **${tracks[0].info.title}**.`);
       return;
     }
     const result = library.addToPlaylist(userId, name, tracks);
     if (!result.ok) throw new CommandError(result.reason === 'full' ? 'This playlist is full.' : 'Playlist not found.');
     if (result.added === 0) {
-      await interaction.editReply(`**${tracks[0].info.title}** is already in **${result.playlist.name}**.`);
+      await interaction.editReply(`⚠️ **${tracks[0].info.title}** is already in **${result.playlist.name}**.`);
       return;
     }
-    await interaction.editReply(`Added **${tracks[0].info.title}** to **${result.playlist.name}**.`);
+    await interaction.editReply(`➕ Added **${tracks[0].info.title}** to **${result.playlist.name}**.`);
   }
 
   async function list(interaction) {
@@ -121,7 +121,7 @@ const createLibraryCommands = (context) => {
     const lines = playlists.map((playlist) =>
       `**${playlist.name}** - ${playlist.trackCount} track${playlist.trackCount === 1 ? '' : 's'}, ${formatDuration(playlist.duration)}${playlist.shareCode ? ` - shared as \`${playlist.shareCode}\`` : ''}`);
     const embed = new EmbedBuilder()
-      .setTitle('Your library')
+      .setTitle('🎵 Your library')
       .setDescription([
         `❤️ **Liked** - ${likedCount} track${likedCount === 1 ? '' : 's'}`,
         ...(lines.length ? lines : ['No playlists yet. Use `/playlist save` or `/playlist import`.']),
@@ -136,7 +136,7 @@ const createLibraryCommands = (context) => {
     if (!playlist || !library.deletePlaylist(interaction.user.id, playlist.id)) {
       throw new CommandError(`You have no playlist called **${name}**.`);
     }
-    await interaction.reply({ content: `Deleted **${playlist.name}**.`, flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: `🗑️ Deleted **${playlist.name}**.`, flags: MessageFlags.Ephemeral });
   }
 
   async function share(interaction) {
@@ -145,8 +145,8 @@ const createLibraryCommands = (context) => {
     const result = library.setPlaylistShared(interaction.user.id, name, !stop);
     if (!result.ok) throw new CommandError(`You have no playlist called **${name}**.`);
     const content = stop
-      ? `**${result.playlist.name}** is no longer shared. Copies others already made stay theirs.`
-      : `Share code for **${result.playlist.name}**: \`${result.code}\`
+      ? `🔒 **${result.playlist.name}** is no longer shared. Copies others already made stay theirs.`
+      : `🔗 Share code for **${result.playlist.name}**: \`${result.code}\`
 Others can copy it with \`/playlist import url:${result.code}\` or the Library tab in Activity.`;
     await interaction.reply({ content, flags: MessageFlags.Ephemeral });
   }

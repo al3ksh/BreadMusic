@@ -83,7 +83,7 @@ test('queue editing replies count tracks properly and say which positions exist'
   };
 
   await assert.rejects(run(9), { message: 'Pick a position from 1 to 3, with the end no earlier than the start.' });
-  assert.equal(await run(1, 2), 'Removed 2 tracks from the queue.');
-  assert.equal(await run(1), 'Removed 1 track from the queue.');
+  assert.equal(await run(1, 2), '🗑️ Removed 2 tracks from the queue.');
+  assert.equal(await run(1), '🗑️ Removed 1 track from the queue.');
   await assert.rejects(run(1), { message: 'The queue is empty.' });
 });

@@ -60,7 +60,7 @@ const createStatsCommands = (context) => {
         const parsed = parseCustomId(interaction.customId);
         if (!parsed) return;
         if (parsed.ownerId !== interaction.user.id) {
-          await interaction.reply({ content: 'Run `/stats` yourself to browse your own copy.', flags: MessageFlags.Ephemeral });
+          await interaction.reply({ content: '⚠️ Run `/stats` yourself to browse your own copy.', flags: MessageFlags.Ephemeral });
           return;
         }
         const view = parsed.action === 'view' ? normalizeView(interaction.values?.[0]) : parsed.view;

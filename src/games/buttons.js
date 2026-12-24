@@ -25,6 +25,7 @@ const {
   restoreReplayToken,
 } = require('./arcadeControls');
 const { recordArcadeGame } = require('./arcadeStats');
+const { withNotice } = require('../utils/notice');
 const {
   RPS_CHOICES,
   createChallenge,
@@ -53,20 +54,20 @@ function showBlackjackTimeout(interaction, game) {
 async function handleBlackjackButton(interaction) {
   const [, action, userId, replayBetString] = interaction.customId.split(':');
   if (interaction.user.id !== userId) {
-    await interaction.reply({ content: 'Only the player can use these controls.', flags: MessageFlags.Ephemeral }).catch(() => {});
+    await interaction.reply({ content: '⚠️ Only the player can use these controls.', flags: MessageFlags.Ephemeral }).catch(() => {});
     return;
   }
 
   if (action === 'replay') {
     if (getBlackjackGame(userId)) {
-      await interaction.reply({ content: 'You already have an active game! Finish it first.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.reply({ content: '⚠️ You already have an active game! Finish it first.', flags: MessageFlags.Ephemeral }).catch(() => {});
       return;
     }
     await interaction.deferUpdate();
     const replayBet = Math.max(0, Number(replayBetString) || 0);
     const replayGame = startBlackjack(userId, replayBet, interaction.guildId);
     if (replayGame.error) {
-      await interaction.followUp({ content: replayGame.error, flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.followUp({ content: withNotice(replayGame.error), flags: MessageFlags.Ephemeral }).catch(() => {});
       return;
     }
 
@@ -79,7 +80,7 @@ async function handleBlackjackButton(interaction) {
 
   const game = getBlackjackGame(userId);
   if (!game) {
-    await interaction.reply({ content: 'This blackjack game has ended.', flags: MessageFlags.Ephemeral }).catch(() => {});
+    await interaction.reply({ content: '⚠️ This blackjack game has ended.', flags: MessageFlags.Ephemeral }).catch(() => {});
     return;
   }
 
@@ -93,7 +94,7 @@ async function handleBlackjackButton(interaction) {
   } else if (action === 'double') {
     const result = doubleBlackjack(userId);
     if (result && result.error) {
-      await interaction.followUp({ content: result.error, flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.followUp({ content: withNotice(result.error), flags: MessageFlags.Ephemeral }).catch(() => {});
       return;
     }
     updatedGame = result;
@@ -103,7 +104,7 @@ async function handleBlackjackButton(interaction) {
 
   if (updatedGame) showBlackjackTimeout(interaction, updatedGame);
   if (!updatedGame) {
-    await interaction.followUp({ content: 'This blackjack game has ended.', flags: MessageFlags.Ephemeral }).catch(() => {});
+    await interaction.followUp({ content: '⚠️ This blackjack game has ended.', flags: MessageFlags.Ephemeral }).catch(() => {});
     return;
   }
 
@@ -116,15 +117,15 @@ async function handleBlackjackButton(interaction) {
 async function handleArcadeReplayButton(interaction) {
   const replay = parseReplayCustomId(interaction.customId);
   if (!replay) {
-    await interaction.reply({ content: 'This replay button is invalid.', flags: MessageFlags.Ephemeral }).catch(() => {});
+    await interaction.reply({ content: '⚠️ This replay button is invalid.', flags: MessageFlags.Ephemeral }).catch(() => {});
     return;
   }
   if (interaction.user.id !== replay.userId) {
-    await interaction.reply({ content: 'Only the player can replay this game.', flags: MessageFlags.Ephemeral }).catch(() => {});
+    await interaction.reply({ content: '⚠️ Only the player can replay this game.', flags: MessageFlags.Ephemeral }).catch(() => {});
     return;
   }
   if (!consumeReplayToken(replay.token, replay.userId)) {
-    await interaction.reply({ content: 'This replay button was already used or expired.', flags: MessageFlags.Ephemeral }).catch(() => {});
+    await interaction.reply({ content: '⚠️ This replay button was already used or expired.', flags: MessageFlags.Ephemeral }).catch(() => {});
     return;
   }
 
@@ -135,7 +136,7 @@ async function handleArcadeReplayButton(interaction) {
 
   if (!result.success) {
     restoreReplayToken(replay.token, replay.userId);
-    await interaction.reply({ content: result.error, flags: MessageFlags.Ephemeral }).catch(() => {});
+    await interaction.reply({ content: withNotice(result.error), flags: MessageFlags.Ephemeral }).catch(() => {});
     return;
   }
 
@@ -214,13 +215,13 @@ async function handleRPSButton(interaction) {
   const action = parts[1];
 
   if (!action) {
-    await interaction.reply({ content: 'Invalid RPS action.', flags: MessageFlags.Ephemeral }).catch(() => {});
+    await interaction.reply({ content: '⚠️ Invalid RPS action.', flags: MessageFlags.Ephemeral }).catch(() => {});
     return;
   }
   
   if (action === 'choice') {
     if (parts.length < 6) {
-      await interaction.update({ content: 'Invalid duel payload.', embeds: [], components: [] }).catch(() => {});
+      await interaction.update({ content: '⚠️ Invalid duel payload.', embeds: [], components: [] }).catch(() => {});
       return;
     }
 
@@ -230,50 +231,50 @@ async function handleRPSButton(interaction) {
     const choice = parts[5];
 
     if (interaction.user.id !== challengerId) {
-      await interaction.reply({ content: 'This hidden choice menu is not for you!', flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.reply({ content: '⚠️ This hidden choice menu is not for you!', flags: MessageFlags.Ephemeral }).catch(() => {});
       return;
     }
 
     if (!RPS_CHOICES.includes(choice)) {
-      await interaction.update({ content: 'Invalid move selected.', embeds: [], components: [] }).catch(() => {});
+      await interaction.update({ content: '⚠️ Invalid move selected.', embeds: [], components: [] }).catch(() => {});
       return;
     }
 
     if (targetId === challengerId) {
-      await interaction.update({ content: "You can't challenge yourself!", embeds: [], components: [] }).catch(() => {});
+      await interaction.update({ content: "⚠️ You can't challenge yourself!", embeds: [], components: [] }).catch(() => {});
       return;
     }
 
     const opponent = await interaction.client.users.fetch(targetId).catch(() => null);
     if (!opponent) {
-      await interaction.update({ content: 'Could not find that opponent. Try again.', embeds: [], components: [] }).catch(() => {});
+      await interaction.update({ content: '⚠️ Could not find that opponent. Try again.', embeds: [], components: [] }).catch(() => {});
       return;
     }
 
     if (opponent.bot) {
-      await interaction.update({ content: "You can't challenge a bot. Use `/rps solo` instead.", embeds: [], components: [] }).catch(() => {});
+      await interaction.update({ content: "⚠️ You can't challenge a bot. Use `/rps solo` instead.", embeds: [], components: [] }).catch(() => {});
       return;
     }
 
     if (bet > 0) {
       if (!hasBalance(challengerId, bet)) {
-        await interaction.update({ content: shortOfBread(challengerId), embeds: [], components: [] }).catch(() => {});
+        await interaction.update({ content: withNotice(shortOfBread(challengerId)), embeds: [], components: [] }).catch(() => {});
         return;
       }
       if (!hasBalance(targetId, bet)) {
-        await interaction.update({ content: opponentShortOfBread(opponent.username), embeds: [], components: [] }).catch(() => {});
+        await interaction.update({ content: withNotice(opponentShortOfBread(opponent.username)), embeds: [], components: [] }).catch(() => {});
         return;
       }
     }
 
     if (!interaction.channel || typeof interaction.channel.send !== 'function') {
-      await interaction.update({ content: 'Could not send challenge in this channel.', embeds: [], components: [] }).catch(() => {});
+      await interaction.update({ content: '⚠️ Could not send challenge in this channel.', embeds: [], components: [] }).catch(() => {});
       return;
     }
 
     if (findPendingChallenge(challengerId, targetId)) {
       await interaction.update({
-        content: `Your challenge to <@${targetId}> is still waiting for an answer.`,
+        content: `⏳ Your challenge to <@${targetId}> is still waiting for an answer.`,
         embeds: [],
         components: [],
       }).catch(() => {});
@@ -302,7 +303,7 @@ async function handleRPSButton(interaction) {
       }).catch(() => {});
     } catch {
       cancelChallenge(challenge.id);
-      await interaction.update({ content: 'Failed to send challenge message.', embeds: [], components: [] }).catch(() => {});
+      await interaction.update({ content: '⚠️ Failed to send challenge message.', embeds: [], components: [] }).catch(() => {});
     }
     return;
   }
@@ -312,12 +313,12 @@ async function handleRPSButton(interaction) {
   const choice = action === 'play' ? parts.at(-1) : null;
 
   if (!targetId) {
-    await interaction.reply({ content: 'Invalid RPS interaction payload.', flags: MessageFlags.Ephemeral }).catch(() => {});
+    await interaction.reply({ content: '⚠️ Invalid RPS interaction payload.', flags: MessageFlags.Ephemeral }).catch(() => {});
     return;
   }
 
   if (interaction.user.id !== targetId) {
-    await interaction.reply({ content: 'This challenge is not for you!', flags: MessageFlags.Ephemeral }).catch(() => {});
+    await interaction.reply({ content: '⚠️ This challenge is not for you!', flags: MessageFlags.Ephemeral }).catch(() => {});
     return;
   }
 
@@ -331,7 +332,7 @@ async function handleRPSButton(interaction) {
   const closeWith = (content) => interaction.update({ content, embeds: [], components: [] }).catch(() => {});
 
   if (!challenge || challenge.status === 'expired') {
-    await closeWith('This challenge has expired or was cancelled.');
+    await closeWith('⚠️ This challenge has expired or was cancelled.');
     return;
   }
 
@@ -344,19 +345,19 @@ async function handleRPSButton(interaction) {
   if (action !== 'play') return;
 
   if (!RPS_CHOICES.includes(choice)) {
-    await closeWith('Invalid move selected.');
+    await closeWith('⚠️ Invalid move selected.');
     return;
   }
 
   const { bet } = challenge;
   if (bet > 0 && !hasBalance(challenge.challengerId, bet)) {
     closeChallenge(challengeId, 'cancelled');
-    await closeWith(`The duel is off. ${opponentShortOfBread(challenge.challengerName)}`);
+    await closeWith(`⚠️ The duel is off. ${opponentShortOfBread(challenge.challengerName)}`);
     return;
   }
   if (bet > 0 && !hasBalance(challenge.targetId, bet)) {
     closeChallenge(challengeId, 'cancelled');
-    await closeWith(`The duel is off. ${opponentShortOfBread(challenge.targetName)}`);
+    await closeWith(`⚠️ The duel is off. ${opponentShortOfBread(challenge.targetName)}`);
     return;
   }
 

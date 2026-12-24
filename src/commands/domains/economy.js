@@ -55,7 +55,7 @@ const createEconomyCommands = (context) => {
 
         const ranking = getLeaderboard(1000).filter((entry) => memberIds.has(entry.userId));
         if (ranking.length === 0) {
-          await interaction.editReply('Nobody on this server has any BREAD yet.');
+          await interaction.editReply('🤷 Nobody on this server has any BREAD yet.');
           return;
         }
 
@@ -77,7 +77,7 @@ const createEconomyCommands = (context) => {
         console.error('Leaderboard error:', error);
         // A public deferred reply cannot turn private, so it is removed and followed up.
         await interaction.deleteReply().catch(() => {});
-        await interaction.followUp({ content: 'Could not load the leaderboard. Try again in a minute.', flags: MessageFlags.Ephemeral }).catch(() => {});
+        await interaction.followUp({ content: '⚠️ Could not load the leaderboard. Try again in a minute.', flags: MessageFlags.Ephemeral }).catch(() => {});
       }
     },
   },

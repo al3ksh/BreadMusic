@@ -79,7 +79,7 @@ const {
 const { applyPreferredSource } = require('../music/searchUtils');
 const { buildReplayComponents } = require('../games/arcadeControls');
 const { getArcadeStats, recordArcadeGame } = require('../games/arcadeStats');
-const { handleSkipRequest } = require('../music/skipManager');
+const { handleSkipRequest, describeSkip } = require('../music/skipManager');
 const { markPlayerStopping } = require('../music/playerLifecycle');
 const { deleteInteractionReply } = require('../utils/interactions');
 const { isAutoplayEnabled, toggleAutoplay, addManualSeed, clearAutoplayState } = require('../music/autoplay');
@@ -241,6 +241,7 @@ const commandContext = {
   recordArcadeGame,
   applyPreferredSource,
   handleSkipRequest,
+  describeSkip,
   markPlayerStopping,
   deleteInteractionReply,
   isAutoplayEnabled,

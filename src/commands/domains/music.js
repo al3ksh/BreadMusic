@@ -42,6 +42,7 @@ const createMusicCommands = (context) => {
     deleteSelection,
     applyPreferredSource,
     handleSkipRequest,
+    describeSkip,
     markPlayerStopping,
     deleteInteractionReply,
     addManualSeed,
@@ -83,7 +84,7 @@ const createMusicCommands = (context) => {
       return;
     }
     if (selection.userId !== interaction.user.id) {
-      await interaction.reply({ content: 'Only the person who added this track can undo it.', flags: MessageFlags.Ephemeral });
+      await interaction.reply({ content: '⚠️ Only the person who added this track can undo it.', flags: MessageFlags.Ephemeral });
       return;
     }
     const [track] = selection.tracks;
@@ -145,7 +146,7 @@ const createMusicCommands = (context) => {
       }
       if (selectionExpired && !resolvedTrack) {
         await interaction.reply({
-          content: 'That autocomplete result expired. Please try again.',
+          content: '⚠️ That autocomplete result expired. Please try again.',
           flags: MessageFlags.Ephemeral,
         });
         return;
@@ -175,7 +176,7 @@ const createMusicCommands = (context) => {
           const failure = classifyPlaybackError(error);
           await interaction.deleteReply().catch(() => {});
           await interaction.followUp({
-            content: `**${failure.title}**\n${failure.description}`,
+            content: `⚠️ **${failure.title}**\n${failure.description}`,
             flags: MessageFlags.Ephemeral,
           });
           return;
@@ -184,7 +185,7 @@ const createMusicCommands = (context) => {
           const failure = describeSearchFailure(searchResult);
           await interaction.deleteReply().catch(() => {});
           await interaction.followUp({
-            content: `**${failure.title}**\n${failure.description}`,
+            content: `⚠️ **${failure.title}**\n${failure.description}`,
             flags: MessageFlags.Ephemeral,
           });
           return;
@@ -243,11 +244,11 @@ const createMusicCommands = (context) => {
       const playNext = flag === 'next';
       const selection = getSelection(selectionId);
       if (!selection || selection.guildId !== interaction.guildId) {
-        await interaction.update(card([text('That question expired. Run `/play` again to add it.')], BRAND_COLORS.secondary));
+        await interaction.update(card([text('⚠️ That question expired. Run `/play` again to add it.')], BRAND_COLORS.secondary));
         return;
       }
       if (selection.userId !== interaction.user.id) {
-        await interaction.reply({ content: 'Only the person who asked for this track can add it.', flags: MessageFlags.Ephemeral });
+        await interaction.reply({ content: '⚠️ Only the person who asked for this track can add it.', flags: MessageFlags.Ephemeral });
         return;
       }
       const { player, config } = await ensureVoice(interaction, { requireSameChannel: true, createPlayer: true });
@@ -278,7 +279,7 @@ const createMusicCommands = (context) => {
         await deleteInteractionReply(interaction);
         return;
       }
-      await interaction.editReply(result.message);
+      await interaction.editReply(describeSkip(result));
     },
   },
   {
@@ -288,7 +289,7 @@ const createMusicCommands = (context) => {
       const { player, config } = await ensurePlayer(interaction, { requireSameChannel: true });
       assertDJ(interaction, config);
       if (player.paused) {
-        await interaction.editReply('Playback is already paused.');
+        await interaction.editReply('⚠️ Playback is already paused.');
         return;
       }
       await player.pause();
@@ -303,7 +304,7 @@ const createMusicCommands = (context) => {
       const { player, config } = await ensurePlayer(interaction, { requireSameChannel: true });
       assertDJ(interaction, config);
       if (!player.paused) {
-        await interaction.editReply('Nothing is paused right now.');
+        await interaction.editReply('⚠️ Nothing is paused right now.');
         return;
       }
       await player.resume();
@@ -340,7 +341,7 @@ const createMusicCommands = (context) => {
       assertDJ(interaction, config);
 
       if (!player.queue.tracks.length) {
-        await interaction.editReply('The queue is already empty.');
+        await interaction.editReply('⚠️ The queue is already empty.');
         return;
       }
 
@@ -348,7 +349,7 @@ const createMusicCommands = (context) => {
       player.queue.tracks.splice(0, removed);
       await queuePersist(player);
       await interaction.client.musicUI.refresh(player);
-      await interaction.editReply(`Cleared ${countTracks(removed, 'upcoming ')}. Current song keeps playing.`);
+      await interaction.editReply(`🗑️ Cleared ${countTracks(removed, 'upcoming ')}. The current song keeps playing.`);
     },
   },
   {
@@ -374,7 +375,7 @@ const createMusicCommands = (context) => {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const { player } = await ensurePlayer(interaction);
       if (!player.queue.current) {
-        await interaction.editReply('The queue is empty.');
+        await interaction.editReply('⚠️ The queue is empty.');
         return;
       }
 
@@ -413,7 +414,7 @@ const createMusicCommands = (context) => {
       const count = end - start + 1;
       player.queue.tracks.splice(start, count);
       await queuePersist(player);
-      await interaction.editReply(`Removed ${countTracks(count)} from the queue.`);
+      await interaction.editReply(`🗑️ Removed ${countTracks(count)} from the queue.`);
     },
   },
   {
@@ -446,7 +447,7 @@ const createMusicCommands = (context) => {
       const [track] = player.queue.tracks.splice(from, 1);
       player.queue.tracks.splice(to, 0, track);
       await queuePersist(player);
-      await interaction.editReply(`Moved **${track.info.title}** to position ${to + 1}.`);
+      await interaction.editReply(`↕️ Moved **${track.info.title}** to position ${to + 1}.`);
     },
   },
   {
@@ -475,7 +476,7 @@ const createMusicCommands = (context) => {
         }
         throw error;
       }
-      await interaction.editReply(`Set position to ${formatDuration(targetPosition)}.`);
+      await interaction.editReply(`⏩ Jumped to **${formatDuration(targetPosition)}**.`);
     },
   },
   {
@@ -498,7 +499,7 @@ const createMusicCommands = (context) => {
       await player.queue.splice(0, index - 1);
       await player.skip();
       await queuePersist(player);
-      await interaction.editReply(`Skipped to position ${index}.`);
+      await interaction.editReply(`⏭️ Skipped to position ${index}.`);
     },
   },
   {
@@ -509,7 +510,7 @@ const createMusicCommands = (context) => {
       assertDJ(interaction, config);
       const previous = await player.queue.shiftPrevious();
       if (!previous) {
-        await interaction.editReply('No previous tracks.');
+        await interaction.editReply('⚠️ No previous tracks.');
         return;
       }
       await player.play({ clientTrack: previous });
@@ -525,7 +526,7 @@ const createMusicCommands = (context) => {
       const { player, config } = await ensurePlayer(interaction, { requireSameChannel: true });
       assertDJ(interaction, config);
       if (!player.queue.current) {
-        await interaction.editReply('No active track.');
+        await interaction.editReply('⚠️ No active track.');
         return;
       }
       await player.play({ clientTrack: player.queue.current, startTime: 0 });
@@ -540,7 +541,7 @@ const createMusicCommands = (context) => {
       const { player, config } = await ensurePlayer(interaction, { requireSameChannel: true });
       assertDJ(interaction, config);
       if (player.queue.tracks.length === 0) {
-        await interaction.editReply('No tracks to shuffle.');
+        await interaction.editReply('⚠️ No tracks to shuffle.');
         return;
       }
       await player.queue.shuffle();

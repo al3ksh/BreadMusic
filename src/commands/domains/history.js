@@ -92,12 +92,12 @@ const createHistoryCommands = (context) => {
     } catch (error) {
       const failure = classifyPlaybackError(error);
       await interaction.deleteReply().catch(() => {});
-      await interaction.followUp({ content: `**${failure.title}**\n${failure.description}`, flags: MessageFlags.Ephemeral });
+      await interaction.followUp({ content: `⚠️ **${failure.title}**\n${failure.description}`, flags: MessageFlags.Ephemeral });
       return;
     }
     if (!track) {
       await interaction.deleteReply().catch(() => {});
-      await interaction.followUp({ content: `Could not load **${item.track.title}** again.`, flags: MessageFlags.Ephemeral });
+      await interaction.followUp({ content: `⚠️ Could not load **${item.track.title}** again.`, flags: MessageFlags.Ephemeral });
       return;
     }
 

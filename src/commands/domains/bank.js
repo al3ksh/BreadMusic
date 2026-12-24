@@ -1,6 +1,7 @@
 // @ts-check
 const defaultBank = require('../../games/bank');
 const { parseAmount } = require('../../games/bets');
+const { withNotice } = require('../../utils/notice');
 
 const PREFIX = 'bank:';
 const INPUT_ID = 'amount';
@@ -60,7 +61,7 @@ const createBankCommands = (context) => {
     return { ok: false, note };
   }
 
-  const whisper = (interaction, content) => interaction.reply({ content, flags: MessageFlags.Ephemeral });
+  const whisper = (interaction, content) => interaction.reply({ content: withNotice(content), flags: MessageFlags.Ephemeral });
 
   function amountModal(action, userId) {
     const input = new TextInputBuilder()
