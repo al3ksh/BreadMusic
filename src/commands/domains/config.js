@@ -86,7 +86,7 @@ const createConfigCommands = (context) => {
           .addChannelOption((option) =>
             option
               .setName('town_channel')
-              .setDescription('Post a daily paper about the town\'s games and heists here.')
+              .setDescription('The town paper, a weekend auction and pranks go here.')
               .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
           )
           .addStringOption((option) =>

@@ -342,6 +342,8 @@ every member counts as a DJ.
 | `/plot` | A piece of land behind the town and 24 things to put on it, from plastic flamingos to a second moon. None of them does anything. Stay in debt for three days and the bailiff takes one until you pay |
 | `/alley` | A black market with three things a day: a lawyer, a blueprint, a goose for hire. Each one helps once |
 | `/notice` | A paid notice in The Daily Crumb. With a town channel set (`/config set town_channel`), the paper comes out every evening something happened |
+| `/auction` | One unique, useless thing under the hammer in the town channel, from Friday 19:00 to Sunday 20:00. Whoever is outbid gets their BREAD back at once |
+| `/prank goose` `sign` `invoice` | Harmless jokes between people who joined `/rob`, on servers with a town channel: a rude goose in front of their card, a yard sign, or an invoice for nothing |
 | `/crime` · `/rob` | Ways to lose it faster. A bad day can end up to 1,000 BREAD in debt. Odd things you bring home from `/crime` help in a `/heist`; `/rob` only touches people who joined it |
 | `/dashboard` · `/config` · `/help` | Open the dashboard, change settings, list every command |
 

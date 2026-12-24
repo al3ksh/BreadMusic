@@ -12,17 +12,27 @@ const INK = '#1c1220';
 
 const FONT = {
   A: ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+  B: ['####.', '#...#', '#...#', '####.', '#...#', '#...#', '####.'],
+  C: ['.####', '#....', '#....', '#....', '#....', '#....', '.####'],
   D: ['####.', '#...#', '#...#', '#...#', '#...#', '#...#', '####.'],
   E: ['#####', '#....', '#....', '####.', '#....', '#....', '#####'],
   F: ['#####', '#....', '#....', '####.', '#....', '#....', '#....'],
+  G: ['.####', '#....', '#....', '#.###', '#...#', '#...#', '.###.'],
+  H: ['#...#', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
   I: ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '#####'],
+  K: ['#...#', '#..#.', '#.#..', '##...', '#.#..', '#..#.', '#...#'],
   L: ['#....', '#....', '#....', '#....', '#....', '#....', '#####'],
   M: ['#...#', '##.##', '#.#.#', '#.#.#', '#...#', '#...#', '#...#'],
   N: ['#...#', '##..#', '#.#.#', '#..##', '#...#', '#...#', '#...#'],
   O: ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+  P: ['####.', '#...#', '#...#', '####.', '#....', '#....', '#....'],
   R: ['####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'],
   S: ['.####', '#....', '#....', '.###.', '....#', '....#', '####.'],
+  T: ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'],
+  U: ['#...#', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+  V: ['#...#', '#...#', '#...#', '#...#', '#...#', '.#.#.', '..#..'],
   W: ['#...#', '#...#', '#...#', '#.#.#', '#.#.#', '##.##', '#...#'],
+  Y: ['#...#', '#...#', '.#.#.', '..#..', '..#..', '..#..', '..#..'],
   Z: ['#####', '....#', '...#.', '..#..', '.#...', '#....', '#####'],
   1: ['.##..', '..#..', '..#..', '..#..', '..#..', '..#..', '.###.'],
   4: ['...#.', '..##.', '.#.#.', '#..#.', '#####', '...#.', '...#.'],
@@ -1044,6 +1054,37 @@ function forSale(c) {
   cutout(c, 12, 84, PIGEON, PIGEON_COLORS);
 }
 
+/**
+ * A sign somebody else put up.
+ * @param {Canvas} c
+ * @param {string} text capitals and spaces
+ * @param {number} middle
+ * @param {number} foot
+ */
+function yardSign(c, text, middle, foot) {
+  const lines = [''];
+  for (const word of text.split(' ')) {
+    const longer = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
+    if (longer.length > 8 && lines.at(-1)) lines.push(word);
+    else lines[lines.length - 1] = longer;
+  }
+  const wide = Math.max(...lines.map((one) => one.length)) * 6 + 7;
+  const tall = lines.length * 9 + 6;
+  const x = middle - Math.floor(wide / 2);
+  const y = foot - 14 - tall;
+  for (const at of [x + 7, x + wide - 11]) {
+    c.rect(at - 1, y + 4, 5, foot - y - 4, INK);
+    c.rect(at, y + 5, 3, foot - y - 6, '#a56a42');
+    c.rect(at, y + 5, 1, foot - y - 6, '#c98a57');
+  }
+  c.box(x, y, wide, tall, '#fff3d6', INK);
+  c.rect(x + 1, y + 1, wide - 2, 1, '#ffffff');
+  c.rect(x + 1, y + tall - 3, wide - 2, 2, '#e8cf9c');
+  // Put up in a hurry, with four nails.
+  for (const nail of [x + 2, x + wide - 3]) for (const row of [y + 2, y + tall - 4]) c.dot(nail, row, '#8b84a0');
+  lines.forEach((one, row) => write(c, middle - Math.floor((one.length * 6 - 1) / 2), y + 4 + row * 9, one, row ? '#3a2f4a' : '#c22f38'));
+}
+
 /** One cloud, no larger than it has to be. @param {Canvas} c */
 function privateRain(c, lamps) {
   const dark = lamps === 1 ? ['#2b3054', '#454b78', '#5b6292'] : ['#5b6480', '#8791aa', '#b4bccd'];
@@ -1096,10 +1137,10 @@ const under = (light) => (color) => (color === LAMP ? color : `#${[1, 3, 5].map(
 
 /**
  * The whole scene as an SVG group.
- * @param {{ placed?: Record<string, string>, seizedSlot?: string | null, empty?: boolean, bread?: string, pets?: string[], now?: number }} plot
+ * @param {{ placed?: Record<string, string>, seizedSlot?: string | null, empty?: boolean, bread?: string, pets?: string[], sign?: string, now?: number }} plot
  * @param {{ x?: number, y?: number, size?: number }} [at]
  */
-function plotScene({ placed = {}, seizedSlot = null, empty = !Object.keys(placed).length && !seizedSlot, bread = 'toast', pets = [], now = Date.now() }, at = {}) {
+function plotScene({ placed = {}, seizedSlot = null, empty = !Object.keys(placed).length && !seizedSlot, bread = 'toast', pets = [], sign = '', now = Date.now() }, at = {}) {
   const phase = phaseOf(now);
   const { light, hills, lamps } = PHASES[phase];
   const world = createCanvas(SCENE.width, SCENE.height);
@@ -1136,15 +1177,91 @@ function plotScene({ placed = {}, seizedSlot = null, empty = !Object.keys(placed
   foreground(land);
   for (const pet of new Set(pets)) PETS[pet]?.(land);
   shadow(land, 121, 123, 13, 3);
+  // Next to the owner. A note in the middle pushes it aside, and an empty plot has room for it on the left.
+  const [signAt, signFoot] = empty ? [64, 89] : [nowhere.includes(seizedSlot) ? 155 : 143, 106];
+  if (sign) shadow(land, signAt + 3, signFoot, 25, 2);
 
   if (phase !== 'day') land.recolor(under(light));
   world.stamp(land);
   if (lamps) world.glow(234, 51, 12, '#ffd98a', 0.4 * lamps);
   for (const slot of Object.keys(placed)) if (slot !== seizedSlot) LIGHTS[placed[slot]]?.(world, lamps);
   if (lamps === 1) world.glow(130, 114, 34, '#ffc25a', 0.42);
+  if (sign) {
+    // It gets less of the night than the land does, or nobody could read it.
+    const board = createCanvas(SCENE.width, SCENE.height);
+    yardSign(board, sign, signAt, signFoot);
+    if (phase !== 'day') board.recolor(under(light.map((part) => part ** 0.3)));
+    world.stamp(board);
+  }
   owner(world, bread, light);
   if (empty) privateRain(world, lamps);
   return world.svg(at);
 }
 
-module.exports = { plotScene, phaseOf, SCENE, DRAWN: Object.keys(DRAW), PETS: Object.keys(PETS) };
+// ---- The goose in front of everything -----------------------------------------------------
+
+const GOOSE_SIZE = { width: 70, height: 98 };
+
+/** The rude one: as large as the house, not part of the plot, and holding a wallet that is not its own. */
+function rudeGoose({ flip = false, debt = false } = {}, at = {}) {
+  const { width, height } = GOOSE_SIZE;
+  const c = createCanvas(width, height);
+  const [white, soft, dim, beak, dark] = ['#fffdf6', '#dfe0ec', '#b3b5cc', '#ff9445', '#d9652c'];
+  const plump = (u, v) => (u * 0.35 + v > 0.62 ? dim : u * 0.35 + v > 0.3 ? soft : white);
+
+  // Legs, planted as if it paid for the ground.
+  for (const x of [32, 45]) {
+    c.rect(x, 80, 4, 15, beak);
+    c.rect(x + 3, 80, 1, 15, dark);
+    c.rect(x - 7, 94, 12, 3, beak);
+    c.rect(x - 7, 96, 12, 1, dark);
+    for (const toe of [x - 8, x - 3]) c.rect(toe, 95, 2, 2, beak);
+  }
+  // The tail, the body, the breast it leads with.
+  for (let i = 0; i < 15; i += 1) c.rect(53 + i, 56 - Math.round(i * 0.75), 2, Math.max(2, 15 - i), i > 9 ? soft : white);
+  ellipse(c, 40, 65, 24, 18, plump);
+  ellipse(c, 27, 60, 14, 15, (u, v) => (v > 0.75 ? soft : white));
+  // The neck comes out of it like a question nobody asked.
+  for (let i = 0; i <= 40; i += 1) {
+    const t = i / 40;
+    ellipse(c, Math.round(27 - Math.sin(t * Math.PI) * 4 + t * 2), Math.round(55 - t * 38), Math.round(9 - t * 3), 3, (u) => (u > 0.55 ? soft : white));
+  }
+  ellipse(c, 27, 15, 10, 9, (u, v) => (u + v > 0.95 ? soft : white));
+  // A folded wing.
+  ellipse(c, 45, 63, 16, 10, (u, v) => (v > 0.5 ? dim : soft));
+  ellipse(c, 44, 61, 15, 8, white);
+  for (const [x, y, w] of [[36, 66, 9], [44, 69, 11], [48, 64, 9]]) c.rect(x, y, w, 1, dim);
+
+  // One dark line around all of it.
+  const edge = createCanvas(width, height);
+  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
+    if (!c.at(x, y) && (c.at(x - 1, y) || c.at(x + 1, y) || c.at(x, y - 1) || c.at(x, y + 1))) edge.dot(x, y, INK);
+  }
+  c.stamp(edge);
+
+  // The face. It has already made up its mind.
+  cutout(c, 5, 13, ['.......OOOOO', '....OOOOOOOO', '.OOOOOOOOOOO', 'OOOOOOOOOOOO', 'KKKKKKKKKKKK', '..DDDDDDDDDD', '....DDDDDDDD'], { O: beak, D: dark, K: INK });
+  c.rect(21, 12, 4, 5, INK);
+  c.rect(22, 13, 1, 1, '#ffffff');
+  line(c, 18, 9, 26, 12, INK, 2);
+  c.rect(28, 18, 3, 1, '#f7c3b8');
+
+  // Somebody's wallet, by the corner.
+  c.box(0, 18, 14, 11, '#8a4f34', INK);
+  c.rect(1, 19, 12, 1, '#b8754e');
+  c.rect(9, 22, 4, 3, '#ffd84d');
+  if (debt) {
+    // There was a moth in it. The moth has decided to leave.
+    cutout(c, 2, 34, ['LL...LL', 'LLLKLLL', '.LLKLL.', '..LKL..'], { L: '#efe6f7', K: '#6b5a78' });
+  } else {
+    c.box(2, 28, 9, 6, '#7be0a5', INK);
+    c.rect(5, 30, 3, 2, '#3f9a6c');
+  }
+
+  if (!flip) return c.svg(at);
+  const turned = createCanvas(width, height);
+  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) turned.dot(width - 1 - x, y, c.at(x, y));
+  return turned.svg(at);
+}
+
+module.exports = { plotScene, rudeGoose, GOOSE_SIZE, phaseOf, SCENE, DRAWN: Object.keys(DRAW), PETS: Object.keys(PETS) };

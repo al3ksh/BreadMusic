@@ -159,6 +159,8 @@ const { createRobberyCommands } = require('./domains/robbery');
 const { createHeistCommands } = require('./domains/heist');
 const { createAlleyCommands } = require('./domains/alley');
 const { createNoticeCommands } = require('./domains/notice');
+const { createAuctionCommands } = require('./domains/auction');
+const { createPrankCommands } = require('./domains/prank');
 const { createMarketCommands } = require('./domains/market');
 const { createLotteryCommands } = require('./domains/lottery');
 
@@ -291,6 +293,8 @@ const commands = [
   ...createHeistCommands(commandContext),
   ...createAlleyCommands(commandContext),
   ...createNoticeCommands(commandContext),
+  ...createPrankCommands(commandContext),
+  ...createAuctionCommands(commandContext),
   ...createMarketCommands(commandContext),
   ...createLotteryCommands(commandContext),
   ...createArcadeCommands(commandContext),

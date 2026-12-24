@@ -436,7 +436,7 @@ export function DashboardSettings({ guildId, onOpenSetup }: { guildId: string; o
           />
         </Row>
         {config.townChannelId !== undefined && (
-          <Row label="Town Channel" desc="Where The Daily Crumb is posted: heists, crimes and other local news. A few posts a day, no pings">
+          <Row label="Town Channel" desc="For the bread games: The Daily Crumb, a weekend auction and pranks. A few posts a day, no pings">
             <Select
               ariaLabel="Town Channel"
               value={config.townChannelId || ''}

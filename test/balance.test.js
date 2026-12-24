@@ -76,11 +76,28 @@ test('/balance passes on the bailiff\'s visit, and the paper hears about it', as
   assert.equal(drawn[0].title, '');
 });
 
+test('/balance shows a prank on the card and says who signed it and until when', async () => {
+  const asked = [];
+  const standing = { goose: { until: 1_800_000_000_000, by: '*Ola*' }, sign: { until: 1_800_000_060_000, text: 'AS SEEN IN COURT' } };
+  const { drawn, run } = setup({ pranks: { active: (...who) => { asked.push(who); return standing; } } });
+  const { description } = (await run({ id: 'jan', username: 'jan' })).embeds[0].toJSON();
+  assert.match(description, /^-# The goose is from \*\*\\\*Ola\\\*\*\*\. It leaves <t:1800000000:R>\. Nobody admits to the sign\. It comes down <t:1800000060:R>\.\n/);
+  assert.deepEqual(asked, [['g', 'jan']]);
+  assert.equal(drawn[0].prank, standing);
+});
+
 test('/balance still tells the numbers when the card cannot be drawn', async (t) => {
   t.mock.method(console, 'warn', () => {});
   const { run } = setup({ renderPlayerCard: async () => { throw new Error('no sharp'); } });
   const { fields } = (await run()).embeds[0].toJSON();
   assert.deepEqual(fields.map(({ value }) => value), ['12,500 🍞', '300 🍞']);
+});
+
+test('/balance shows what somebody won at auction, the latest first', async () => {
+  const won = ['duck', 'air', 'rock', 'cat'].map((id) => ({ id, name: `lot ${id}` }));
+  const { drawn, run } = setup({ auction: { trophies: () => [...won] } });
+  assert.match((await run()).embeds[0].toJSON().description, /Won at auction: \*\*lot cat\*\*, \*\*lot rock\*\*, \*\*lot air\*\* and 1 more/);
+  assert.equal(drawn[0].trophy, 'cat');
 });
 
 test('everybody has a title, and it fits the card', () => {

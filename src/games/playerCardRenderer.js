@@ -1,9 +1,12 @@
 // @ts-check
 // The /balance card: who somebody is, what they have, what they owe, and their plot behind it all.
 const { toPng } = require('./toPng');
+const { lotCanvas } = require('./auctionArt');
+const { lotOf } = require('./auctionLots');
 const { createCanvas, breadRows } = require('./pixelArt');
-const { plotScene, SCENE } = require('./plotArt');
-const { escapeXml, fit, amount } = require('./plotRenderer');
+const { plotScene, rudeGoose, GOOSE_SIZE, SCENE } = require('./plotArt');
+const { escapeXml, fit, emsOf, amount } = require('./plotRenderer');
+const { GOOSE_CAPTIONS } = require('./prankStories');
 
 const CELL = 5;
 const WIDTH = SCENE.width * CELL;
@@ -38,6 +41,18 @@ function listed(carrying, width) {
   return lines.map((line) => fit(line.trimEnd(), width));
 }
 
+/** A goose from /prank, standing on the edge of the board in front of the plot. It never reaches the numbers. */
+function goose({ until = 0 }, { debt, seizedSlot }) {
+  // The bailiff's note has to stay readable, so the goose stands on the other side of it.
+  const flip = Boolean(seizedSlot) && !['house', 'pride', 'lawn'].includes(seizedSlot);
+  const x = flip ? 10 : WIDTH - 10 - GOOSE_SIZE.width * CELL;
+  const y = BOARD.y + 10 - GOOSE_SIZE.height * CELL;
+  const caption = GOOSE_CAPTIONS[Math.floor(until / 1000) % GOOSE_CAPTIONS.length];
+  const wide = Math.ceil((emsOf(caption) * 25 + 44) / 5) * 5;
+  const left = flip ? 20 : WIDTH - 20 - wide;
+  return `${rudeGoose({ flip, debt }, { x, y, size: CELL })}${panel(left, 20, wide, 60, '#fff8e8', '#1c1220')}<text x="${left + wide / 2}" y="59" text-anchor="middle" font-size="25" font-weight="700" fill="#1c1220">${escapeXml(caption)}</text>`;
+}
+
 /**
  * @typedef {object} PlayerCard
  * @property {string} name
@@ -50,11 +65,13 @@ function listed(carrying, width) {
  * @property {string[]} [carrying]
  * @property {string[]} [pets] ids of friends from /crime, for the scene
  * @property {{ placed?: Record<string, string>, seizedSlot?: string | null, empty?: boolean }} [plot]
+ * @property {{ goose?: { until?: number }, sign?: { text: string } }} [prank] what others put on the card, see /prank
+ * @property {string} [trophy] the lot they won last, held up in the portrait
  * @property {number} [now]
  */
 
 /** @param {PlayerCard} input */
-function buildPlayerCardSvg({ name, balance, saved, rank = '', bakery = '', title = '', bread = 'toast', carrying = [], pets = [], plot = {}, now = Date.now() }) {
+function buildPlayerCardSvg({ name, balance, saved, rank = '', bakery = '', title = '', bread = 'toast', carrying = [], pets = [], plot = {}, prank = {}, trophy = '', now = Date.now() }) {
   const debt = balance < 0;
   const y = BOARD.y;
   const accent = debt ? '#ff6a5a' : '#f3bd6b';
@@ -86,12 +103,13 @@ function buildPlayerCardSvg({ name, balance, saved, rank = '', bakery = '', titl
       .fact { font-size: 23px; font-weight: 700; fill: #fff8e8; }
     </style>
     <rect width="${WIDTH}" height="${HEIGHT}" fill="#1c1220"/>
-    ${plotScene({ ...plot, bread, pets, now }, { size: CELL })}
+    ${plotScene({ ...plot, bread, pets, sign: prank.sign?.text, now }, { size: CELL })}
     <rect y="${y}" width="${WIDTH}" height="${BOARD.height}" fill="#2b1f33"/>
     <rect y="${y}" width="${WIDTH}" height="5" fill="#1c1220"/>
-    <rect y="${y + 5}" width="${WIDTH}" height="5" fill="${debt ? '#8a3a44' : '#4d3a58'}"/>
+    <rect y="${y + 5}" width="${WIDTH}" height="5" fill="${debt ? '#8a3a44' : '#4d3a58'}"/>${prank.goose ? goose(prank.goose, { debt, seizedSlot: plot.seizedSlot }) : ''}
     ${panel(28, y + 34, 212, 212, '#1c1220', accent)}
     ${face.svg({ x: 38, y: y + 44, size: 12 })}
+    ${lotOf(trophy) ? lotCanvas(trophy).svg({ x: 156, y: y + 162, size: 3 }) : ''}
     <text x="268" y="${y + 68}" class="player">${escapeXml(fit(name, 11))}</text>
     <text x="268" y="${y + 103}" class="title">${escapeXml(fit(title || (debt ? 'Wanted by accounting' : 'No title yet'), 19))}</text>
     ${money(268, 236, debt ? 'In debt' : 'In hand', balance, debt ? '#ff8a7a' : '#7be0a5')}

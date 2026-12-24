@@ -10,6 +10,8 @@ const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'bread-player-card-'));
 process.chdir(temporary);
 
 const { closeDatabases } = require('../src/state/sqliteStore');
+const { plotScene } = require('../src/games/plotArt');
+const { GOOSE_CAPTIONS, SIGNS } = require('../src/games/prankStories');
 const { buildPlayerCardSvg, renderPlayerCard } = require('../src/games/playerCardRenderer');
 
 test.after(() => {
@@ -45,9 +47,29 @@ test('escapes everything a player can type, and counts what does not fit', () =>
   assert.match(svg, / \+\d</);
 });
 
+test('a prank stays off the numbers, and a card without one does not change', () => {
+  const plain = buildPlayerCardSvg(BASE);
+  assert.equal(buildPlayerCardSvg({ ...BASE, prank: {} }), plain);
+  const board = (svg) => svg.slice(svg.indexOf('class="player"'));
+  for (const plot of [{}, { placed: { back: 'dish' }, seizedSlot: 'water' }, { placed: { back: 'dish' }, seizedSlot: 'house' }]) {
+    const goose = buildPlayerCardSvg({ ...BASE, plot, prank: { goose: { until: 0 }, sign: { text: SIGNS.honk } } });
+    assert.ok(goose.includes(GOOSE_CAPTIONS[0]));
+    assert.equal(board(goose), board(buildPlayerCardSvg({ ...BASE, plot })));
+    // The feet end ten pixels below the edge of the board, and the first line of text begins thirty below it.
+    const [, y, size, path] = goose.match(/translate\(\d+ (\d+)\) scale\((\d+)\)" shape-rendering="crispEdges">((?:<path[^>]*>)+)<\/g><path/);
+    const bottom = Math.max(...[...path.matchAll(/M\d+ (\d+)h/g)].map((match) => Number(match[1]))) + 1;
+    assert.ok(Number(y) + bottom * Number(size) <= 650);
+  }
+});
+
+test('every sign is drawn whole, at every hour', () => {
+  const drawn = Object.values(SIGNS).flatMap((sign) => [12, 23].map((hour) => plotScene({ placed: { lawn: 'gnome' }, sign, now: Date.UTC(2026, 11, 23, hour) })));
+  assert.equal(new Set(drawn).size, drawn.length);
+});
+
 test('renders with everything and with nothing', async () => {
   const bare = await renderPlayerCard({ name: '', balance: 0, saved: 0, now: NOON });
-  const full = await renderPlayerCard({ ...BASE, name: 'W'.repeat(80), balance: -5, plot: { placed: { sky: 'moon' }, seizedSlot: 'lawn' }, pets: ['goose', 'robe'], bread: 'king' });
+  const full = await renderPlayerCard({ ...BASE, name: 'W'.repeat(80), balance: -5, plot: { placed: { sky: 'moon' }, seizedSlot: 'lawn' }, pets: ['goose', 'robe'], bread: 'king', prank: { goose: { until: NOON }, sign: { text: SIGNS.mud } } });
   for (const image of [bare, full]) {
     assert.equal(image.subarray(1, 4).toString(), 'PNG');
     assert.ok(image.length < 300_000);

@@ -28,12 +28,13 @@ const emOf = (letter) => {
   return /[A-LN-VX-Z]/.test(letter) ? 0.86 : 1.15;
 };
 
+const emsOf = (letters) => [...letters].reduce((sum, letter) => sum + emOf(letter), 0);
+
 /** Cuts a text to a width in ems, dots included. */
 function fit(value, maxEm) {
   const letters = [...String(value ?? '')];
-  const width = (list) => list.reduce((sum, letter) => sum + emOf(letter), 0);
-  if (width(letters) <= maxEm) return letters.join('');
-  while (letters.length > 1 && width(letters) > maxEm - 1.2) letters.pop();
+  if (emsOf(letters) <= maxEm) return letters.join('');
+  while (letters.length > 1 && emsOf(letters) > maxEm - 1.2) letters.pop();
   return `${letters.join('').trimEnd()}...`;
 }
 
@@ -71,4 +72,4 @@ async function renderPlotImage(input) {
   return toPng(buildPlotSvg(input));
 }
 
-module.exports = { buildPlotSvg, renderPlotImage, sceneOf, escapeXml, fit, amount };
+module.exports = { buildPlotSvg, renderPlotImage, sceneOf, escapeXml, fit, emsOf, amount };

@@ -300,7 +300,7 @@ const posts: SetupStep = {
         </div>
         {settings.config.townChannelId !== undefined && (
           <div className="rounded-lg border border-border bg-bg-card px-3.5 py-3.5">
-            <Field label="The Daily Crumb" help="The town paper for those who play the bread games: heists, crimes and other local news. A few posts a day.">
+            <Field label="The Daily Crumb" help="The town paper for those who play the bread games. A weekend auction and pranks come to the same channel. A few posts a day.">
               <Select ariaLabel="The Daily Crumb channel" value={config.townChannelId ?? ''} onChange={(id) => set({ townChannelId: id || null })} options={options} className="w-full" />
             </Field>
           </div>

@@ -1,17 +1,20 @@
 // @ts-check
 const { AttachmentBuilder } = require('discord.js');
 const { getAlley } = require('../../games/alley');
+const { getAuction } = require('../../games/auction');
 const defaultBakery = require('../../games/bakery');
 const { getCrime, helperOf } = require('../../games/crime');
 const { PETS } = require('../../games/heistStories');
 const { getPlot } = require('../../games/plot');
 const { sceneOf } = require('../../games/plotRenderer');
+const { getPranks } = require('../../games/pranks');
 const { renderPlayerCard: defaultRender } = require('../../games/playerCardRenderer');
 const { defaultShop } = require('../../games/shop');
 const { titleOf } = require('../../games/titles');
 const { getTown } = require('../../games/town');
 const { getWork } = require('../../games/work');
 const { bailiffNews } = require('./plot');
+const { prankNews } = require('./prank');
 
 const CARD = 'balance.png';
 
@@ -32,7 +35,9 @@ const createBalanceCommands = (context) => {
   // Looked up on use, so building the command list never opens a database.
   const crime = () => context.crime || getCrime();
   const alley = () => context.alley || getAlley();
+  const auction = () => context.auction || getAuction();
   const plot = () => context.plot || getPlot();
+  const pranks = () => context.pranks || getPranks();
   const work = () => context.work || getWork();
   const bakery = () => context.bakery || defaultBakery.bakery();
 
@@ -46,7 +51,15 @@ const createBalanceCommands = (context) => {
     return [...things, ...alley().held(userId).map(({ emoji, name, does }) => `${emoji} **${name}**\n-# ${does}`)].join('\n');
   }
 
-  function draw(user, name, view) {
+  /** What they won at the weekend auctions, the latest first. */
+  function trophies(userId) {
+    const won = auction().trophies(userId).reverse();
+    if (!won.length) return '';
+    const more = won.length > 3 ? ` and ${won.length - 3} more` : '';
+    return `🔨 Won at auction: ${won.slice(0, 3).map(({ name }) => `**${name}**`).join(', ')}${more}`;
+  }
+
+  function draw(user, name, view, prank) {
     const saved = getSaved(user.id);
     const balance = getBalance(user.id);
     const pets = crime().carrying(user.id).map(helperOf);
@@ -70,6 +83,8 @@ const createBalanceCommands = (context) => {
       carrying: [...crime().bag(user.id).map(({ label }) => label), ...alley().held(user.id).map(({ name: good }) => good.toLowerCase())],
       pets,
       plot: sceneOf(view),
+      prank,
+      trophy: auction().trophies(user.id).at(-1)?.id,
     });
   }
 
@@ -86,13 +101,14 @@ const createBalanceCommands = (context) => {
         const name = member?.displayName || user.username;
         const view = plot().view(user.id);
         const news = bailiffNews(context.town || getTown(), interaction.guildId, { userId: user.id, name }, view.news);
+        const prank = pranks().active(interaction.guildId, user.id);
         const today = `-# Today: ${getListeningEarned(user.id)} of ${LISTENING_DAILY_CAP} 🍞 from listening, ${getRunEarned(user.id)} of ${RUN_DAILY_CAP} from playing`;
         const embed = new EmbedBuilder()
           .setColor(BRAND_COLORS.primary)
           // Discord refuses a description over 4096 characters.
-          .setDescription([news, belongings(user.id), today].filter(Boolean).join('\n\n').slice(0, 4000));
+          .setDescription([news, prankNews(prank), belongings(user.id), trophies(user.id), today].filter(Boolean).join('\n\n').slice(0, 4000));
         try {
-          const image = await draw(user, name, view);
+          const image = await draw(user, name, view, prank);
           embed.setImage(`attachment://${CARD}`);
           await interaction.editReply({ embeds: [embed], files: [new AttachmentBuilder(image, { name: CARD, description: `${name}: ${getBalance(user.id)} BREAD in hand, ${getSaved(user.id)} in the bank` })] });
         } catch (error) {
