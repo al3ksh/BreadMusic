@@ -286,10 +286,18 @@ async function getCachedControlMessages(channel) {
   return formatted;
 }
 
+// Messages built from components carry no content of their own.
+function componentText(components = []) {
+  return components
+    .map((component) => component.content ?? componentText(component.components))
+    .filter(Boolean)
+    .join('\n');
+}
+
 function formatControlMessage(message) {
   return {
     id: message.id,
-    content: message.content,
+    content: message.content || componentText(message.components),
     author: {
       username: message.author.username,
       avatar: message.author.displayAvatarURL() || null,

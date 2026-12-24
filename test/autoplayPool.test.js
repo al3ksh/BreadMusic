@@ -320,25 +320,25 @@ test('like toggles and dislike drops the seed and the prepared track', async () 
 });
 
 test('now playing shows the prepared track and a feedback row while autoplay is on', async () => {
-  const { buildNowPlayingEmbed } = require('../src/music/embeds');
+  const { buildNowPlayingMessage } = require('../src/music/nowPlayingMessage');
   const { MusicUI } = require('../src/music/ui');
   const guildId = 'pool-embed';
   const { player, client, seed } = setup(guildId);
   const ui = new MusicUI(client);
-  const upNext = () => buildNowPlayingEmbed(player, seed).toJSON().fields.find((field) => field.name.includes('Up next'));
+  const upNext = () => buildNowPlayingMessage(player, seed).components[0].components.at(-1).content;
 
-  assert.equal(upNext().value, '*Picking a track…*');
+  assert.equal(upNext(), '-# Autoplay is picking the next track…');
   const feedbackRow = () => ui.buildControlRows(player)[2]?.toJSON().components;
   assert.deepEqual(feedbackRow().map((button) => button.custom_id.split(':')[1]), ['heart', 'like', 'dislike', 'reroll']);
   assert.equal(feedbackRow()[3].disabled, true, 'nothing to reroll before a pick is prepared');
 
   await __testing.prepareNext(player, seed, client);
   const prepared = getAutoplayNext(guildId);
-  assert.equal(upNext().value, `[${prepared.author} - ${prepared.title}](${prepared.uri})`);
+  assert.equal(upNext(), `-# Autoplay next: [${prepared.title}](${prepared.uri}) · ${prepared.author}`);
   assert.equal(feedbackRow()[3].disabled, false);
 
   player.queue.tracks.push(track('Queued', 'Someone', 'queuedqueue'));
-  assert.equal(upNext(), undefined, 'a queued track hides the autoplay preview');
+  assert.match(upNext(), /^-# Up next: .*Queued.* · Someone$/, 'a queued track replaces the autoplay preview');
   assert.equal(feedbackRow()[3].disabled, true, 'reroll only applies once the queue runs out');
 
   setAutoplay(guildId, false);

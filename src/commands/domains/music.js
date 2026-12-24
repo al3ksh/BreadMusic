@@ -27,7 +27,7 @@ const createMusicCommands = (context) => {
     ensurePlayer,
     CommandError,
     buildTrackEmbed,
-    buildNowPlayingEmbed,
+    buildNowPlayingMessage,
     assertDJ,
     getConfig,
     hasDJPermissions,
@@ -400,8 +400,7 @@ const createMusicCommands = (context) => {
     async execute(interaction) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const { player } = await ensurePlayer(interaction);
-      const embed = buildNowPlayingEmbed(player, player.queue.current);
-      await interaction.editReply({ embeds: [embed] });
+      await interaction.editReply(buildNowPlayingMessage(player, player.queue.current));
     },
   },
   {

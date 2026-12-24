@@ -68,6 +68,40 @@ function escapeXml(value) {
   })[character]);
 }
 
+const BAR_FILL = '#a29ce5';
+const BAR_TRACK = '#80848e';
+const BAR_HEIGHT = 30;
+const BAR_CAP = 10;
+const KNOB_RADIUS = 27;
+const KNOB_X = [30, 64, 98];
+
+// One slice of the progress bar. The slices sit side by side in a line of text, so a bar runs
+// to the very edge of its picture and only the two ends are round.
+function renderBarCell(side, fill) {
+  const top = (ICON_SIZE - BAR_HEIGHT) / 2;
+  const x = side === 'left' ? BAR_CAP : -ICON_SIZE;
+  const right = side === 'right' ? ICON_SIZE - BAR_CAP : ICON_SIZE * 2;
+  const knob = fill.startsWith('knob') ? KNOB_X[Number(fill.slice(4)) - 1] : null;
+  const played = knob ?? (fill === 'full' ? ICON_SIZE : 0);
+  const bar = (color, opacity, from, to) => (to > from
+    ? `<clipPath id="c${from}"><rect x="${from}" width="${to - from}" height="${ICON_SIZE}"/></clipPath>` +
+      `<rect x="${x}" y="${top}" width="${right - x}" height="${BAR_HEIGHT}" rx="${BAR_HEIGHT / 2}" fill="${color}" fill-opacity="${opacity}" clip-path="url(#c${from})"/>`
+    : '');
+  return Buffer.from([
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${ICON_SIZE}" height="${ICON_SIZE}" viewBox="0 0 ${ICON_SIZE} ${ICON_SIZE}">`,
+    bar(BAR_FILL, 1, 0, played),
+    bar(BAR_TRACK, 0.45, played, ICON_SIZE),
+    knob === null ? '' : `<circle cx="${knob}" cy="64" r="${KNOB_RADIUS}" fill="${BAR_FILL}"/>`,
+    '</svg>',
+  ].join(''));
+}
+
+const barCells = [
+  ['left', ['full', 'knob1', 'knob2', 'knob3']],
+  ['mid', ['empty', 'full', 'knob1', 'knob2', 'knob3']],
+  ['right', ['empty', 'knob1', 'knob2', 'knob3']],
+].flatMap(([side, fills]) => fills.map((fill) => [side, fill]));
+
 async function buildPreview(generated) {
   const tileWidth = 156;
   const tileHeight = 184;
@@ -101,8 +135,12 @@ async function main() {
     generated.push({ name, png });
   }
 
+  for (const [side, fill] of barCells) {
+    await sharp(renderBarCell(side, fill)).png().toFile(path.join(OUTPUT_DIR, `bar_${side}_${fill}.png`));
+  }
+
   await buildPreview(generated);
-  console.log(`Generated ${generated.length} Discord player icons in ${OUTPUT_DIR}`);
+  console.log(`Generated ${generated.length + barCells.length} Discord player icons in ${OUTPUT_DIR}`);
 }
 
 main().catch((error) => {

@@ -1,6 +1,6 @@
 // @ts-check
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('discord.js');
-const { buildNowPlayingEmbed } = require('./embeds');
+const { buildNowPlayingMessage } = require('./nowPlayingMessage');
 const { buildPlaybackErrorEmbed, buildReplacementEmbed } = require('./playbackErrors');
 const { isAutoplayEnabled, getAutoplayNext } = require('./autoplay');
 const { isStreamTrack } = require('./autoplay/normalize');
@@ -11,6 +11,8 @@ const BUTTON_PREFIX = 'music';
 const PLAYBACK_ERROR_TTL_MS = 30_000;
 const AUTOPLAY_NOTICE_COLOR = '#f59e0b';
 const AUTOPLAY_REFRESH_DELAY_MS = 750;
+// How often the progress bar moves while a track plays.
+const PROGRESS_INTERVAL_MS = 15_000;
 const BUTTONS = {
   PLAY_PAUSE: 'playpause',
   SKIP: 'skip',
@@ -53,13 +55,12 @@ class MusicUI {
     this.messages = new Map(); 
     this.locks = new Map(); // guildId -> Promise (mutex to prevent race conditions)
     this.autoplayRefreshTimers = new Map();
+    this.progressTimer = null;
   }
 
   buildNowPlayingPayload(player, track) {
-    return {
-      embeds: [buildNowPlayingEmbed(player, track)],
-      components: track ? this.buildControlRows(player) : [],
-    };
+    const rows = track ? this.buildControlRows(player).map((row) => row.toJSON()) : [];
+    return buildNowPlayingMessage(player, track, rows);
   }
 
   buildControlRows(player) {
@@ -182,6 +183,37 @@ class MusicUI {
     }, AUTOPLAY_REFRESH_DELAY_MS);
     timeout.unref?.();
     this.autoplayRefreshTimers.set(guildId, timeout);
+  }
+
+  startProgress() {
+    if (this.progressTimer) return;
+    this.progressTimer = setInterval(() => { this.moveProgress().catch(() => {}); }, PROGRESS_INTERVAL_MS);
+    this.progressTimer.unref?.();
+  }
+
+  // Moves the bar on every player message whose track is running. One edit per server, and never
+  // a new message: a player somebody deleted stays gone until the next track.
+  async moveProgress() {
+    if (!this.messages.size) {
+      clearInterval(this.progressTimer);
+      this.progressTimer = null;
+      return;
+    }
+    await Promise.all([...this.messages.keys()].map(async (guildId) => {
+      if (this.locks.has(guildId)) return;
+      await this.withLock(guildId, async () => {
+        const record = this.messages.get(guildId);
+        const player = this.client.lavalink?.players?.get(guildId);
+        const track = player?.queue?.current;
+        if (!record || !track || player.paused || isStreamTrack(track)) return;
+        if ((track.info?.identifier ?? null) !== record.trackId) return;
+        try {
+          await record.message.edit(this.buildNowPlayingPayload(player, track));
+        } catch (error) {
+          if (error.code === 10008) this.messages.delete(guildId);
+        }
+      });
+    }));
   }
 
   async sendPlaybackError(player, track, payload) {
@@ -319,8 +351,9 @@ class MusicUI {
     try {
       const message = await channel.send(payload);
       this.messages.set(guildId, { message, trackId });
+      this.startProgress();
     } catch (error) {
-      console.error('Failed to send now-playing embed:', error);
+      console.error('Failed to send now-playing message:', error);
     }
   }
 

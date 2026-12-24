@@ -99,3 +99,20 @@ test('channels the bot has no access to are left out and refuse messages', async
     }
   });
 });
+
+test('a message built from components shows its text in the control room', async () => {
+  const message = {
+    id: '1',
+    content: '',
+    author: { username: 'Bread', bot: true, displayAvatarURL: () => null },
+    attachments: new Collection(),
+    embeds: [],
+    components: [{ components: [{ components: [{ content: '### Bogini' }] }, { content: '1:00 / 4:00' }, { components: [{ customId: 'music:skip:1' }] }] }],
+    mentions: { users: new Collection(), roles: new Collection(), channels: new Collection() },
+  };
+  const channel = { id: 'text-3', guildId: 'control-guild', isTextBased: () => true, messages: { fetch: async () => new Collection([['1', message]]) } };
+  await withApp(channel, async (base) => {
+    const [shown] = await (await fetch(`${base}/messages?channelId=${channel.id}`)).json();
+    assert.equal(shown.content, '### Bogini\n1:00 / 4:00');
+  });
+});

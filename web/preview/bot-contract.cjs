@@ -6,7 +6,7 @@ const discord = require('../../node_modules/discord.js');
 const root = path.resolve(__dirname, '../..');
 const cache = new Map();
 let autoplayOn = false;
-const allowed = new Set(['src/music/embeds.js', 'src/music/ui.js', 'src/music/queueFormatter.js', 'src/music/sourceNames.js', 'src/music/trackLabels.js', 'src/utils/time.js', 'src/theme.js', 'src/music/autoplay/normalize.js', 'src/utils/trackTitles.js']);
+const allowed = new Set(['src/music/embeds.js', 'src/music/nowPlayingMessage.js', 'src/music/songClock.js', 'src/music/ui.js', 'src/music/queueFormatter.js', 'src/music/sourceNames.js', 'src/music/trackLabels.js', 'src/utils/time.js', 'src/theme.js', 'src/music/autoplay/normalize.js', 'src/utils/trackTitles.js']);
 function load(relative) {
   if (cache.has(relative)) return cache.get(relative);
   if (!allowed.has(relative)) throw new Error(`Unexpected presenter dependency: ${relative}`);

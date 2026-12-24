@@ -13,7 +13,8 @@ const {
   TextInputStyle,
 } = require('discord.js');
 const { ensureVoice, ensurePlayer, CommandError } = require('../music/utils');
-const { buildTrackEmbed, buildNowPlayingEmbed } = require('../music/embeds');
+const { buildTrackEmbed } = require('../music/embeds');
+const { buildNowPlayingMessage } = require('../music/nowPlayingMessage');
 const { formatSourceLabel } = require('../music/sourceNames');
 const { savePlayerState } = require('../state/queueStore');
 const {
@@ -183,7 +184,7 @@ const commandContext = {
   ensurePlayer,
   CommandError,
   buildTrackEmbed,
-  buildNowPlayingEmbed,
+  buildNowPlayingMessage,
   savePlayerState,
   getConfig,
   setConfig,
