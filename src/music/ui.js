@@ -1,6 +1,7 @@
 // @ts-check
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('discord.js');
 const { buildNowPlayingMessage } = require('./nowPlayingMessage');
+const { buildMusicOverCard } = require('./musicOver');
 const { buildPlaybackErrorEmbed, buildReplacementEmbed } = require('./playbackErrors');
 const { isAutoplayEnabled, getAutoplayNext } = require('./autoplay');
 const { isStreamTrack } = require('./autoplay/normalize');
@@ -26,6 +27,10 @@ const BUTTONS = {
   LIKE: 'like',
   DISLIKE: 'dislike',
   REROLL: 'reroll',
+  // On the card that stays when the music ends.
+  AGAIN: 'again',
+  AUTOPLAY: 'autoplay',
+  FAVOURITE: 'favourite',
 };
 
 const FALLBACK_EMOJI = {
@@ -53,13 +58,17 @@ class MusicUI {
   constructor(client) {
     this.client = client;
     this.messages = new Map(); 
+    this.lastTracks = new Map(); // guildId -> the track that started last
     this.locks = new Map(); // guildId -> Promise (mutex to prevent race conditions)
     this.autoplayRefreshTimers = new Map();
     this.progressTimer = null;
   }
 
   buildNowPlayingPayload(player, track) {
-    const rows = track ? this.buildControlRows(player).map((row) => row.toJSON()) : [];
+    if (!track) {
+      return buildMusicOverCard(player, this.lastTrack(player.guildId), (action) => this.buildCustomId(action, player.guildId));
+    }
+    const rows = this.buildControlRows(player).map((row) => row.toJSON());
     return buildNowPlayingMessage(player, track, rows);
   }
 
@@ -157,7 +166,12 @@ class MusicUI {
     return `${BUTTON_PREFIX}:${action}:${guildId}`;
   }
 
+  lastTrack(guildId) {
+    return this.lastTracks.get(guildId) ?? null;
+  }
+
   async sendNowPlaying(player, track) {
+    this.lastTracks.set(player.guildId, track);
     const payload = this.buildNowPlayingPayload(player, track);
     const trackId = track?.info?.identifier ?? null;
     await this.withLock(player.guildId, () => this.upsertMessage(player, payload, trackId));
@@ -358,6 +372,7 @@ class MusicUI {
   }
 
   async clear(guildId) {
+    this.lastTracks.delete(guildId);
     await this.withLock(guildId, async () => {
       const record = this.messages.get(guildId);
       if (record?.message) {

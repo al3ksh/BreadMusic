@@ -29,6 +29,7 @@ const createMusicCommands = (context) => {
     CommandError,
     buildTrackCard,
     buildNowPlayingMessage,
+    buildMusicOverCard,
     assertDJ,
     getConfig,
     hasDJPermissions,
@@ -387,7 +388,10 @@ const createMusicCommands = (context) => {
     async execute(interaction) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const { player } = await ensurePlayer(interaction);
-      await interaction.editReply(buildNowPlayingMessage(player, player.queue.current));
+      const track = player.queue.current;
+      await interaction.editReply(track
+        ? buildNowPlayingMessage(player, track)
+        : buildMusicOverCard(player, interaction.client.musicUI.lastTrack(player.guildId)));
     },
   },
   {

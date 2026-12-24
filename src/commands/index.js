@@ -15,6 +15,7 @@ const {
 const { ensureVoice, ensurePlayer, CommandError } = require('../music/utils');
 const { buildTrackCard } = require('../music/trackCards');
 const { buildNowPlayingMessage } = require('../music/nowPlayingMessage');
+const { buildMusicOverCard } = require('../music/musicOver');
 const { formatSourceLabel } = require('../music/sourceNames');
 const { savePlayerState } = require('../state/queueStore');
 const {
@@ -184,6 +185,7 @@ const commandContext = {
   CommandError,
   buildTrackCard,
   buildNowPlayingMessage,
+  buildMusicOverCard,
   savePlayerState,
   getConfig,
   setConfig,

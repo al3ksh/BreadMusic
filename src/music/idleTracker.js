@@ -5,6 +5,7 @@ const { clearAutoplayState } = require('./autoplay');
 
 const emptyChannelTimers = new Map();
 const idleTimers = new Map();
+const leaveTimes = new Map();
 
 const EMPTY_CHANNEL_TIMEOUT = 30 * 1000;
 const DEFAULT_IDLE_TIMEOUT = 150 * 1000;
@@ -44,6 +45,12 @@ function scheduleIdleLeave(player, client) {
   }, idleTimeout);
 
   idleTimers.set(guildId, timeout);
+  leaveTimes.set(guildId, Date.now() + idleTimeout);
+}
+
+/** When the bot leaves an idle channel, or null when it stays. */
+function getLeaveTime(guildId) {
+  return idleTimers.has(guildId) ? leaveTimes.get(guildId) ?? null : null;
 }
 
 function scheduleEmptyChannelLeave(player, client) {
@@ -135,6 +142,7 @@ function clearAllTimers(guildId) {
 }
 
 module.exports = {
+  getLeaveTime,
   scheduleIdleLeave,
   scheduleEmptyChannelLeave,
   handleVoiceStateUpdate,

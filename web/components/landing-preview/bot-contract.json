@@ -57,14 +57,6 @@
       }
     ]
   },
-  "empty": {
-    "color": 2178428,
-    "parts": [
-      {
-        "text": "### Nothing playing\nThe queue is empty."
-      }
-    ]
-  },
   "started": {
     "color": 5919892,
     "parts": [
@@ -116,6 +108,14 @@
       },
       {
         "text": "-# 📜 2 tracks waiting · 13:31 left"
+      }
+    ]
+  },
+  "empty": {
+    "color": 2178428,
+    "parts": [
+      {
+        "text": "### 📀 Nothing playing\nPut something on with `/play`.\n-# The queue is empty."
       }
     ]
   },

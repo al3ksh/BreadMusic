@@ -468,6 +468,11 @@ client.on(Events.InteractionCreate, safeEventHandler('InteractionCreate', async 
       }
     }
 
+    if (interaction.isStringSelectMenu() && interaction.customId.startsWith(`${BUTTON_PREFIX}:`)) {
+      await handleMusicButton(interaction);
+      return;
+    }
+
     if (interaction.isButton()) {
       if (interaction.customId.startsWith(`${VOTE_SKIP_BUTTON_PREFIX}:`)) {
         await handleVoteSkipButton(interaction);
@@ -673,8 +678,9 @@ client.lavalink.on('queueEnd', safeEventHandler('queueEnd', async (player, track
   const autoplayTriggered = await handleAutoplay(player, track, client);
   if (!autoplayTriggered) {
     await clearVoiceTrackStatus(client, player);
-    await client.musicUI.refresh(player);
+    // First the timer: the card says when the bot leaves.
     scheduleIdleLeave(player, client);
+    await client.musicUI.refresh(player);
     handleVoiceStateUpdate(player, client);
   }
   broadcastPlayerUpdate(player.guildId);

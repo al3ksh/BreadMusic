@@ -10,7 +10,7 @@ const demo = path.join(root, 'web/components/landing-preview');
 const pictures = path.join(root, 'web/public/assets/bread-emojis');
 const cache = new Map();
 let autoplayOn = false;
-const allowed = new Set(['src/cards.js', 'src/music/trackCards.js', 'src/music/nowPlayingMessage.js', 'src/music/progressBar.js', 'src/music/ui.js', 'src/music/queueFormatter.js', 'src/music/sourceNames.js', 'src/music/trackLabels.js', 'src/utils/time.js', 'src/theme.js', 'src/music/autoplay/normalize.js', 'src/utils/trackTitles.js']);
+const allowed = new Set(['src/cards.js', 'src/music/trackCards.js', 'src/music/nowPlayingMessage.js', 'src/music/musicOver.js', 'src/music/progressBar.js', 'src/music/ui.js', 'src/music/queueFormatter.js', 'src/music/sourceNames.js', 'src/music/trackLabels.js', 'src/utils/time.js', 'src/theme.js', 'src/music/autoplay/normalize.js', 'src/utils/trackTitles.js']);
 function load(relative) {
   if (cache.has(relative)) return cache.get(relative);
   if (!allowed.has(relative)) throw new Error(`Unexpected presenter dependency: ${relative}`);
@@ -22,6 +22,8 @@ function load(relative) {
     // The bar is drawn with our emojis. Buttons keep plain ones here: the demo has its own icons.
     if (name === '../emojis') return { playerEmoji: (icon, fallback) => (icon.startsWith('bar_') ? { name: `bread_${icon}`, id: '0' } : fallback) };
     if (name === './playbackErrors') return {};
+    if (name === './idleTracker') return { getLeaveTime: () => null };
+    if (name === '../state/analyticsStore') return { getFavouriteTracks: () => [] };
     if (name === './library') return { canHeartTrack: () => true };
     if (name === './uploadArtworkUrls') return { uploadArtworkUrl: () => null };
     const resolved = path.relative(root, path.resolve(path.dirname(filename), `${name}.js`)).replaceAll('\\', '/');
@@ -33,6 +35,7 @@ function load(relative) {
 }
 const { buildTrackCard } = load('src/music/trackCards.js');
 const { buildNowPlayingMessage } = load('src/music/nowPlayingMessage.js');
+const { buildMusicOverCard } = load('src/music/musicOver.js');
 const { BAR_CELLS, KNOB_PLACES } = load('src/music/progressBar.js');
 const { MusicUI } = load('src/music/ui.js');
 const { buildQueueCard } = load('src/music/queueFormatter.js');
@@ -69,12 +72,12 @@ const data = {
   paused: nowPlaying(makePlayer(one, [], { paused: true, volume: 40, repeatMode: 'track' })),
   autoplay: withAutoplay(() => nowPlaying(makePlayer(one, [], { repeatMode: 'queue' }))),
   radio: nowPlaying(makePlayer(station)),
-  empty: nowPlaying(makePlayer(null)),
   started: added(makePlayer(one), one),
   addedNext: added(makePlayer(one, [two]), two),
   added: added(makePlayer(one, [two, three]), three),
   addedToRadio: added(makePlayer(station, [two]), two),
   queue: simplify(buildQueueCard(makePlayer(one, [two, three]))),
+  empty: simplify(buildMusicOverCard(makePlayer(null), null)),
   emptyQueue: simplify(buildQueueCard(makePlayer(one))),
   longQueue: simplify(buildQueueCard(makePlayer(one, Array.from({ length: 12 }, () => two)), 1)),
   radioQueue: simplify(buildQueueCard(makePlayer(station, [two]))),

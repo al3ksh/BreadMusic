@@ -1,6 +1,6 @@
 // @ts-check
 const { MessageFlags } = require('discord.js');
-const { CommandError, ensurePlayer } = require('./utils');
+const { CommandError, ensurePlayer, ensureVoice } = require('./utils');
 const { BUTTONS } = require('./ui');
 const { handleSkipRequest, describeSkip, clearVoteSkip, getTrackKey, getTrackToken } = require('./skipManager');
 const { markPlayerStopping } = require('./playerLifecycle');
@@ -10,6 +10,8 @@ const { getConfig, assertDJ, canActAsDJ } = require('../state/guildConfig');
 const { buildQueueCard } = require('./queueFormatter');
 const {
   handleAutoplay,
+  setAutoplay,
+  addManualSeed,
   clearAutoplayState,
   likeTrack,
   dislikeTrack,
@@ -20,6 +22,10 @@ const {
 const { toggleLiked, stationIdOf, LIBRARY_LIMITS } = require('./library');
 const { toggleStationHeart } = require('./radioPlayback');
 const { clearVoiceTrackStatus } = require('./voiceStatus');
+const { queueRequestedTracks } = require('./queueInsert');
+const { classifyPlaybackError } = require('./playbackErrors');
+const { getPlayedTrack } = require('../state/analyticsStore');
+const { tagOrigin } = require('./trackOrigin');
 const { withNotice } = require('../utils/notice');
 
 // Buttons on the player, queue and vote-skip messages.
@@ -48,6 +54,9 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
       [BUTTONS.LIKE]: likeCurrent,
       [BUTTONS.DISLIKE]: dislikeCurrent,
       [BUTTONS.REROLL]: rerollAutoplay,
+      [BUTTONS.AGAIN]: playAgain,
+      [BUTTONS.AUTOPLAY]: continueWithAutoplay,
+      [BUTTONS.FAVOURITE]: playFavourite,
     };
 
     const handler = handlers[action];
@@ -108,10 +117,10 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
   }
 
   // The heart saves the track to the listener's own Liked list, so only they see the confirmation.
-  // On radio it saves the station instead.
+  // On radio it saves the station instead, and once the music is over the song that ended.
   async function heartCurrent(interaction) {
     const { player } = await ensurePlayer(interaction, { requireSameChannel: true });
-    const track = player.queue.current;
+    const track = player.queue.current ?? client.musicUI.lastTrack(player.guildId);
     if (stationIdOf(track)) {
       const station = await toggleStationHeart(interaction.user.id, track);
       if (!station.ok) {
@@ -181,6 +190,65 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
     }
     broadcastPlayerUpdate(interaction.guildId);
     await client.musicUI.refresh(player);
+  }
+
+  // The three ways on from the card that stays when the music ends. The new song brings its own player.
+  async function startRequested(player, track) {
+    addManualSeed(player.guildId, track);
+    await queueRequestedTracks(player, track);
+    if (!player.playing && !player.paused) await player.play();
+    await savePlayerState(player).catch(() => {});
+    broadcastPlayerUpdate(player.guildId);
+  }
+
+  async function playAgain(interaction) {
+    const { player } = await ensurePlayer(interaction, { requireSameChannel: true });
+    const last = client.musicUI.lastTrack(player.guildId);
+    if (!last) throw new CommandError('I no longer remember the last song. Use `/history` to find it.');
+    await interaction.deferUpdate();
+    await withGuildMutex(player.guildId, async () => {
+      // Two people pressed it, or a new song came in first.
+      if (player.queue.current) return;
+      // Now it is this person's request, whoever or whatever picked it before.
+      const { isAutoplay: _picked, origin: _origin, ...track } = last;
+      await startRequested(player, tagOrigin({ ...track, requester: interaction.user }, 'history'));
+    });
+  }
+
+  async function continueWithAutoplay(interaction) {
+    const { player, config } = await ensurePlayer(interaction, { requireSameChannel: true });
+    assertDJ(interaction, config);
+    await interaction.deferUpdate();
+    setAutoplay(player.guildId, true);
+    const last = client.musicUI.lastTrack(player.guildId);
+    const started = !player.queue.current && last && await handleAutoplay(player, last, client);
+    broadcastPlayerUpdate(player.guildId);
+    if (started || player.queue.current) return;
+    await client.musicUI.refresh(player);
+    await interaction
+      .followUp({ content: '🤖 Autoplay is on. Put on a song and it takes over from there.', flags: MessageFlags.Ephemeral })
+      .catch(() => {});
+  }
+
+  async function playFavourite(interaction) {
+    const favourite = getPlayedTrack(interaction.guildId, interaction.values?.[0]);
+    if (!favourite?.uri) throw new CommandError('That song is no longer in the history.');
+    const { player } = await ensureVoice(interaction, { requireSameChannel: true, createPlayer: true });
+    await interaction.deferUpdate();
+    const refuse = (content) => interaction.followUp({ content, flags: MessageFlags.Ephemeral }).catch(() => {});
+    let track;
+    try {
+      track = (await player.search(favourite.uri, interaction.user))?.tracks?.[0];
+    } catch (error) {
+      const failure = classifyPlaybackError(error);
+      await refuse(`⚠️ **${failure.title}**\n${failure.description}`);
+      return;
+    }
+    if (!track) {
+      await refuse(`⚠️ Could not load **${favourite.title}** again.`);
+      return;
+    }
+    await withGuildMutex(player.guildId, () => startRequested(player, tagOrigin(track, 'history')));
   }
 
   async function stopPlayback(interaction) {

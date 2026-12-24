@@ -10,7 +10,8 @@ const originalDbPath = process.env.BREAD_DB_PATH;
 process.env.BREAD_DB_PATH = path.join(tempDir, 'bread.sqlite');
 
 const { closeDatabases } = require('../src/state/sqliteStore');
-const { setConfig } = require('../src/state/guildConfig');
+const { recordTrackPlay, getFavouriteTracks } = require('../src/state/analyticsStore');
+const { getConfig, setConfig } = require('../src/state/guildConfig');
 const { createMusicButtons } = require('../src/music/buttons');
 const { listStations } = require('../src/music/library');
 
@@ -23,7 +24,7 @@ function makeTrack(id, title = `Song ${id}`) {
   };
 }
 
-function setup({ tracks = [], previous = [], repeatMode = 'off', memberChannel = 'voice', paused = false } = {}) {
+function setup({ tracks = [], previous = [], repeatMode = 'off', memberChannel = 'voice', paused = false, last = null, over = false } = {}) {
   guildCounter += 1;
   const guildId = `music-guild-${guildCounter}`;
   const calls = [];
@@ -35,7 +36,7 @@ function setup({ tracks = [], previous = [], repeatMode = 'off', memberChannel =
     repeatMode,
     position: 0,
     queue: {
-      current: makeTrack('current', 'Current'),
+      current: over ? null : makeTrack('current', 'Current'),
       tracks: [...tracks],
       previous: [...previous],
       async shiftPrevious() { return this.previous.shift() ?? null; },
@@ -44,7 +45,10 @@ function setup({ tracks = [], previous = [], repeatMode = 'off', memberChannel =
     },
     async pause() { calls.push(['pause']); this.paused = true; },
     async resume() { calls.push(['resume']); this.paused = false; },
-    async play(options) { calls.push(['play', options.clientTrack.info.title, options.startTime]); },
+    async play(options) {
+      if (!options) this.queue.current = this.queue.tracks.shift() ?? null;
+      calls.push(['play', (options?.clientTrack ?? this.queue.current).info.title, options?.startTime]);
+    },
     async setRepeatMode(mode) { this.repeatMode = mode; },
     async stopPlaying() { calls.push(['stopPlaying']); },
     async destroy() { calls.push(['destroy']); },
@@ -54,6 +58,7 @@ function setup({ tracks = [], previous = [], repeatMode = 'off', memberChannel =
     musicUI: {
       refresh: async () => { calls.push(['refresh']); },
       clear: async (id) => { calls.push(['clear', id]); },
+      lastTrack: () => last,
     },
     lyricsUI: { send: async (_interaction, _player, track) => { calls.push(['lyrics', track.info.title]); } },
   };
@@ -258,4 +263,56 @@ test('the heart on radio saves the station and a second press removes it', async
   const removed = await press(ctx, 'heart', { userId: 'radio-heart-user' });
   assert.match(removed.replies[0].payload.content, /Removed \*\*Live FM\*\* from your saved stations/);
   assert.equal(listStations('radio-heart-user').length, 0);
+});
+
+test('Play again puts the last song back on as the request of whoever pressed it, once', async () => {
+  const last = { ...makeTrack('last', 'Last'), requester: { id: 'bot' }, isAutoplay: true, origin: 'autoplay' };
+  const ctx = setup({ over: true, last });
+  await Promise.all([press(ctx, 'again', { userId: 'ann' }), press(ctx, 'again', { userId: 'bob' })]);
+
+  assert.deepEqual(ctx.calls.filter(([name]) => name === 'play'), [['play', 'Last', undefined]]);
+  assert.equal(ctx.player.queue.current.requester.id, 'ann');
+  assert.equal(ctx.player.queue.current.isAutoplay, undefined);
+  assert.equal(ctx.player.queue.current.origin, 'history');
+  assert.equal(last.isAutoplay, true, 'the remembered song is left alone');
+  await assert.rejects(press(setup({ over: true }), 'again'), /no longer remember/);
+  await assert.rejects(press(setup({ over: true, last, memberChannel: 'elsewhere' }), 'again'));
+});
+
+test('the heart saves the song that ended', async () => {
+  const event = await press(setup({ over: true, last: makeTrack('gone', 'Gone') }), 'heart', { userId: 'heart-after' });
+  assert.match(event.replies[0].payload.content, /^❤️ Saved \*\*Gone\*\*/);
+});
+
+test('a favourite from the menu is searched again and played', async () => {
+  const ctx = setup({ over: true });
+  recordTrackPlay(ctx.guildId, makeTrack('fav', 'Fav'));
+  const searched = [];
+  ctx.player.search = async (uri) => { searched.push(uri); return { tracks: [makeTrack('fav', 'Fav')] }; };
+  const choose = async (value) => {
+    const event = { ...ctx.interaction(`music:favourite:${ctx.guildId}`), values: [value] };
+    await ctx.buttons.handleMusicButton(event);
+    return event;
+  };
+  const [{ key }] = getFavouriteTracks(ctx.guildId);
+  await choose(key);
+  assert.deepEqual(searched, ['https://youtu.be/fav']);
+  assert.equal(ctx.player.queue.current.info.title, 'Fav');
+
+  ctx.player.search = async () => ({ tracks: [] });
+  const event = await choose(key);
+  assert.equal(event.replies.at(-1).payload.content, '⚠️ Could not load **Fav** again.');
+  await assert.rejects(choose('__proto__'), /no longer in the history/);
+});
+
+test('Autoplay on from the card is for DJs and says so when it cannot start yet', async () => {
+  const ctx = setup({ over: true });
+  setConfig(ctx.guildId, { djRoleId: 'dj', autoplay: false });
+  await assert.rejects(press(ctx, 'autoplay'));
+  assert.equal(getConfig(ctx.guildId).autoplay, false);
+
+  setConfig(ctx.guildId, { djRoleId: null });
+  const event = await press(ctx, 'autoplay');
+  assert.equal(getConfig(ctx.guildId).autoplay, true);
+  assert.match(event.replies.at(-1).payload.content, /^🤖 Autoplay is on/);
 });

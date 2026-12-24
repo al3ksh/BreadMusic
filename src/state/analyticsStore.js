@@ -767,6 +767,27 @@ function getUserInsights(guildId, userId, options = {}) {
   };
 }
 
+const canPlayAgain = (track) => /^https?:\/\//i.test(track?.uri ?? '') && track.source !== 'localUpload'
+  && track.duration > 0 && track.duration < DAY_MS;
+
+/**
+ * What people here asked for most in the kept history. Autoplay picks, radio and uploads do not count.
+ * @param {string} guildId
+ * @param {{ limit?: number, except?: string }} [options] `except` is the identifier of a track to leave out.
+ */
+function getFavouriteTracks(guildId, { limit = 10, except } = {}) {
+  const { events, tracks } = ensureGuildBucket(guildId);
+  const { tracks: counts } = buildRangeAggregates(events.filter((event) => (
+    !event?.autoplay && event?.trackKey !== `id:${except}` && event?.trackKey?.length <= 100 && canPlayAgain(tracks[event.trackKey])
+  )));
+  return buildTopTracksFromRange(counts, tracks, limit);
+}
+
+function getPlayedTrack(guildId, trackKey) {
+  const { tracks } = ensureGuildBucket(guildId);
+  return Object.hasOwn(tracks, trackKey) ? tracks[trackKey] : null;
+}
+
 // One calendar month in the stats zone, for the whole server or one member.
 function getMonthInsights(guildId, monthKey, options = {}) {
   const limit = Number.isFinite(options.limit) ? Math.max(1, Math.min(MAX_LIMIT, options.limit)) : DEFAULT_LIMIT;
@@ -853,6 +874,8 @@ module.exports = {
   findOpenPlay,
   addListenedTime,
   saveListenedTime,
+  getFavouriteTracks,
+  getPlayedTrack,
   getGuildInsights,
   getUserInsights,
   getMonthInsights,

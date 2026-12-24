@@ -57,11 +57,10 @@ function upNext(player, track) {
 
 /**
  * @param {any} player
- * @param {any} track
+ * @param {any} track The one playing. With none there is buildMusicOverCard.
  * @param {any[]} [rows] Button rows, shown inside the card.
  */
 function buildNowPlayingMessage(player, track, rows = []) {
-  if (!track) return card([text('### Nothing playing\nThe queue is empty.')], BRAND_COLORS.secondary);
   const extra = details(player, track);
   const next = upNext(player, track);
   return card([

@@ -69,11 +69,10 @@ test('radio reads Live with the song on air, and uploads never leak their addres
   assert.match(textOf(uploaded), /### 💿 private\.flac\nUploaded file/);
 });
 
-test('a title cannot ping anyone or break its link, and an empty player says so', () => {
+test('a title cannot ping anyone or break its link', () => {
   const message = buildNowPlayingMessage(makePlayer(), makeTrack({ title: '@everyone [free] *nitro*' }));
   assert.deepEqual(message.allowedMentions, { parse: [] });
   assert.match(textOf(message), /### 💿 \[@everyone \(free\) \\\*nitro\\\*\]\(/);
-  assert.equal(textOf(buildNowPlayingMessage(makePlayer(), null)), '### Nothing playing\nThe queue is empty.');
 });
 
 function setupUi() {

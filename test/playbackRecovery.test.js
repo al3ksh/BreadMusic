@@ -43,7 +43,7 @@ test('playback recovery starts autoplay when a failed track was last in queue', 
   };
 
   assert.equal(await recover({ player, track: {}, payload: {}, label: 'TrackStuck' }), true);
-  assert.deepEqual(events, ['notice', 'stop', 'clear', 'refresh', 'idle', 'broadcast:guild']);
+  assert.deepEqual(events, ['notice', 'stop', 'clear', 'idle', 'refresh', 'broadcast:guild']);
 });
 
 test('playback recovery suspends autoplay before stopping a failed final track', async () => {
@@ -75,8 +75,8 @@ test('playback recovery suspends autoplay before stopping a failed final track',
     'stop',
     'autoplay',
     'clear',
-    'refresh',
     'idle',
+    'refresh',
     'broadcast:guild',
   ]);
 });

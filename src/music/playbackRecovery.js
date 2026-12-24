@@ -82,8 +82,9 @@ function createPlaybackRecovery({
       const recovered = await handleAutoplay(player, track);
       if (!recovered) {
         await clearVoiceTrackStatus(player);
-        await refreshPlayer(player);
+        // First the timer: the card says when the bot leaves.
         scheduleIdleLeave(player);
+        await refreshPlayer(player);
       }
       return true;
     } catch (error) {
