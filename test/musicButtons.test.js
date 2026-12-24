@@ -119,6 +119,23 @@ test('play/pause toggles the player and refreshes the panel', async () => {
   assert.deepEqual(ctx.calls, [['pause'], ['refresh'], ['resume'], ['refresh']]);
 });
 
+test('the Activity hears about every press before the message in the chat is redrawn', async () => {
+  for (const [action, options] of [
+    ['playpause', {}],
+    ['playpause', { paused: true }],
+    ['loop', {}],
+    ['shuffle', { tracks: [makeTrack('a'), makeTrack('b')] }],
+    ['back', { repeatMode: 'track' }],
+    ['skip', { repeatMode: 'track' }],
+  ]) {
+    const ctx = setup(options);
+    let heardBefore = 0;
+    ctx.client.musicUI.refresh = async () => { heardBefore = ctx.broadcasts.length; };
+    await press(ctx, action);
+    assert.equal(heardBefore, 1, `${action} ${JSON.stringify(options)}`);
+  }
+});
+
 test('player buttons require the listener to share the bot voice channel', async () => {
   const ctx = setup({ memberChannel: 'other-voice' });
   await assert.rejects(press(ctx, 'playpause'), /same voice channel/);

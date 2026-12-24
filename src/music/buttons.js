@@ -74,12 +74,14 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
     }).catch(() => {});
   }
 
+  // Every change is told to the Activity and the dashboard first; redrawing the message takes longer.
   async function togglePlayPause(interaction) {
     const { player, config } = await ensurePlayer(interaction, { requireSameChannel: true });
     assertDJ(interaction, config);
     await interaction.deferUpdate();
     if (player.paused) await player.resume();
     else await player.pause();
+    broadcastPlayerUpdate(player.guildId);
     await savePlayerState(player).catch(() => {});
     await client.musicUI.refresh(player);
   }
@@ -235,6 +237,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
     const currentIndex = order.indexOf(player.repeatMode ?? 'off');
     const nextMode = order[(currentIndex + 1) % order.length];
     await player.setRepeatMode(nextMode);
+    broadcastPlayerUpdate(player.guildId);
     await savePlayerState(player).catch(() => {});
     await client.musicUI.refresh(player);
   }
@@ -248,6 +251,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
       return;
     }
     await player.queue.shuffle();
+    broadcastPlayerUpdate(player.guildId);
     await savePlayerState(player).catch(() => {});
     await client.musicUI.refresh(player);
   }
@@ -292,6 +296,7 @@ function createMusicButtons({ client, broadcastPlayerUpdate }) {
     const current = player.queue.current;
     if (!current) return false;
     await player.play({ clientTrack: current, startTime: 0 });
+    broadcastPlayerUpdate(player.guildId);
     await savePlayerState(player).catch(() => {});
     await client.musicUI.refresh(player);
     return true;
