@@ -126,8 +126,7 @@ test('an animation ends on the same picture as the still card', async () => {
     const { pages, loop } = await sharp(gif, { animated: true }).metadata();
     assert.equal(loop, 1);
     const last = await sharp(gif, { page: pages - 1 }).removeAlpha().raw().toBuffer();
-    const view = { x: 0, y: 0, width: 1200, height: 700.5, scale: 2 / 3 };
-    const still = await sharp(Buffer.from(buildArcadeSvg(input, view))).flatten({ background: '#000' }).raw().toBuffer();
+    const still = await sharp(Buffer.from(buildArcadeSvg(input, 2 / 3))).flatten({ background: '#000' }).raw().toBuffer();
     assert.equal(last.length, still.length);
     let different = 0;
     for (let index = 0; index < last.length; index += 1) {
@@ -155,6 +154,19 @@ test('fun commands build graphical messages', async () => {
     'dice.gif',
     { format: 'gif', width: 800, height: 467, pages: 13 },
   );
+});
+
+test('a zero passing by on the wheel stays green all the way', async () => {
+  const { renderAnimation } = require('../src/games/arcadeAnimationCore');
+  const gif = await renderAnimation('roulette', { type: 'roulette', title: 'Roulette', username: 'Player', status: 'YOU WIN', accent: '#61d59b', metrics: [], data: { number: 23, color: 'red' } });
+  const { pages } = await sharp(gif, { animated: true }).metadata();
+  const seen = await Promise.all(Array.from({ length: pages }, async (_, page) => {
+    const pixels = await sharp(gif, { page }).removeAlpha().raw().toBuffer();
+    let green = 0;
+    for (let at = 0; at < pixels.length; at += 3) if (Math.abs(pixels[at] - 0x2f) < 6 && Math.abs(pixels[at + 1] - 0x9e) < 6 && Math.abs(pixels[at + 2] - 0x6e) < 6) green += 1;
+    return green > 200;
+  }));
+  assert.ok(seen.filter(Boolean).length >= 3, `green in ${seen.filter(Boolean).length} of ${pages} frames`);
 });
 
 test('RPS artwork keeps move labels in metrics instead of repeating them below icons', () => {

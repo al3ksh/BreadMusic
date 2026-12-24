@@ -76,6 +76,9 @@ never sold and never worth money.
 </td>
 <td width="50%">
 <img src="web/public/assets/landing-preview/slots-1.gif" alt="Bread Arcade slots animation">
+<img src="web/public/assets/landing-preview/carousel-blackjack.png" alt="A blackjack hand with a toast for a king" width="32%">
+<img src="web/public/assets/landing-preview/carousel-roulette.png" alt="The roulette wheel" width="32%">
+<img src="web/public/assets/landing-preview/carousel-rps.png" alt="A rock-paper-scissors duel" width="32%">
 </td>
 </tr>
 </table>

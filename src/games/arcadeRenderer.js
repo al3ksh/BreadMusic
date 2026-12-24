@@ -1,7 +1,7 @@
 // @ts-check
 const { toPng } = require('./toPng');
-const { renderBrandMark } = require('./brandAssets');
-const { CLIPS, escapeXml, truncate, visual } = require('./arcadeVisuals');
+const { createCanvas } = require('./pixelArt');
+const { CELL, CREAM, GRID, PLATE, backdrop, canSpell, escapeXml, plate, textWidth, truncate, visual, write } = require('./arcadeVisuals');
 
 const WIDTH = 1200;
 const HEIGHT = 700;
@@ -10,56 +10,65 @@ function compactNumber(value) {
   return new Intl.NumberFormat('en-US').format(Math.max(0, Number(value) || 0));
 }
 
-function metric(label, value, x, divider) {
-  return `
-    <text x="${x}" y="625" class="metric-label">${escapeXml(label)}</text>
-    <text x="${x}" y="654" class="metric-value">${escapeXml(value)}</text>
-    ${divider ? `<line x1="${x - 26}" y1="616" x2="${x - 26}" y2="654" stroke="#302c3f" stroke-width="2"/>` : ''}`;
+const STYLE = `<style>
+      text { font-family: Inter, Arial, DejaVu Sans, sans-serif; }
+      .player { font-size: 32px; font-weight: 800; fill: ${CREAM}; }
+      .owner { font-size: 32px; font-weight: 800; fill: ${CREAM}; }
+      .status { font-size: 40px; font-weight: 850; }
+      .detail { font-weight: 650; fill: #cfc6ee; }
+      .metric-label { font-size: 18px; font-weight: 700; letter-spacing: 1px; fill: #a89dd6; }
+      .metric-value { font-size: 27px; font-weight: 800; fill: ${CREAM}; }
+    </style>`;
+
+/** How the round ended, in cells from `top`. A name nobody can spell in cells stays ordinary type. */
+function resultPlate(c, { status, detail, accent, top, height = 18 }) {
+  const label = String(status ?? '');
+  const spelled = canSpell(label) && textWidth(label) <= 150;
+  const width = Math.max(90, spelled ? textWidth(label) + 14 : 150);
+  const left = Math.round(100 - width / 2);
+  plate(c, left - 1, top - 1, width + 2, height + 2, '#120c30', '#120c30');
+  plate(c, left, top, width, height, PLATE, accent);
+  if (spelled) write(c, label, 100, top + 3, { align: 'middle', color: accent });
+  return `${spelled ? '' : `<text x="600" y="${(top + 9) * CELL}" text-anchor="middle" class="status" fill="${accent}">${escapeXml(truncate(label, 32))}</text>`}
+    <text x="600" y="${(top + height) * CELL - 14}" text-anchor="middle" class="detail" font-size="${height > 16 ? 26 : 21}">${escapeXml(truncate(detail, Math.floor(width * CELL / (height > 16 ? 13.5 : 11))))}</text>`;
 }
 
-/**
- * `view` draws only one part of the card at a given size, without the header and the metrics.
- * Animations use it so they do not have to draw the whole card for every frame.
- * @param {any} input
- * @param {{ x: number, y: number, width: number, height: number, scale: number, partial?: boolean } | null} [view]
- */
-function buildArcadeSvg({ type, title, username, status, detail, accent = '#8f82eb', data = {}, metrics = [] }, view = null) {
-  const normalizedMetrics = metrics.slice(0, 3);
-  const partial = Boolean(view?.partial);
-  const area = view || { x: 0, y: 0, width: WIDTH, height: HEIGHT, scale: 1 };
-  return `<svg width="${Math.round(area.width * area.scale)}" height="${Math.round(area.height * area.scale)}" viewBox="${area.x} ${area.y} ${area.width} ${area.height}" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-      <clipPath id="brandLogoClip"><circle cx="58" cy="54" r="24"/></clipPath>
-      ${CLIPS.trim()}
-      <linearGradient id="surface" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b1926"/><stop offset="0.55" stop-color="#111116"/><stop offset="1" stop-color="#17151f"/></linearGradient>
-      <style>
-        text { font-family: Inter, Arial, DejaVu Sans, sans-serif; }
-        .eyebrow { font-size: 18px; font-weight: 700; letter-spacing: 2px; fill: #a9a4bb; }
-        .title { font-size: 34px; font-weight: 800; fill: #f4f2f8; }
-        .status { font-size: 27px; font-weight: 850; }
-        .detail { font-size: 18px; font-weight: 500; fill: #aaa5b6; }
-        .metric-label { font-size: 15px; font-weight: 750; letter-spacing: 1.5px; fill: #8f899e; }
-        .metric-value { font-size: 24px; font-weight: 800; fill: #f4f2f8; }
-        .owner { font-size: 30px; font-weight: 800; fill: #f4f2f8; }
-      </style>
-    </defs>
-    <rect width="1200" height="700" rx="28" fill="#0c0c10"/>
-    <rect x="2" y="2" width="1196" height="696" rx="26" fill="url(#surface)" stroke="#302c3f" stroke-width="2"/>
-    ${partial ? '' : `${renderBrandMark()}
-    <text x="96" y="47" class="eyebrow">BREAD ARCADE</text><text x="96" y="76" class="title">${escapeXml(title)}</text>
-    <text x="1138" y="49" text-anchor="end" class="eyebrow">PLAYER</text><text x="1138" y="78" text-anchor="end" class="title">${escapeXml(truncate(username, 22))}</text>
-    <line x1="46" y1="102" x2="1154" y2="102" stroke="#302c3f" stroke-width="2"/>`}
-    ${visual(type, data, accent)}
-    <rect x="330" y="490" width="540" height="83" rx="18" fill="#17151e" stroke="${accent}" stroke-width="2"/>
-    <text x="600" y="524" text-anchor="middle" class="status" fill="${accent}">${escapeXml(status)}</text>
-    <text x="600" y="554" text-anchor="middle" class="detail">${escapeXml(truncate(detail, 56))}</text>
-    ${partial ? '' : `<rect x="46" y="596" width="1108" height="74" rx="16" fill="#111116" stroke="#292631"/>
-    ${normalizedMetrics.map((item, index) => metric(item.label, item.value, 78 + index * 370, index > 0)).join('')}`}
+/** The title and the player above the picture, and up to three numbers under it. */
+function frame(c, { title, username, metrics }) {
+  write(c, title, 7, 5, { color: CREAM, shade: '#6b3f9c' });
+  plate(c, 7, 101, 186, 14, PLATE, '#4a3a8c');
+  const items = metrics.slice(0, 3);
+  return `<text x="1158" y="66" text-anchor="end" class="player">${escapeXml(truncate(username, 22))}</text>
+    ${items.map((item, index) => {
+    const x = 72 + index * 372;
+    if (index) c.rect(7 + index * 62, 104, 1, 8, '#4a3a8c');
+    const value = String(item.value ?? '');
+    // The label keeps its size, a long answer gives way to stay in its column.
+    const size = Math.min(27, Math.floor((items.length < 3 && index === items.length - 1 ? 700 : 340) / (Math.max(1, value.length) * 0.68)));
+    return `<text x="${x}" y="639" class="metric-label">${escapeXml(truncate(item.label, 26))}</text><text x="${x}" y="671" class="metric-value"${size < 27 ? ` style="font-size:${Math.max(17, size)}px"` : ''}>${escapeXml(truncate(value, 34))}</text>`;
+  }).join('')}`;
+}
+
+function wrap(type, c, text, scale = 1) {
+  return `<svg width="${Math.round(WIDTH * scale)}" height="${Math.round(HEIGHT * scale)}" viewBox="0 0 ${WIDTH} ${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
+    ${STYLE}
+    ${backdrop(type).svg}
+    ${c.svg({ size: CELL })}
+    ${text}
   </svg>`;
+}
+
+/** The card as a drawing, at any size. */
+function buildArcadeSvg({ type, title, username, status, detail, accent = '#8f82eb', data = {}, metrics = [] }, scale = 1) {
+  const c = createCanvas(GRID.width, GRID.height);
+  const text = visual(c, type, data, accent)
+    + resultPlate(c, { status, detail, accent, top: 81 })
+    + frame(c, { title, username, metrics });
+  return wrap(type, c, text, scale);
 }
 
 async function renderArcadeImage(input) {
   return toPng(buildArcadeSvg(input));
 }
 
-module.exports = { WIDTH, HEIGHT, compactNumber, buildArcadeSvg, renderArcadeImage };
+module.exports = { WIDTH, HEIGHT, compactNumber, buildArcadeSvg, frame, renderArcadeImage, resultPlate, wrap };

@@ -1,16 +1,18 @@
 // @ts-check
-// The picture in the middle of an arcade card, one function per game. Everything stays between
-// STAGE.top and STAGE.bottom, so nothing slides under the result below it.
-const { logoDataUri } = require('./brandAssets');
+// The picture in the middle of an arcade card, one function per game, drawn in cells like the rest of
+// the town. Everything stays between the rows of STAGE, so nothing slides under the result below it.
+const { createCanvas, breadRows, mix } = require('./pixelArt');
+const { PALETTE } = require('./breadArt');
+const { canSpell, textWidth, write } = require('./pixelText');
 
-const STAGE = { top: 110, bottom: 474, middle: 292 };
-const INK = '#292533';
-const CREAM = '#f7f2ea';
-const AMBER = '#e9bb63';
-const CLIPS = `
-      <clipPath id="stageClip"><rect x="42" y="${STAGE.top - 6}" width="1116" height="${STAGE.bottom - STAGE.top + 6}"/></clipPath>
-      <clipPath id="coinLogoClip"><circle r="98"/></clipPath>
-      ${[0, 1, 2].map((reel) => `<clipPath id="reelClip${reel}"><rect x="${reelX(reel)}" y="140" width="204" height="304" rx="16"/></clipPath>`).join('')}`;
+/** One cell, in pixels of the card. */
+const CELL = 6;
+const GRID = { width: 200, height: 117 };
+const STAGE = { top: 17, bottom: 79, middle: 49 };
+const INK = '#160f2e';
+const CREAM = '#fff3d6';
+const AMBER = '#ffb84f';
+const PLATE = '#1d1442';
 
 function escapeXml(value) {
   return String(value ?? '')
@@ -26,81 +28,216 @@ function truncate(value, maxLength) {
   return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text;
 }
 
-/** A slice of toast with a face, 150 wide and 140 high, around 0,0. */
-function toast() {
-  return `<path d="M-66 62 V4 C-84-10-84-66-44-66 H44 C84-66 84-10 66 4 V62 C66 68 62 72 56 72 H-56 C-62 72-66 68-66 62Z" fill="#b8752f"/>
-    <path d="M-52 54 V-2 C-70-12-68-52-40-52 H40 C68-52 70-12 52-2 V54 C52 57 50 59 47 59 H-47 C-50 59-52 57-52 54Z" fill="#f3cd86"/>
-    <path d="M-44-40 H20" stroke="#ffe6b3" stroke-width="8" stroke-linecap="round"/>
-    <circle cx="-23" cy="0" r="8" fill="#4a2c14"/><circle cx="23" cy="0" r="8" fill="#4a2c14"/>
-    <path d="M-11 15 C-6 24 6 24 11 15" fill="none" stroke="#4a2c14" stroke-width="6" stroke-linecap="round"/>
-    <circle cx="-39" cy="17" r="8" fill="#ee9a83"/><circle cx="39" cy="17" r="8" fill="#ee9a83"/>`;
+/* ---------------------------------- shapes ---------------------------------- */
+
+/** Calls `paint` for every cell of the stage whose middle is inside the box. */
+function eachCell(left, top, right, bottom, paint) {
+  for (let y = Math.max(0, Math.floor(top)); y < Math.min(STAGE.bottom + 1, Math.ceil(bottom)); y += 1) {
+    for (let x = Math.max(0, Math.floor(left)); x < Math.min(GRID.width, Math.ceil(right)); x += 1) paint(x, y);
+  }
+}
+
+function disc(c, cx, cy, radius, color, squeeze = 1) {
+  eachCell(cx - radius, cy - radius * squeeze, cx + radius, cy + radius * squeeze, (x, y) => {
+    if (Math.hypot(x + 0.5 - cx, (y + 0.5 - cy) / squeeze) <= radius) c.dot(x, y, color);
+  });
+}
+
+function polygon(c, points, color) {
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  eachCell(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), (x, y) => {
+    let inside = false;
+    points.forEach(([ax, ay], index) => {
+      const [bx, by] = points[(index + 1) % points.length];
+      if ((ay > y + 0.5) !== (by > y + 0.5) && x + 0.5 < ((bx - ax) * (y + 0.5 - ay)) / (by - ay) + ax) inside = !inside;
+    });
+    if (inside) c.dot(x, y, color);
+  });
+}
+
+/** A box with stepped corners, the way a pixel would round them. */
+function plate(c, x, y, w, h, fill, stroke, thick = 1) {
+  for (const [inset, color] of /** @type {[number, string][]} */ ([[0, stroke], [thick, fill]])) {
+    c.rect(x + inset + 1, y + inset, w - 2 * inset - 2, h - 2 * inset, color);
+    c.rect(x + inset, y + inset + 1, w - 2 * inset, h - 2 * inset - 2, color);
+  }
+}
+
+const COLORS = {
+  ...PALETTE,
+  R: '#ee5b69', r: '#a92f48', W: '#ffffff', w: '#ffc9ce', G: '#4fb87f', g: '#2f7d5a',
+  Y: '#ffd05a', y: '#c07f22', H: '#fff0c4', C: '#58b7e6', c: '#c4ecfd', D: '#2f79ad', L: '#8fd6f6',
+  M: '#a7a3bd', m: '#d3cfe2', d: '#6d6886', S: '#c9c3dc', i: '#9a93b8', A: '#8f82eb', a: '#5f51bd', O: INK,
+};
+
+/** The rows of a sprite with a dark line around whatever is in them. */
+function outlined(rows) {
+  const at = (x, y) => (rows[y]?.[x] ?? '.');
+  return Array.from({ length: rows.length + 2 }, (_, y) => Array.from({ length: rows[0].length + 2 }, (__, x) => {
+    const own = at(x - 1, y - 1);
+    if (own !== '.') return own;
+    return [[0, -1], [0, 1], [-1, 0], [1, 0]].some(([dx, dy]) => at(x - 1 + dx, y - 1 + dy) !== '.') ? 'O' : '.';
+  }).join(''));
+}
+
+/**
+ * A sprite around its middle. `squeeze` flattens it, for a coin that turns, and nothing is drawn
+ * outside of `top` and `bottom`, for a reel behind its window.
+ * @param {any} c
+ * @param {string[]} rows
+ * @param {number} cx
+ * @param {number} cy
+ * @param {{ scale?: number, squeeze?: number, palette?: Record<string, string>, tint?: (color: string) => string, top?: number, bottom?: number }} [options]
+ */
+function sprite(c, rows, cx, cy, { scale = 2, squeeze = 1, palette = COLORS, tint = (color) => color, top = 0, bottom = GRID.height } = {}) {
+  const width = rows[0].length * scale;
+  const height = Math.max(1, Math.round(rows.length * scale * squeeze));
+  const left = Math.round(cx - width / 2);
+  const start = Math.round(cy - height / 2);
+  for (let y = Math.max(top, start); y < Math.min(bottom, start + height); y += 1) {
+    const row = rows[Math.floor(((y - start + 0.5) / height) * rows.length)];
+    for (let x = 0; x < width; x += 1) {
+      const color = palette[row[Math.floor(x / scale)]];
+      if (color) c.dot(left + x, y, tint(color));
+    }
+  }
+}
+
+const TOAST = breadRows('toast');
+
+/* --------------------------------- backdrops --------------------------------- */
+
+/** The same night as on the website: a sky in a few colours, a town with its lights on, and the road. */
+function night() {
+  const c = createCanvas(GRID.width, GRID.height);
+  c.fade(0, 0, GRID.width, 80, ['#0b1036', '#121446', '#1f1a59', '#33226d', '#4a2c80', '#5d3690']);
+  for (let index = 0; index < 60; index += 1) {
+    const x = (index * 67 + 11) % GRID.width;
+    const y = (index * 29 + ((index * index) % 13)) % 58;
+    // The title and the player's name are up there.
+    if (y < 16 && (x < 112 || x > 138)) continue;
+    c.dot(x, y, index % 3 ? '#8f86c9' : CREAM);
+    if (index % 17 === 5) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) c.dot(x + dx, y + dy, '#6f66ad');
+  }
+  for (const [color, light, tall, wide, shift] of /** @type {[string, string, number, number, number][]} */ ([['#38276f', '#7a5fc0', 26, 17, 5], ['#251a55', AMBER, 17, 14, 0]])) {
+    for (let x = -shift, index = 0; x < GRID.width; x += wide + (index % 3), index += 1) {
+      const height = tall - ((index * 7) % 11);
+      c.rect(x, 80 - height, wide - 1, height, color);
+      if (index % 2) c.rect(x + 3, 77 - height, 4, 3, color);
+      for (let window = 0; window < 3; window += 1) {
+        if ((index * 5 + window * 3) % 4 < 2) c.rect(x + 2 + ((index + window * 5) % (wide - 5)), 84 - height + window * 4, 2, 2, light);
+      }
+    }
+  }
+  c.rect(0, 80, GRID.width, 1, AMBER);
+  c.rect(0, 81, GRID.width, GRID.height - 81, '#1a1140');
+  for (let row = 0; row < 9; row += 1) {
+    for (let x = -((row * 23) % 40), index = 0; x < GRID.width; x += 30 + ((index * 11 + row * 7) % 19), index += 1) {
+      c.rect(x, 83 + row * 4, 17 + ((index * 5 + row) % 12), 1, row < 3 ? '#4a3182' : '#33225f');
+    }
+  }
+  return c;
+}
+
+/** A card table, for whatever is dealt or thrown. */
+function table() {
+  const c = night();
+  c.rect(0, 15, GRID.width, GRID.height - 15, '#7a4326');
+  c.rect(0, 15, GRID.width, 1, '#d98f3f');
+  c.rect(0, 18, GRID.width, GRID.height - 18, '#143c39');
+  c.rect(0, 18, GRID.width, 1, '#0e2a2c');
+  for (let y = 21; y < GRID.height; y += 6) for (let x = (y % 12 === 9 ? 2 : 6); x < GRID.width; x += 8) c.dot(x, y, '#1c524a');
+  return c;
+}
+
+const scenes = new Map();
+
+/** What is behind a game. It never changes, so it is drawn once for all of them. */
+function backdrop(type) {
+  const draw = type === 'dice' || type === 'blackjack' ? table : night;
+  if (!scenes.has(draw)) {
+    const cells = draw();
+    scenes.set(draw, { cells, svg: cells.svg({ size: CELL }) });
+  }
+  return scenes.get(draw);
 }
 
 /* ---------------------------------- slots ---------------------------------- */
 
 const REEL_SYMBOLS = ['🍞', '🍒', '🔔', '💎', '7️⃣'];
-const CELL = 172;
+const SYMBOL_ROWS = {
+  '🍞': TOAST,
+  '🍒': outlined([
+    '.......gGG..', '.....ggGGGG.', '....g.gGGG..', '...g...g....', '..g....g....', '.RRR....g...',
+    'RwRRR..RRR..', 'RwRRRrRwRRR.', 'RRRRRrRwRRRr', '.RRRr.RRRRRr', '..rr..RRRRrr', '.......rrr..',
+  ]),
+  '🔔': outlined([
+    '.....YY.....', '....YYYY....', '...YHYYYy...', '..YHYYYYYy..', '..YHYYYYYy..', '..YHYYYYYy..',
+    '..YYYYYYYy..', '.YHYYYYYYYy.', 'YYYYYYYYYYYy', 'yyyyyyyyyyyy', '.....yy.....',
+  ]),
+  '💎': outlined([
+    '..LLccccLL..', '.LLccccccLL.', 'LLLcccccLLLD', 'CCCLLLLLLDDD', '.CCLLLLLLDD.', '..CCLLLLDD..',
+    '..CCLLLLDD..', '...CCLLDD...', '....CLLD....', '.....CD.....',
+  ]),
+  '7️⃣': outlined([
+    'RRRRRRRRRRR.', 'RwwwwwwwwRRr', 'RRRRRRRRRRRr', 'Rrrrr.RRRRrr', 'rr...RRRRrr.', '....RRRRrr..',
+    '...RRRRrr...', '..RRRRrr....', '..RRRRr.....', '..RRRRr.....', '..RRRRr.....', '...rrrr.....',
+  ]),
+};
+const REEL = { pitch: 30, top: 25, height: 48, width: 34 };
 
-function reelX(reel) {
-  return 270 + reel * 228;
-}
-
-/** Drawn around 0,0, about 140 high. */
-function slotSymbol(symbol) {
-  if (symbol === '🍞') return `<g transform="translate(0 -3)">${toast()}</g>`;
-  if (symbol === '🍒') {
-    return `<path d="M-32 26 C-26-14-4-40 26-60 M36 22 C36-14 34-38 26-60" fill="none" stroke="#3f8d5a" stroke-width="9" stroke-linecap="round"/>
-      <path d="M24-58 C-2-84-36-74-50-54 C-26-38 4-38 24-58Z" fill="#4fb87f"/>
-      <circle cx="-34" cy="36" r="36" fill="#d8404f"/><circle cx="38" cy="32" r="36" fill="#ee5b69"/>
-      <path d="M-54 28 C-52 18-46 13-38 12 M18 24 C20 14 26 9 34 8" fill="none" stroke="#ffc9ce" stroke-width="8" stroke-linecap="round"/>`;
-  }
-  if (symbol === '🔔') {
-    return `<circle cy="56" r="16" fill="#b0752a"/><circle cy="-62" r="10" fill="#b0752a"/>
-      <path d="M-68 48 C-50 34-50 14-48-10 C-46-42-26-62 0-62 C26-62 46-42 48-10 C50 14 50 34 68 48Z" fill="#edb84e"/>
-      <path d="M-68 48 H68" stroke="#b0752a" stroke-width="13" stroke-linecap="round"/>
-      <path d="M-28 14 C-28-14-24-32-10-42" fill="none" stroke="#fff0c4" stroke-width="10" stroke-linecap="round"/>`;
-  }
-  if (symbol === '💎') {
-    return `<path d="M-74-18 L-40-58 H40 L74-18 L0 66Z" fill="#58b7e6"/>
-      <path d="M-74-18 L-40-58 L-28-18Z M40-58 L74-18 H28Z" fill="#8fd6f6"/><path d="M-40-58 H40 L28-18 H-28Z" fill="#c4ecfd"/>
-      <path d="M-28-18 H28 L0 66Z" fill="#7ccbf1"/><path d="M28-18 H74 L0 66Z" fill="#3d97c8"/>`;
-  }
-  return `<path d="M-56-62 H58 V-34 C28-4 14 28 10 66 H-32 C-28 24-10-4 18-26 H-28 V-10 H-56Z" fill="#8f2434" transform="translate(6 6)"/>
-    <path d="M-56-62 H58 V-34 C28-4 14 28 10 66 H-32 C-28 24-10-4 18-26 H-28 V-10 H-56Z" fill="#e8505f"/>
-    <path d="M-44-50 H42" stroke="#ffb3ba" stroke-width="7" stroke-linecap="round"/>`;
+const shades = new Map();
+/** The same few colours get darker in every frame, so each is worked out once. */
+function shaded(color, amount) {
+  const key = color + amount;
+  if (!shades.has(key)) shades.set(key, mix(color, INK, amount));
+  return shades.get(key);
 }
 
 /**
  * `data.reels` are positions on the endless strip of symbols while they spin, `data.lever` is how
  * far the lever is pulled. Without them the reels stand on `data.symbols`.
  */
-function slotsVisual(data, accent) {
+function slotsVisual(c, data, accent) {
   const spinning = Array.isArray(data.reels);
-  const middle = STAGE.middle;
-  const reels = data.symbols.map((symbol, reel) => {
-    const x = reelX(reel);
+  const pull = Math.max(0, Math.min(1, Number(data.lever) || 0));
+  const knob = 32 + Math.round(pull * 26);
+  c.box(159, 43, 8, 12, '#40358f', INK);
+  c.rect(168, Math.min(knob, 48), 3, Math.abs(48 - knob) + 2, INK);
+  c.rect(169, Math.min(knob, 48), 1, Math.abs(48 - knob) + 1, '#d3cfe2');
+  c.rect(165, 47, 5, 3, '#d3cfe2');
+  disc(c, 169.5, knob, 5, INK);
+  disc(c, 169.5, knob, 4, '#ee5b69');
+  c.rect(167, knob - 3, 2, 2, '#ffc9ce');
+
+  plate(c, 38, 18, 124, 62, INK, INK);
+  plate(c, 39, 19, 122, 60, '#6c5ad0', AMBER);
+  c.rect(41, 20, 118, 1, '#a99cf5');
+  c.rect(41, 76, 118, 2, '#40358f');
+  for (let x = 44, index = 0; x < 157; x += 6, index += 1) c.rect(x, 22, 2, 1, index % 2 ? CREAM : spinning ? AMBER : accent);
+  data.symbols.forEach((symbol, reel) => {
+    const x = 47 + reel * 36;
+    const end = REEL.top + REEL.height;
+    const matched = !spinning && data.symbols.filter((other) => other === symbol).length > 1;
+    plate(c, x - 1, REEL.top - 1, REEL.width + 2, REEL.height + 2, CREAM, matched ? accent : INK, matched ? 2 : 1);
     const position = spinning ? data.reels[reel] : REEL_SYMBOLS.indexOf(symbol);
     const near = Math.round(position);
-    const cells = [near - 1, near, near + 1].map((cell) => {
+    for (const cell of [near - 1, near, near + 1]) {
       const name = REEL_SYMBOLS[((cell % REEL_SYMBOLS.length) + REEL_SYMBOLS.length) % REEL_SYMBOLS.length];
-      const y = middle + (position - cell) * CELL;
-      return `<g transform="translate(${x + 102} ${y.toFixed(1)})">${slotSymbol(name)}</g>`;
-    }).join('');
-    const matched = !spinning && data.symbols.filter((other) => other === symbol).length > 1;
-    return `<rect x="${x}" y="140" width="204" height="304" rx="16" fill="${CREAM}"/>
-      <g clip-path="url(#reelClip${reel})">${cells}
-        <rect x="${x}" y="140" width="204" height="44" fill="${INK}" opacity="0.5"/><rect x="${x}" y="184" width="204" height="20" fill="${INK}" opacity="0.2"/>
-        <rect x="${x}" y="400" width="204" height="44" fill="${INK}" opacity="0.5"/><rect x="${x}" y="380" width="204" height="20" fill="${INK}" opacity="0.2"/></g>
-      <rect x="${x}" y="140" width="204" height="304" rx="16" fill="none" stroke="${matched ? accent : '#2b2454'}" stroke-width="${matched ? 9 : 6}"/>`;
-  }).join('');
-  const pull = Math.max(0, Math.min(1, Number(data.lever) || 0));
-  const knob = 200 + pull * 150;
-  return `<rect x="962" y="262" width="46" height="66" rx="10" fill="#3d3480"/>
-    <path d="M994 296 V${knob.toFixed(1)}" stroke="#c9c5d6" stroke-width="13" stroke-linecap="round"/>
-    <circle cx="994" cy="${knob.toFixed(1)}" r="25" fill="#e8505f"/><circle cx="986" cy="${(knob - 8).toFixed(1)}" r="7" fill="#ffb3ba"/>
-    <rect x="236" y="${STAGE.top}" width="728" height="${STAGE.bottom - STAGE.top}" rx="32" fill="#6256bb" stroke="${AMBER}" stroke-width="6"/>
-    ${reels}
-    <path d="M242 ${middle - 17} L268 ${middle} L242 ${middle + 17}Z M958 ${middle - 17} L932 ${middle} L958 ${middle + 17}Z" fill="${AMBER}"/>`;
+      sprite(c, SYMBOL_ROWS[name], x + 17, STAGE.middle + (position - cell) * REEL.pitch, { top: REEL.top + 1, bottom: end - 1 });
+    }
+    // The strip curves away at both ends of the window.
+    for (let y = REEL.top + 1; y < end - 1; y += 1) {
+      const deep = Math.min(y - REEL.top, end - 1 - y);
+      const shade = deep < 4 ? 0.62 : deep < 8 ? 0.42 : deep < 10 ? 0.16 : 0;
+      if (shade) for (let column = x + 1; column < x + REEL.width - 1; column += 1) c.dot(column, y, shaded(c.at(column, y), shade));
+    }
+  });
+  for (let step = 0; step < 4; step += 1) {
+    c.rect(41 + step, STAGE.middle - 3 + step, 1, 7 - step * 2, AMBER);
+    c.rect(158 - step, STAGE.middle - 3 + step, 1, 7 - step * 2, AMBER);
+  }
 }
 
 /* --------------------------------- roulette --------------------------------- */
@@ -108,133 +245,155 @@ function slotsVisual(data, accent) {
 // The order of a European wheel. After the zero, red and black take turns.
 const WHEEL = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
 const POCKET = 360 / WHEEL.length;
-const POCKET_COLORS = { green: '#2f9e6e', red: '#d84a5b', black: '#23212c' };
+const POCKET_COLORS = { green: '#2f9e6e', red: '#d8405a', black: '#241a4d' };
 
-function pocketColor(index) {
-  return index === 0 ? POCKET_COLORS.green : index % 2 ? POCKET_COLORS.red : POCKET_COLORS.black;
-}
-
-function onCircle(radius, degrees) {
-  const angle = (degrees * Math.PI) / 180;
-  return `${(Math.sin(angle) * radius).toFixed(1)} ${(-Math.cos(angle) * radius).toFixed(1)}`;
-}
+const pocketColor = (index) => (index === 0 ? POCKET_COLORS.green : index % 2 ? POCKET_COLORS.red : POCKET_COLORS.black);
 
 /**
- * The upper half of a large wheel. The winning pocket ends up on top, so its number is readable on
- * a phone too. `data.offset` is how many degrees the wheel still has to turn and `data.ball` is
- * where the ball is; without them the wheel stands still with the ball in the pocket.
+ * The upper half of a large wheel, coming up behind the road. The winning pocket ends up on top, so
+ * its number is readable on a phone too. `data.offset` is how many degrees the wheel still has to turn
+ * and `data.ball` is where the ball is; without them it stands still with the ball in the pocket.
  */
-function rouletteVisual(data) {
+function rouletteVisual(c, data) {
   const spinning = Number.isFinite(data.offset);
-  const offset = spinning ? data.offset : 0;
   const winner = Math.max(0, WHEEL.indexOf(Number(data.number)));
-  const rotation = offset - winner * POCKET;
+  const rotation = (spinning ? data.offset : 0) - winner * POCKET;
   const onTop = ((Math.round(-rotation / POCKET) % WHEEL.length) + WHEEL.length) % WHEEL.length;
   const ball = spinning && data.ball ? data.ball : { angle: 0, radius: 284 };
-  const pockets = WHEEL.map((number, index) => {
+  const middle = { x: 100, y: 87 };
+  const hub = spinning ? POCKET_COLORS.black : pocketColor(onTop);
+  eachCell(33, 20, 167, STAGE.bottom + 1, (x, y) => {
+    const dx = x + 0.5 - middle.x;
+    const dy = y + 0.5 - middle.y;
+    const out = Math.hypot(dx, dy);
+    if (out > 66.5) return;
+    if (out > 65.5) c.dot(x, y, INK);
+    else if (out > 64) c.dot(x, y, AMBER);
+    else if (out > 60) c.dot(x, y, '#5a3423');
+    else if (out > 59) c.dot(x, y, INK);
+    else if (out > 44) {
+      const place = (Math.atan2(dx, -dy) * 180 / Math.PI - rotation) / POCKET;
+      const index = Math.round(place);
+      const wall = (0.5 - Math.abs(place - index)) * POCKET * Math.PI / 180 * out < 0.5;
+      c.dot(x, y, wall ? '#c99a5a' : pocketColor(((index % WHEEL.length) + WHEEL.length) % WHEEL.length));
+    } else if (out > 42.5) c.dot(x, y, AMBER);
+    else if (out > 41.5) c.dot(x, y, INK);
+    else c.dot(x, y, out > 38 && out < 39 ? mix(hub, '#ffffff', 0.25) : hub);
+  });
+  const place = (degrees, radius) => {
+    const angle = degrees * Math.PI / 180;
+    return [middle.x + Math.sin(angle) * radius, middle.y - Math.cos(angle) * radius];
+  };
+  for (const degrees of [-75, -45, -15, 15, 45, 75]) {
+    const [x, y] = place(degrees, 62);
+    c.rect(Math.round(x) - 1, Math.round(y) - 1, 2, 2, AMBER);
+  }
+  const text = createCanvas(GRID.width, GRID.height);
+  WHEEL.forEach((number, index) => {
     const at = (((rotation + index * POCKET) % 360) + 540) % 360 - 180;
-    if (Math.abs(at) > 98) return '';
-    const from = at - POCKET / 2;
-    const to = at + POCKET / 2;
-    return `<path d="M${onCircle(262, from)} L${onCircle(356, from)} A356 356 0 0 1 ${onCircle(356, to)} L${onCircle(262, to)}Z" fill="${pocketColor(index)}" stroke="#8d7a55" stroke-width="2"/>
-      <text transform="rotate(${at.toFixed(2)}) translate(0 -314)" text-anchor="middle" font-size="31" font-weight="800" fill="#ffffff">${number}</text>`;
-  }).join('');
-  const studs = [-75, -45, -15, 15, 45, 75].map((at) => (
-    `<path d="M0-8 L5 0 L0 8 L-5 0Z" fill="${AMBER}" transform="rotate(${at}) translate(0 -378)"/>`)).join('');
-  return `<g clip-path="url(#stageClip)"><g transform="translate(600 524)">
-    <circle r="398" fill="#33291f" stroke="${AMBER}" stroke-width="5"/>${studs}
-    <circle r="359" fill="#15131b"/>
-    ${pockets}
-    ${spinning ? '' : `<path d="M${onCircle(262, -POCKET / 2)} L${onCircle(356, -POCKET / 2)} A356 356 0 0 1 ${onCircle(356, POCKET / 2)} L${onCircle(262, POCKET / 2)}Z" fill="none" stroke="#ffe1a0" stroke-width="6" stroke-linejoin="round"/>`}
-    <circle r="260" fill="${spinning ? POCKET_COLORS.black : pocketColor(onTop)}" stroke="${AMBER}" stroke-width="6"/>
-    <circle r="236" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.18"/>
-    <text y="-92" text-anchor="middle" font-size="142" font-weight="900" fill="#ffffff">${WHEEL[onTop]}</text>
-    <circle r="13" fill="#ffffff" stroke="#1b1922" stroke-width="3" transform="rotate(${ball.angle.toFixed(2)}) translate(0 ${(-ball.radius).toFixed(1)})"/>
-  </g></g>
-  <path d="M582 105 H618 L600 141Z" fill="#ffe1a0" stroke="#15131b" stroke-width="3" stroke-linejoin="round"/>`;
+    if (Math.abs(at) > 84) return;
+    const [x, y] = place(at, 53.5);
+    write(text, String(number), Math.round(x + 0.25), Math.round(y - 2.5), { font: 'small', align: 'middle', color: '#ffffff' });
+  });
+  write(text, String(WHEEL[onTop]), 101, 51, { scale: 3, align: 'middle', color: '#ffffff', shade: INK });
+  for (let y = STAGE.top; y <= STAGE.bottom; y += 1) for (let x = 33; x < 167; x += 1) c.dot(x, y, text.at(x, y));
+  if (!spinning) {
+    for (const side of [-1, 1]) for (let out = 44; out < 59; out += 0.5) {
+      const [x, y] = place(side * POCKET / 2, out);
+      c.rect(Math.floor(x) - (side < 0 ? 1 : 0), Math.floor(y), 2, 1, '#ffe9b8');
+    }
+    c.rect(96, 28, 8, 1, '#ffe9b8');
+  }
+  const [x, y] = place(ball.angle, ball.radius / CELL);
+  disc(c, x, y, 2.6, INK);
+  disc(c, x, y, 1.8, '#ffffff');
+  for (let step = 0; step < 5; step += 1) c.rect(94 + step, 17 + step, 12 - step * 2, 1, INK);
+  for (let step = 0; step < 4; step += 1) c.rect(95 + step, 17 + step, 10 - step * 2, 1, '#ffe9b8');
 }
 
 /* --------------------------------- coinflip --------------------------------- */
 
-function coinSide(side, x, data, settled, accent) {
+const NOTE = outlined(['...AAAAAA', '...AAAAAA', '...A....A', '...A....A', '...A....A', '.AAA..AAA', 'AAAA.AAAA', 'AAA..AAA.']);
+
+function coinSide(c, side, x, data, settled, accent) {
   const landed = settled && data.result === side;
   const faded = settled && !landed;
   const picked = data.choice === side;
-  return `<g opacity="${faded ? 0.4 : 1}">
-    <rect x="${x}" y="222" width="270" height="140" rx="24" fill="#17151e" stroke="${landed ? accent : '#393442'}" stroke-width="${landed ? 5 : 3}"/>
-    <text x="${x + 135}" y="${picked ? 286 : 306}" text-anchor="middle" font-size="42" font-weight="900" fill="#f4f2f8">${side.toUpperCase()}</text>
-    ${picked ? `<rect x="${x + 57}" y="306" width="156" height="36" rx="18" fill="#2d2847"/>
-    <text x="${x + 135}" y="331" text-anchor="middle" font-size="18" font-weight="800" letter-spacing="1" fill="#b9b1f7">YOUR PICK</text>` : ''}</g>`;
+  plate(c, x, 38, 45, 24, PLATE, landed ? accent : '#4a3a8c', landed ? 2 : 1);
+  write(c, side, x + 23, picked ? 42 : 47, { align: 'middle', color: faded ? '#6f64a3' : CREAM, shade: faded ? '' : '#6b3f9c' });
+  if (picked) write(c, 'your pick', x + 23, 53, { font: 'small', align: 'middle', color: faded ? '#6f64a3' : AMBER });
 }
 
 /** `data.tilt` turns the coin in the air (0 = facing us) and `data.height` lifts it from 0 to 1. */
-function coinVisual(data, accent) {
+function coinVisual(c, data, accent) {
   const settled = !Number.isFinite(data.tilt);
   const tilt = settled ? 0 : data.tilt;
   const height = settled ? 0 : data.height || 0;
   const heads = data.result === 'heads';
-  const squeeze = Math.max(0.05, Math.abs(Math.cos(tilt)));
-  const thickness = 15 + 13 * Math.abs(Math.sin(tilt));
-  const middle = 300 - height * 48;
+  const squeeze = Math.max(0.06, Math.abs(Math.cos(tilt)));
+  const thickness = Math.round(2 + 3 * Math.abs(Math.sin(tilt)));
+  const y = 51 - Math.round(height * 8);
   const colors = heads
-    ? { edge: '#a8722b', face: '#edbd5f', ring: '#ffe3a3' }
-    : { edge: '#40368c', face: '#7769d6', ring: '#b7aff8' };
-  const picture = heads && logoDataUri
-    ? `<image x="-98" y="-98" width="196" height="196" href="${logoDataUri}" preserveAspectRatio="xMidYMid slice" clip-path="url(#coinLogoClip)"/>`
-    : `<g transform="scale(1.12)">${toast()}</g>`;
-  const dots = Array.from({ length: 28 }, (_, index) => `<circle r="4" cx="0" cy="-119" fill="${colors.ring}" transform="rotate(${(index * 360) / 28})"/>`).join('');
-  return `${coinSide('heads', 100, data, settled, accent)}${coinSide('tails', 830, data, settled, accent)}
-    <ellipse cx="600" cy="461" rx="${(112 - height * 46).toFixed(1)}" ry="11" fill="#08080b"/>
-    <g transform="translate(600 ${middle.toFixed(1)})">
-      <ellipse cy="${(thickness / 2).toFixed(1)}" rx="140" ry="${(140 * squeeze).toFixed(1)}" fill="${colors.edge}"/>
-      <rect x="-140" y="${(-thickness / 2).toFixed(1)}" width="280" height="${thickness.toFixed(1)}" fill="${colors.edge}"/>
-      <g transform="translate(0 ${(-thickness / 2).toFixed(1)}) scale(1 ${squeeze.toFixed(3)})">
-        <circle r="140" fill="${colors.ring}"/><circle r="131" fill="${colors.face}"/>${dots}
-        <circle r="105" fill="${colors.ring}"/><circle r="99" fill="${heads ? colors.face : '#6256bb'}"/>${picture}
-      </g>
-    </g>`;
+    ? { edge: '#a8622b', face: '#f0a93f', ring: '#ffe3a3', inner: '#d98f3f' }
+    : { edge: '#40368c', face: '#7769d6', ring: '#c3baff', inner: '#5546b0' };
+  coinSide(c, 'heads', 17, data, settled, accent);
+  coinSide(c, 'tails', 138, data, settled, accent);
+  disc(c, 100, 78, 19 - height * 8, '#120c30', 0.09);
+  disc(c, 100, y + thickness / 2, 25, INK, squeeze + 1 / 25);
+  c.rect(75, Math.round(y - thickness / 2), 50, thickness, INK);
+  disc(c, 100, y + thickness / 2, 24, colors.edge, squeeze);
+  c.rect(76, Math.round(y - thickness / 2), 48, thickness, colors.edge);
+  const top = y - thickness / 2;
+  disc(c, 100, top, 24, colors.ring, squeeze);
+  disc(c, 100, top, 22.5, colors.face, squeeze);
+  for (let index = 0; index < 20; index += 1) {
+    const angle = index * Math.PI / 10;
+    c.dot(Math.floor(100 + Math.sin(angle) * 20.5), Math.floor(top - Math.cos(angle) * 20.5 * squeeze), colors.ring);
+  }
+  disc(c, 100, top, 18, colors.inner, squeeze);
+  if (heads) sprite(c, TOAST, 100, top, { squeeze });
+  else sprite(c, NOTE, 99, top, { squeeze, palette: { ...COLORS, A: '#efeaff', O: '#40368c' } });
 }
 
 /* ----------------------------------- rps ----------------------------------- */
 
 const RPS_BEATS = { rock: 'scissors', paper: 'rock', scissors: 'paper' };
+const RPS_ROWS = {
+  rock: outlined([
+    '....mmmm....', '..mmmmMMMM..', '.mmmmMMMMMM.', 'mmmMMMMdMMMd', 'mmMMMMMMMMMd', 'mMMMMMMMMMdd', 'MMMdMMMMMMdd', 'MMMMMMMMdddd', '.dMMMMddddd.', '..dddddddd..',
+  ]),
+  paper: outlined([
+    '.WWWWWWWS...', '.WWWWWWWSS..', '.WiiiiWWSSS.', '.WWWWWWWWWW.', '.WiiiiiiiWW.', '.WWWWWWWWWW.', '.WiiiiiiiWW.', '.WWWWWWWWWW.', '.WiiiiiWWWW.', '.WWWWWWWWWS.', '.WWWWWWWWSS.',
+  ]),
+  scissors: outlined([
+    '.W........W.', '.WW......WW.', '..WS....SW..', '..WWS..SWW..', '...WWSSWW...', '....WddW....', '.....WW.....', '....AWWA....', '.AAAA..AAAA.', '.A..A..A..A.', '.A..A..A..A.', '.AAA....AAA.',
+  ]),
+};
 
-function rpsMark(choice, accent) {
-  if (choice === 'rock') {
-    return `<path d="M-92 34 L-70-34 L-16-74 L52-62 L92-8 L84 50 L32 78 L-54 74Z" fill="#8e8a9c"/>
-      <path d="M-70-34 L-16-74 L52-62 L18-22 L-34-10Z" fill="#c3bfce"/><path d="M52-62 L92-8 L84 50 L40 26 L18-22Z" fill="#a7a3b4"/>
-      <path d="M-34-10 L18-22 L40 26 L-6 48Z" fill="#b3afbf"/><path d="M-60 40 L-36 46 M52 56 L66 48" stroke="#6d697b" stroke-width="7" stroke-linecap="round"/>`;
+function rpsSide(c, { choice, x, color, won, lost, accent }) {
+  plate(c, x, 18, 64, 62, INK, INK);
+  plate(c, x + 1, 19, 62, 60, won ? '#2a2060' : PLATE, won ? accent : lost ? '#3a2d70' : color, won ? 2 : 1);
+  if (won) for (const [sx, sy] of [[6, 25], [55, 27], [8, 58], [54, 55]]) {
+    c.rect(x + sx, sy - 1, 1, 3, CREAM);
+    c.rect(x + sx - 1, sy, 3, 1, CREAM);
   }
-  if (choice === 'paper') {
-    return `<g transform="rotate(-6)"><path d="M-62-86 H34 L68-52 V86 H-62Z" fill="${CREAM}"/><path d="M34-86 V-52 H68Z" fill="#c9c3cf"/>
-      <path d="M-38-40 H16 M-38-10 H44 M-38 20 H44 M-38 50 H20" stroke="#9791a3" stroke-width="9" stroke-linecap="round"/></g>`;
-  }
-  if (choice === 'scissors') {
-    return `<path d="M-52-88 C-40-60-12-8 20 34 L4 44 C-32 4-58-44-64-80Z" fill="#dedbe6"/><path d="M52-88 C40-60 12-8-20 34 L-4 44 C32 4 58-44 64-80Z" fill="#f4f2f8"/>
-      <circle cx="-38" cy="58" r="25" fill="none" stroke="${accent}" stroke-width="15"/><circle cx="38" cy="58" r="25" fill="none" stroke="${accent}" stroke-width="15"/>
-      <circle cy="16" r="8" fill="#6d697b"/>`;
-  }
-  return `<text y="50" text-anchor="middle" font-size="140" font-weight="900" fill="${accent}">?</text>`;
+  const palette = { ...COLORS, A: color, a: mix(color, INK, 0.4) };
+  if (RPS_ROWS[choice]) sprite(c, RPS_ROWS[choice], x + 32, 44, { scale: 3, palette, tint: lost ? (ink) => mix(ink, PLATE, 0.62) : undefined });
+  else write(c, '?', x + 32, 30, { scale: 4, align: 'middle', color, shade: '#120c30' });
+  c.rect(x + 5, 67, 54, 1, '#3a2d70');
 }
 
-function rpsCard({ choice, x, owner, color, won, lost, accent }) {
-  return `<g transform="translate(${x} ${STAGE.top + 4})" opacity="${lost ? 0.42 : 1}">
-    <rect width="380" height="356" rx="30" fill="#17151e" stroke="${won ? accent : lost ? '#393442' : color}" stroke-width="${won ? 7 : 4}"/>
-    <g transform="translate(190 146) scale(1.24)">${rpsMark(choice, color)}</g>
-    <path d="M24 284 H356" stroke="#302c3f" stroke-width="2"/>
-    <text x="190" y="329" text-anchor="middle" class="owner">${escapeXml(truncate(owner, 20))}</text>
-  </g>`;
-}
-
-function rpsVisual(data, accent) {
+function rpsVisual(c, data, accent) {
   const { playerChoice, botChoice } = data;
   const known = Boolean(playerChoice && botChoice);
   const playerWon = known && RPS_BEATS[playerChoice] === botChoice;
   const botWon = known && RPS_BEATS[botChoice] === playerChoice;
-  return `${rpsCard({ choice: playerChoice, x: 124, owner: data.playerName, color: '#8f82eb', won: playerWon, lost: botWon, accent })}
-    <circle cx="600" cy="${STAGE.middle}" r="50" fill="#24212e" stroke="#393442" stroke-width="3"/>
-    <text x="600" y="${STAGE.middle + 13}" text-anchor="middle" font-size="36" font-weight="900" fill="#c9c5d6">VS</text>
-    ${rpsCard({ choice: botChoice, x: 696, owner: data.opponentName || 'Bread', color: AMBER, won: botWon, lost: playerWon, accent })}`;
+  rpsSide(c, { choice: playerChoice, x: 20, color: '#8f82eb', won: playerWon, lost: botWon, accent });
+  rpsSide(c, { choice: botChoice, x: 116, color: AMBER, won: botWon, lost: playerWon, accent });
+  write(c, 'vs', 100, 42, { scale: 2, align: 'middle', color: CREAM, shade: '#6b3f9c' });
+  // Names can hold any letter there is, so they stay ordinary type.
+  const name = (x, text, lost) => `<text x="${x * CELL}" y="451" text-anchor="middle" ${lost ? 'opacity="0.5" ' : ''}class="owner">${escapeXml(truncate(text, 20))}</text>`;
+  return name(52, data.playerName, botWon) + name(148, data.opponentName || 'Bread', playerWon);
 }
 
 /* ---------------------------------- 8 ball ---------------------------------- */
@@ -249,16 +408,24 @@ function wrapWords(text, maxLength) {
   return lines;
 }
 
-function ballVisual(data, accent) {
-  const lines = wrapWords(data.answer, 12);
-  const start = 296 - (lines.length - 1) * 17;
-  return `<g clip-path="url(#stageClip)">
-    <circle cx="600" cy="398" r="286" fill="#565167"/><circle cx="600" cy="403" r="284" fill="#0a0a0e"/>
-    <path d="M388 268 C408 218 446 180 492 160" fill="none" stroke="#ffffff" stroke-width="15" stroke-linecap="round" opacity="0.32"/>
-    <circle cx="600" cy="306" r="166" fill="#2d2a38"/><circle cx="600" cy="306" r="155" fill="#141230"/>
-    <path d="M470 236 Q600 206 730 236 Q700 360 600 446 Q500 360 470 236Z" fill="${accent}" stroke="${accent}" stroke-width="14" stroke-linejoin="round"/>
-    ${lines.map((line, index) => `<text x="600" y="${start + index * 36}" text-anchor="middle" font-size="30" font-weight="900" fill="#15131b">${escapeXml(line)}</text>`).join('')}
-  </g>`;
+function ballVisual(c, data, accent) {
+  disc(c, 100, 76, 59, INK);
+  disc(c, 100, 76, 58, '#2b2352');
+  disc(c, 102, 79, 57, '#120d28');
+  for (const [x, y, w] of [[62, 37, 3], [59, 40, 3], [57, 43, 3], [55, 46, 2], [66, 34, 3], [54, 49, 2]]) c.rect(x, y, w, 3, '#6a5fa8');
+  disc(c, 100, 53, 34, '#4a3a8c');
+  disc(c, 100, 53, 32, '#1a1a5e');
+  polygon(c, [[72, 38], [128, 38], [100, 84]], mix(accent, '#1a1a5e', 0.35));
+  polygon(c, [[75, 40], [125, 40], [100, 80]], mix(accent, '#1a1a5e', 0.12));
+  const tall = wrapWords(data.answer, 10);
+  const font = tall.length < 4 && tall.every((line) => textWidth(line) <= 58) ? 'tall' : 'small';
+  const lines = font === 'tall' ? tall : wrapWords(data.answer, 13);
+  const pitch = font === 'tall' ? 10 : 8;
+  const start = 51 - Math.round((lines.length * pitch) / 2);
+  lines.forEach((line, index) => {
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) write(c, line, 100 + dx, start + dy + index * pitch, { font, align: 'middle', color: '#120d28' });
+    write(c, line, 100, start + index * pitch, { font, align: 'middle', color: '#ffffff' });
+  });
 }
 
 /* ----------------------------------- dice ----------------------------------- */
@@ -271,74 +438,82 @@ const PIPS = {
   5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]],
   6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]],
 };
-
-// Seen from the front: the outline, then the lighter face with the number on it.
+// Seen from the front, 120 across: the outline, then the lighter face with the number on it.
 const SOLIDS = {
-  4: { outline: 'M0-56 L58 46 H-58Z', face: 'M0-40 L42 36 H-42Z', y: 22, size: 38 },
-  8: { outline: 'M0-62 L52-30 V28 L0 62 L-52 28 V-30Z', face: 'M0-62 L52 28 H-52Z', y: 16, size: 38 },
-  10: { outline: 'M0-62 L58-10 L52 14 L0 62 L-52 14 L-58-10Z', face: 'M0-62 L36 4 L0 28 L-36 4Z', y: 6, size: 36 },
-  12: { outline: 'M0-62 L36-50 L59-19 V19 L36 50 L0 62 L-36 50 L-59 19 V-19 L-36-50Z', face: 'M0-40 L38-12 L23 33 H-23 L-38-12Z', y: 15, size: 38 },
-  20: { outline: 'M0-62 L54-31 V31 L0 62 L-54 31 V-31Z', face: 'M0-40 L36 24 H-36Z', y: 17, size: 30 },
+  4: { outline: [[0, -56], [58, 46], [-58, 46]], face: [[0, -36], [40, 36], [-40, 36]], y: 14 },
+  8: { outline: [[0, -62], [52, -30], [52, 28], [0, 62], [-52, 28], [-52, -30]], face: [[0, -58], [48, 28], [-48, 28]], y: 6 },
+  10: { outline: [[0, -62], [58, -10], [52, 14], [0, 62], [-52, 14], [-58, -10]], face: [[0, -60], [38, 4], [0, 30], [-38, 4]], y: -6 },
+  12: { outline: [[0, -62], [36, -50], [59, -19], [59, 19], [36, 50], [0, 62], [-36, 50], [-59, 19], [-59, -19], [-36, -50]], face: [[0, -40], [40, -12], [25, 34], [-25, 34], [-40, -12]], y: 2 },
+  20: { outline: [[0, -62], [54, -31], [54, 31], [0, 62], [-54, 31], [-54, -31]], face: [[0, -44], [40, 26], [-40, 26]], y: 6 },
 };
-const DIE_COLORS = ['#8f82eb', AMBER, '#61d59b', '#ef7f8b'];
+const SQUARE = [[-44, -54], [44, -54], [54, -44], [54, 44], [44, 54], [-44, 54], [-54, 44], [-54, -44]];
+const DIE_COLORS = ['#9c8ff5', AMBER, '#61d59b', '#ef7f8b'];
 
-function dieVisual(value, sides, index) {
-  const text = escapeXml(value);
+function die(c, { cx, cy, size, value, sides, color, turn }) {
+  const unit = size / 120;
+  const spot = ([x, y], grow = 0) => {
+    const long = Math.hypot(x, y) || 1;
+    const [px, py] = [x * unit * (1 + grow / (long * unit)), y * unit * (1 + grow / (long * unit))];
+    return [cx + px * Math.cos(turn) - py * Math.sin(turn), cy + px * Math.sin(turn) + py * Math.cos(turn)];
+  };
+  const shape = (points, ink, grow = 0) => polygon(c, points.map((point) => spot(point, grow)), ink);
+  const scale = size > 32 ? 2 : 1;
   // "+12" stands for the dice that did not fit.
   if (typeof value !== 'number') {
-    return `<rect x="-50" y="-50" width="100" height="100" rx="20" fill="#17151e" stroke="#4c4569" stroke-width="3" stroke-dasharray="9 7"/>
-      <text y="13" text-anchor="middle" font-size="36" font-weight="900" fill="#b9b1f7">${text}</text>`;
+    shape(SQUARE, '#0e2a2c');
+    write(c, String(value), cx, cy - 3, { align: 'middle', color: CREAM });
+    return;
   }
+  const number = (y) => write(c, String(value), Math.round(cx), Math.round(cy + y * unit - 3.5 * scale), { scale, align: 'middle', color: INK });
   if (sides === 6) {
-    return `<rect x="-52" y="-46" width="104" height="104" rx="22" fill="#b9b2c0"/><rect x="-52" y="-54" width="104" height="104" rx="22" fill="${CREAM}"/>
-      ${(PIPS[value] || []).map(([x, y]) => `<circle cx="${x * 27}" cy="${y * 27 - 2}" r="${value === 1 ? 14 : 10}" fill="${value === 1 ? '#d84a5b' : INK}"/>`).join('')}`;
+    shape(SQUARE, INK, 1.6);
+    shape(SQUARE, '#c4b7dc');
+    polygon(c, SQUARE.map(([x, y]) => spot([x * 0.9 - 2, y * 0.9 - 4])), CREAM);
+    for (const pip of PIPS[value] || []) {
+      const [x, y] = spot([pip[0] * 28 - 2, pip[1] * 28 - 4]);
+      disc(c, x, y, (value === 1 ? 15 : 10) * unit, value === 1 ? '#d8405a' : INK);
+    }
+    return;
   }
-  const color = DIE_COLORS[index % DIE_COLORS.length];
   const solid = SOLIDS[sides === 100 ? 10 : sides];
-  if (!solid) {
-    const size = text.length > 3 ? 28 : text.length > 2 ? 40 : 50;
-    return `<rect x="-52" y="-52" width="104" height="104" rx="24" fill="${color}"/><rect x="-42" y="-42" width="84" height="84" rx="17" fill="#ffffff" opacity="0.28"/>
-      <text y="${size * 0.36}" text-anchor="middle" font-size="${size}" font-weight="900" fill="#17151e">${text}</text>`;
-  }
-  return `<path d="${solid.outline}" fill="${color}" stroke="${color}" stroke-width="8" stroke-linejoin="round"/>
-    <path d="${solid.outline}" fill="#17151e" opacity="0.24"/><path d="${solid.face}" fill="${color}" stroke="${color}" stroke-width="4" stroke-linejoin="round"/>
-    <path d="${solid.face}" fill="#ffffff" opacity="0.2"/>
-    <text y="${solid.y}" text-anchor="middle" font-size="${text.length > 2 ? solid.size * 0.72 : solid.size}" font-weight="900" fill="#17151e">${text}</text>`;
+  shape(solid?.outline || SQUARE, INK, 1.6);
+  shape(solid?.outline || SQUARE, mix(color, INK, 0.28));
+  polygon(c, (solid?.face || SQUARE.map(([x, y]) => [x * 0.84, y * 0.84])).map((point) => spot(point)), mix(color, '#ffffff', 0.3));
+  number(solid?.y || 0);
 }
 
 /** `data.tumble` goes from 1 (just thrown) to 0 (lying still). */
-function diceVisual(data) {
+function diceVisual(c, data) {
   const values = data.rolls.slice(0, 8);
   const sides = Number.parseInt(String(data.notation || 'd6').split('d')[1], 10) || 6;
   const tumble = Number(data.tumble) || 0;
   const perRow = values.length > 4 ? Math.ceil(values.length / 2) : values.length;
   const rows = Math.ceil(values.length / perRow);
-  const size = rows > 1 ? 156 : [0, 270, 250, 230, 214][values.length];
-  const gap = rows > 1 ? 40 : 44;
-  return values.map((value, index) => {
+  const size = rows > 1 ? 25 : [0, 45, 42, 40, 36][values.length];
+  const gap = rows > 1 ? 9 : 8;
+  values.forEach((value, index) => {
     const row = Math.floor(index / perRow);
     const inRow = row === rows - 1 ? values.length - row * perRow : perRow;
-    const x = 600 + ((index % perRow) - (inRow - 1) / 2) * (size + gap);
-    const y = STAGE.middle + (row - (rows - 1) / 2) * (size + 24);
-    const lying = [-7, 5, -3, 8, 4, -6, 7, -4][index];
-    const bounce = Math.abs(Math.sin(tumble * 9 + index * 1.7)) * tumble * (rows > 1 ? 5 : 34);
-    return `<g transform="translate(${x.toFixed(1)} ${(y - bounce).toFixed(1)}) rotate(${(lying + tumble * (index % 2 ? 300 : -300)).toFixed(1)}) scale(${(size / 124).toFixed(3)})">${dieVisual(value, sides, index)}</g>`;
-  }).join('');
+    const cx = Math.round(100 + ((index % perRow) - (inRow - 1) / 2) * (size + gap));
+    const cy = Math.round(STAGE.middle + (row - (rows - 1) / 2) * (size + 6));
+    const bounce = Math.round(Math.abs(Math.sin(tumble * 9 + index * 1.7)) * tumble * (rows > 1 ? 1 : 5));
+    disc(c, cx, cy + size * 0.52, size * 0.42, '#0e2a2c', 0.16);
+    die(c, { cx, cy: cy - bounce, size, value, sides, color: DIE_COLORS[index % DIE_COLORS.length], turn: tumble * (index % 2 ? 5.2 : -5.2) });
+  });
 }
 
+const VISUALS = { slots: slotsVisual, roulette: rouletteVisual, coinflip: coinVisual, rps: rpsVisual, '8ball': ballVisual, dice: diceVisual };
+
 /**
+ * Draws a game on the canvas, and returns the little that has to be ordinary type.
+ * @param {any} c
  * @param {string} type
  * @param {any} data
  * @param {string} accent
+ * @returns {string}
  */
-function visual(type, data, accent) {
-  if (type === 'slots') return slotsVisual(data, accent);
-  if (type === 'roulette') return rouletteVisual(data);
-  if (type === 'coinflip') return coinVisual(data, accent);
-  if (type === 'rps') return rpsVisual(data, accent);
-  if (type === '8ball') return ballVisual(data, accent);
-  if (type === 'dice') return diceVisual(data);
-  return '';
+function visual(c, type, data, accent) {
+  return VISUALS[type]?.(c, data, accent) || '';
 }
 
-module.exports = { CLIPS, REEL_SYMBOLS, escapeXml, toast, truncate, visual };
+module.exports = { AMBER, CELL, COLORS, CREAM, GRID, INK, PLATE, REEL_SYMBOLS, STAGE, TOAST, backdrop, canSpell, escapeXml, outlined, plate, sprite, textWidth, truncate, visual, write };
