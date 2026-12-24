@@ -47,9 +47,9 @@ function timeline(player, track) {
   const position = Math.min(player.position ?? 0, duration || Infinity);
   if (!duration) return formatDuration(position);
   const clock = `${formatDuration(position)} / ${formatDuration(duration)}`;
-  // Discord counts a relative time down by itself, between the edits that move the bar.
+  // A clock time reads the same in every Discord language. A relative one arrives translated, in the middle of an English line.
   const endsAt = Math.round((Date.now() + (duration - position) / playbackSpeed(player)) / 1000);
-  return `${progressBar(position, duration)}\n${clock} · ${player.paused ? 'paused' : `ends <t:${endsAt}:R>`}`;
+  return `${progressBar(position, duration)}\n${clock} · ${player.paused ? 'paused' : `ends at <t:${endsAt}:t>`}`;
 }
 
 function requestedBy(track) {

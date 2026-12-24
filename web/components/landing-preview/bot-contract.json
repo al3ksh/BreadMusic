@@ -118,7 +118,7 @@
             "animated": false
           },
           "custom_id": "music:playpause:preview",
-          "style": 4,
+          "style": 2,
           "disabled": false
         },
         {
@@ -209,7 +209,7 @@
             "animated": false
           },
           "custom_id": "music:playpause:preview",
-          "style": 4,
+          "style": 2,
           "disabled": false
         },
         {

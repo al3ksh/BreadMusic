@@ -66,7 +66,7 @@ class MusicUI {
   buildControlRows(player) {
     const disabled = !player.queue.current;
     const pauseEmoji = icon(player.paused ? 'play' : 'pause');
-    const pauseStyle = player.paused ? ButtonStyle.Success : ButtonStyle.Danger;
+    const pauseStyle = player.paused ? ButtonStyle.Success : ButtonStyle.Secondary;
     const loopStyle =
       player.repeatMode && player.repeatMode !== 'off'
         ? ButtonStyle.Primary

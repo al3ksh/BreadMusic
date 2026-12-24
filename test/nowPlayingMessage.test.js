@@ -33,12 +33,12 @@ test('volume, loop and the queue appear once they say something', () => {
   assert.match(content, /-# Up next: \[Candy\]\(\S+\) · Quebonafide · 2 more/);
 });
 
-test('the end is a live countdown that knows the speed, and pausing stops it', (t) => {
+test('the end is a clock time that knows the speed, and pausing stops it', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
   const at = (overrides) => textOf(buildNowPlayingMessage(makePlayer({ position: 60_000, ...overrides }), makeTrack()));
 
-  assert.match(at({}), /1:00 \/ 4:00 · ends <t:1180:R>/);
-  assert.match(at({ filterManager: { data: { timescale: { speed: 2, rate: 1 } } } }), /ends <t:1090:R>/);
+  assert.match(at({}), /1:00 \/ 4:00 · ends at <t:1180:t>/);
+  assert.match(at({ filterManager: { data: { timescale: { speed: 2, rate: 1 } } } }), /ends at <t:1090:t>/);
   assert.match(at({ paused: true }), /1:00 \/ 4:00 · paused$/);
 });
 
