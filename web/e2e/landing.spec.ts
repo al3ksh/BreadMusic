@@ -10,7 +10,7 @@ test('released landing has canonical metadata, same-site dashboard and no previe
   await expect(page).toHaveTitle('Bread - Music for your Discord');
   await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', 'http://127.0.0.1:3100');
   await expect(page.locator('footer')).not.toContainText('Local preview');
-  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/assets\/landing-preview\/activity.png$/);
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/assets\/landing-preview\/share\.jpg$/);
   for (const link of await page.getByRole('link', { name: 'Dashboard', exact: true }).all()) await expect(link).toHaveAttribute('href', '/dashboard');
   if (!isMobile) await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Dashboard' })).not.toBeVisible();
   await page.getByRole('button', { name: 'Add to Discord', exact: true }).first().click();

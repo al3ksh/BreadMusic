@@ -15,8 +15,8 @@ export async function generateMetadata({ searchParams }: HomeProps): Promise<Met
   const description = 'A shared player, live lyrics, radio and autoplay that learns. Try Bread Activity, slash commands and Arcade.';
   return {
     title, description, alternates: { canonical: origin || '/' },
-    openGraph: { title, description, type: 'website', url: origin || undefined, images: [{ url: `${origin}/assets/landing-preview/activity.png`, width: 1000, height: 560, alt: 'Bread Activity music player' }] },
-    twitter: { card: 'summary_large_image', title, description, images: [`${origin}/assets/landing-preview/activity.png`] },
+    openGraph: { title, description, type: 'website', url: origin || undefined, images: [{ url: `${origin}/assets/landing-preview/share.jpg`, width: 1200, height: 630, alt: 'Bread: a slice of toast with a play button under the night sky. Music for your Discord.' }] },
+    twitter: { card: 'summary_large_image', title, description, images: [`${origin}/assets/landing-preview/share.jpg`] },
   };
 }
 
