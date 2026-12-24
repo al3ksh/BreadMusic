@@ -94,7 +94,7 @@ async function openActivity(page: Page) {
       },
     };
   });
-  await page.setContent('<iframe title="Bread Activity" src="http://127.0.0.1:3100/activity?frame_id=test&instance_id=test&platform=desktop" style="width:100%;height:100vh;border:0"></iframe>');
+  await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><style>body { margin: 0 } iframe { display: block }</style><iframe title="Bread Activity" src="http://127.0.0.1:3100/activity?frame_id=test&instance_id=test&platform=desktop" style="width:100%;height:100vh;border:0"></iframe>');
   const activity = page.frameLocator('iframe[title="Bread Activity"]');
   await expect(activity.getByText('Music Activity')).toBeVisible({ timeout: 30_000 });
   return activity;
@@ -141,6 +141,14 @@ test('karaoke morphs in and out of the player', async ({ page }) => {
   await expect(root).not.toHaveClass(/activity-vt-karaoke/);
   // Ending the morph must not replay the entrance animations (a visible flash).
   expect(await runningAnimations(stage)).toEqual([]);
+
+  // Shrunk to a corner of the screen it keeps the lines and the time, and loses the buttons.
+  const full = page.viewportSize()!;
+  await page.setViewportSize({ width: 322, height: 182 });
+  await expect(stage.locator('.is-current')).toBeVisible();
+  await expect(stage.locator('.activity-compact-progress')).toBeInViewport({ ratio: 1 });
+  await expect(stage.getByRole('button', { name: 'Exit karaoke' })).toBeHidden();
+  await page.setViewportSize(full);
 
   await activity.getByRole('button', { name: 'Exit karaoke' }).click();
   await expect(stage).toHaveCount(0);

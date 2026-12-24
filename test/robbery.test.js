@@ -117,16 +117,31 @@ test('getting caught costs what the robber was reaching for, within what they we
   assert.equal(robbery.rob(G, player(500), player(199)).reason, 'poor-victim');
 });
 
-test('a robber has to carry what they could lose, so nobody robs for free or into debt', () => {
-  const { robbery, player } = world();
-  const needs = (hand, victimHand) => {
-    const { reason, need } = robbery.check(G, player(hand), player(victimHand));
-    return [reason, need];
-  };
-  assert.deepEqual(needs(199, 300), ['poor-robber', 200]);
-  assert.deepEqual(needs(249, 1000), ['poor-robber', 250]);
-  assert.deepEqual(needs(499, 90_000), ['poor-robber', 500]);
-  assert.equal(robbery.check(G, player(500), player(90_000)).ok, true);
+test('somebody with nothing can try, and getting caught puts them in debt', () => {
+  const { clock, robbery, player } = world();
+  clock.roll = 0.99;
+  const robber = player(0);
+  const victim = player(1000);
+  assert.deepEqual([robbery.check(G, robber, victim).odds, robbery.check(G, robber, victim).risk], [0.65, 250]);
+  const result = robbery.rob(G, robber, victim);
+  assert.deepEqual([result.outcome, result.amount, result.debt], ['fail', 248, 248]);
+  assert.equal(economy.getBalance(robber), -248);
+  assert.equal(economy.getBalance(victim), 1248);
+  assert.match(result.line, /248 BREAD in debt\.$/);
+  assert.equal(robbery.oddsFor(robber, victim), 0.65, 'a debt does not make the odds any better');
+});
+
+test('at the bottom of a debt there is nothing left to lose, so no robbing', () => {
+  const { clock, robbery, player } = world();
+  clock.roll = 0.99;
+  const almost = player(0);
+  economy.charge(almost, economy.DEBT_LIMIT - 150);
+  const victim = player(5000);
+  assert.equal(robbery.check(G, almost, victim).risk, 150, 'says what it can still cost');
+  assert.equal(robbery.rob(G, almost, victim).amount, 150);
+  assert.equal(economy.getBalance(almost), -economy.DEBT_LIMIT);
+  clock.at += RULES.cooldown;
+  assert.equal(robbery.rob(G, almost, victim).reason, 'broke');
 });
 
 test('the same person at most twice a week', () => {

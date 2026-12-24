@@ -49,11 +49,11 @@ async function openIdleActivity(page: Page, breads: string[] = []) {
   return activity;
 }
 
-async function startSong(page: Page) {
+async function startSong(page: Page, more: object = {}) {
   const frame = page.frames().find((candidate) => candidate.url().includes('/activity'));
   await frame?.evaluate((next) => {
     (window as unknown as { __BREAD_TEST_PUSH_STATUS__?: PushStatus }).__BREAD_TEST_PUSH_STATUS__?.(next);
-  }, { ...status, currentTrack: track });
+  }, { ...status, currentTrack: track, ...more });
 }
 
 test('The idle cover opens the runner in the player\'s place and gives it back', async ({ page }) => {
@@ -76,6 +76,82 @@ test('The idle cover opens the runner in the player\'s place and gives it back',
   await expect(stage.locator('.activity-runner')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(stage).toHaveCount(0);
+});
+
+test('Escape pauses a run and carries on with it, and never leaves one', async ({ page }) => {
+  const activity = await openIdleActivity(page);
+  await activity.getByRole('button', { name: 'Play a round' }).click();
+  const runner = activity.locator('.activity-game-stage .activity-runner');
+  await expect(runner).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(runner).toHaveAttribute('data-state', 'running');
+  await page.keyboard.press('Escape');
+  await expect(runner).toHaveAttribute('data-state', 'paused');
+  await page.keyboard.press('Escape');
+  await expect(runner).toHaveAttribute('data-state', 'resuming');
+  // Also with the focus on one of the game's own buttons.
+  await activity.getByRole('button', { name: 'Mute game sound' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(runner).toHaveAttribute('data-state', 'paused');
+  await activity.getByRole('button', { name: 'Back to player' }).click();
+  await expect(runner).toHaveCount(0);
+});
+
+test('The smallest view shows an empty card, a waiting run or the song', async ({ page }) => {
+  const activity = await openIdleActivity(page);
+  const full = page.viewportSize()!;
+  // What Discord leaves of the Activity in the corner of the screen.
+  const corner = { width: 322, height: 182 };
+  const shot = (name: string) => page.screenshot({ path: test.info().outputPath(`mini-${name}.png`) });
+  const card = activity.locator('.activity-compact-player');
+
+  await expect(card).toBeHidden();
+  await page.setViewportSize(corner);
+  await expect(card.getByRole('heading', { name: 'Nothing is playing' })).toBeVisible();
+  await expect(card.getByText(/ off$/)).toHaveCount(0);
+  await page.waitForTimeout(600);
+  await shot('idle');
+
+  await page.setViewportSize(full);
+  await expect(card).toBeHidden();
+  await activity.getByRole('button', { name: 'Play a round' }).click();
+  const runner = activity.locator('.activity-game-stage .activity-runner');
+  await expect(runner).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(runner).toHaveAttribute('data-state', 'running');
+  await page.waitForTimeout(1_000);
+  // Nobody can play it that small, so the run waits.
+  await page.setViewportSize(corner);
+  await expect(runner).toHaveAttribute('data-state', 'paused');
+  await expect(activity.locator('.activity-mini-words').getByText('Run paused')).toBeVisible();
+  await expect(runner.locator('.activity-runner-screen canvas').first()).toBeVisible();
+  await expect(runner.locator('.activity-runner-score')).toBeVisible();
+  await expect(card).toBeHidden();
+  await page.waitForTimeout(300);
+  await shot('run');
+
+  await startSong(page, { currentTrack: { ...track, artwork: '/assets/landing-preview/less-i-know.jpg' } });
+  await expect(card.getByRole('heading', { name: track.title })).toBeVisible();
+  await expect(card.getByText('Run paused')).toBeVisible();
+  await expect(runner).toBeHidden();
+  await page.waitForTimeout(900);
+  await shot('song');
+
+  await startSong(page, {
+    currentTrack: { ...track, title: 'A song with a name far too long for the corner of a screen', artwork: '/assets/landing-preview/instant-crush.jpg' },
+    paused: true,
+    repeatMode: 'queue',
+    voteSkip: { votes: 1, requiredVotes: 3 },
+  });
+  await expect(card.locator('.activity-compact-brand')).toHaveText('Paused');
+  await expect(card.getByText('Skip 1/3')).toBeVisible();
+  await page.waitForTimeout(300);
+  await shot('paused');
+
+  await page.setViewportSize(full);
+  await expect(runner).toHaveAttribute('data-state', 'paused');
+  await page.keyboard.press('Space');
+  await expect(runner).toHaveAttribute('data-state', /resuming|running/);
 });
 
 test('The idle cover keeps its left side when it grows under the pointer', async ({ page, isMobile }) => {

@@ -27,13 +27,13 @@ const createRobberyCommands = (context) => {
     pair: (until) => `Twice a week is enough for one person. Again ${stamp(until)}.`,
     away: () => 'They have not been around lately, so they are left alone.',
     'poor-victim': () => `They have less than ${RULES.victimMin} 🍞 in hand. Not worth the shoes.`,
-    'poor-robber': (_until, need) => `If they catch you, you pay. Have ${need} 🍞 in hand before you try this one.`,
+    broke: () => 'You are as deep in debt as anybody can be, so you have nothing left to lose. Earn a little first.',
     return: (until) => `You asked for peace not long ago. You can come back ${stamp(until)}.`,
     'just-robbed': (until) => `You robbed somebody today, so no hiding yet. You can have peace ${stamp(until)}.`,
     'has-lock': () => 'You already have a padlock. One is the limit.',
     short: () => `A padlock costs ${RULES.lockPrice} 🍞 in hand.`,
   };
-  const refusal = (result) => REFUSALS[result.reason](result.until, result.need);
+  const refusal = (result) => REFUSALS[result.reason](result.until);
 
   const embed = (description) => new EmbedBuilder().setColor(BRAND_COLORS.primary).setDescription(description);
   const quiet = { allowedMentions: { parse: [] } };

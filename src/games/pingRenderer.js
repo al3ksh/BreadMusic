@@ -19,6 +19,9 @@ const TIERS = [
 ];
 const tierOf = (ms) => TIERS.find(({ under }) => ms < under) || TIERS[TIERS.length - 1];
 
+/** What a line of text may take of the panel, with its margins left alone in the widest font. */
+const LINE_ROOM = 404;
+
 const LETTER = ['KKKKKKKKK', 'KSWWWWWSK', 'KWSWWWSWK', 'KWWSRSWWK', 'KWWWWWWWK', 'KKKKKKKKK'];
 const LETTER_COLORS = { K: INK, W: '#fffaf0', S: '#a99bb5', R: '#e0483f' };
 
@@ -169,13 +172,15 @@ const SCENES = {
 const escapeXml = (value) => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 /**
- * @param {{ latency: number, gateway?: number, bread?: string, line?: string }} input latency there and back, and the gateway's own heartbeat, below zero until the first one
+ * @param {{ latency: number, there?: number, gateway?: number, bread?: string, line?: string }} input latency there and back, how much of it was the way there, and the gateway's own heartbeat, below zero until the first one
  */
-function buildPingSvg({ latency, gateway = -1, bread = 'toast', line }) {
+function buildPingSvg({ latency, there = -1, gateway = -1, bread = 'toast', line }) {
   const tier = tierOf(latency);
   const c = createCanvas(ROOM.width, ROOM.height);
   drawSky(c, tier.id);
   SCENES[tier.id](c, breadRows(bread));
+  const words = String(line ?? tier.lines[0]);
+  const way = there >= 0 && there <= latency ? `${Math.round(there)} ms to get here, ${Math.round(latency) - Math.round(there)} ms to answer` : 'There and back, message to message';
   const step = TIERS.length - TIERS.indexOf(tier);
   const bars = TIERS.map((_, index) => `<rect x="${64 + index * 26}" y="${232 - index * 11}" width="18" height="${18 + index * 11}" fill="${index < step ? tier.color : '#4a3a52'}"/>`).join('');
   return `<svg width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
@@ -190,8 +195,8 @@ function buildPingSvg({ latency, gateway = -1, bread = 'toast', line }) {
     <path d="M42 54H54V42H486V54H498V402H486V414H54V402H42Z" fill="#2b1f33"/>
     <text x="64" y="138" class="big" fill="${tier.color}">${Math.round(latency)}<tspan font-size="34" dx="10">ms</tspan></text>
     ${bars}
-    <text x="64" y="310" class="line">${escapeXml(line ?? tier.lines[0])}</text>
-    <text x="64" y="350" class="detail">There and back, message to message</text>
+    <text x="64" y="310" class="line" style="font-size: ${Math.min(21, Math.floor(LINE_ROOM / words.length / 0.0575) / 10)}px">${escapeXml(words)}</text>
+    <text x="64" y="350" class="detail">${way}</text>
     <text x="64" y="378" class="detail">${gateway >= 0 ? `Heartbeat to Discord ${Math.round(gateway)} ms` : 'No heartbeat measured yet'}</text>
   </svg>`;
 }

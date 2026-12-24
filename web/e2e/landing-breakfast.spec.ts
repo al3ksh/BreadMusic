@@ -50,11 +50,14 @@ test('three breads caught on the landing open the runner', async ({ page }) => {
   await expect(runner).toHaveAttribute('data-state', 'running');
   // Nobody is signed in here, so there is no leaderboard to show.
   await expect(runner.locator('.activity-runner-rank')).toHaveCount(0);
-  // Escape pauses a run first and only then leaves, and the page scrolls again.
-  await page.keyboard.press('Escape');
-  await expect(runner).toHaveAttribute('data-state', 'paused');
-  await expect(dialog).toBeVisible();
-  await page.keyboard.press('Escape');
+  // Escape pauses a run and picks it up again, however often, and never closes the game on it.
+  for (const state of ['paused', 'resuming', 'paused', 'resuming']) {
+    await page.keyboard.press('Escape');
+    await expect(runner).toHaveAttribute('data-state', state);
+    await expect(dialog).toBeVisible();
+  }
+  // The page scrolls again once it is closed.
+  await dialog.getByRole('button', { name: 'Close game' }).click();
   await expect(dialog).toHaveCount(0);
   expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
 });

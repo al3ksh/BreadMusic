@@ -43,6 +43,12 @@ test('every line fits the panel, and a heartbeat nobody measured is not a number
   assert.match(buildPingSvg({ latency: 90, gateway: -1 }), /No heartbeat measured yet/);
 });
 
+test('the card says which half of the way was slow, and only when the clocks agree', () => {
+  assert.match(buildPingSvg({ latency: 535, there: 120.4 }), /120 ms to get here, 415 ms to answer/);
+  for (const there of [undefined, 600]) assert.match(buildPingSvg({ latency: 535, there }), /There and back, message to message/);
+  assert.match(buildPingSvg({ latency: 535, line: 'x'.repeat(40) }), /font-size: 17\.\dpx/);
+});
+
 test('/ping sends the picture with the numbers read out', async () => {
   const [card] = await run({ renderPingImage: async () => Buffer.from('png') });
   assert.equal(card.content, '');

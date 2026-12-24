@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import {
   AlertTriangle,
@@ -85,6 +85,21 @@ const ACTIVITY_ERROR_VISUALS: Record<ActivityErrorKind, { icon: typeof Bot; titl
   access: { icon: ShieldAlert, title: 'Access denied' },
   generic: { icon: AlertTriangle, title: 'Activity unavailable' },
 };
+/** The same small view as in the styles. */
+const MINI = '(max-width: 600px) and (max-height: 360px)';
+
+function useMini() {
+  return useSyncExternalStore(
+    (changed) => {
+      const query = window.matchMedia(MINI);
+      query.addEventListener('change', changed);
+      return () => query.removeEventListener('change', changed);
+    },
+    () => window.matchMedia(MINI).matches,
+    () => false,
+  );
+}
+
 // Screens where the user can only wait or retry get the minigame; auth and access need action instead.
 const ACTIVITY_GAME_KINDS = new Set<ActivityErrorKind>(['discord', 'lavalink', 'voice', 'private', 'generic']);
 // Outages the screen watches for in the background, so it can return to the player by itself.
@@ -1526,6 +1541,9 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   const demo = Boolean(backend);
   const leaderboard = useMemo(() => (demo ? undefined : createRunnerBoard(activityFetch, guildId)), [activityFetch, demo, guildId]);
   const trackArtRef = useRef<HTMLButtonElement | null>(null);
+  // Discord shrinks the Activity to a corner of the screen. A run waits there instead of burning unseen.
+  const mini = useMini();
+  const runUnderWay = gameOpen && gameMode !== 'idle' && gameMode !== 'over';
 
   // The cover grows into the game board and the board folds back into it where View Transitions exist.
   const switchGame = useCallback((open: boolean) => {
@@ -1846,9 +1864,19 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     );
   }
 
+  // Shared by the small views of the player and of karaoke.
+  const compactGlow = cover.artwork && <img className="activity-compact-glow" src={activityArtworkSrc(cover.artwork)} alt="" aria-hidden="true" />;
+  const compactProgress = (
+    <div className="activity-compact-progress" aria-label={`${formatMs(displayedPosition)} of ${durationLabel}`}>
+      <time>{formatMs(displayedPosition)}</time>
+      <span><i style={{ transform: `scaleX(${percent / 100})` }} /></span>
+      <time>{durationLabel}</time>
+    </div>
+  );
+
   return (
     <ActivityMenuProvider value={menu}>
-    <main className="activity-shell activity-workspace-shell">
+    <main className="activity-shell activity-workspace-shell" data-mini={runUnderWay && !hasTrack && !karaokeEnabled ? 'run' : undefined}>
       <header className="activity-header">
         <button type="button" className="activity-brand" onClick={() => openExternalUrl('https://breadmusic.aleksh.xyz')} aria-label="Open Bread website">
           <img src="/assets/breadicon.png?v=3" alt="" />
@@ -1877,6 +1905,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
       <div className="activity-workspace">
         {karaokeEnabled ? (
           <section className={`activity-karaoke-stage ${status.paused ? 'is-paused' : 'is-playing'}`}>
+            {mini && compactGlow}
             <div className="activity-karaoke-track">
               <button type="button" {...menu.menuProps(coverMenu)} className="activity-karaoke-art" onClick={() => switchKaraoke(false)} title="Back to player" aria-label="Back to player">
                 <ActivityArtwork src={cover.artwork} />
@@ -1901,6 +1930,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                 </>
               )}
             </div>
+            {mini && compactProgress}
             <div className="activity-karaoke-player">
               {renderSeek('karaoke')}
               {renderPlayerControls(true)}
@@ -1908,24 +1938,25 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
           </section>
         ) : (
         <>
-        <section className={`activity-compact-player ${status.paused ? 'is-paused' : 'is-playing'}`}>
+        {status.currentTrack ? (
+        <section className={`activity-compact-player ${status.paused || !hasTrack ? 'is-paused' : 'is-playing'}`}>
+          {compactGlow}
           <div className="activity-compact-track">
             <div className={`activity-compact-art${swapSide}`} {...menu.menuProps(coverMenu)}>
               <ActivityArtwork key={cover.key} src={cover.artwork} />
-              {hasTrack && <span className={`activity-playing-indicator ${status.paused ? 'paused' : ''}`} />}
             </div>
             <div className="activity-compact-copy">
               <div className="activity-compact-brand">
-                <img src="/assets/breadicon.png?v=3" alt="" />
-                <span>{status.paused ? 'Paused' : 'Playing'}</span>
+                <span className={`activity-playing-indicator ${status.paused || !hasTrack ? 'paused' : ''}`} aria-hidden="true" />
+                <span>{!hasTrack ? 'Player offline' : status.paused ? 'Paused' : 'Playing'}</span>
               </div>
               <div className="activity-title-row">
                 <h1 key={`title-${trackKey}`} className={`activity-track-swap${swapSide}`}>
                   {currentTrackLink ? (
                     <a href={currentTrackLink} target="_blank" rel="noreferrer" onClick={(event) => { event.preventDefault(); openExternalUrl(currentTrackLink); }}>
-                      {status.currentTrack?.title}
+                      {status.currentTrack.title}
                     </a>
-                  ) : status.currentTrack?.title || 'Nothing is playing'}
+                  ) : status.currentTrack.title}
                 </h1>
                 <ActivityHeartButton status={status} hasTrack={hasTrack} actionBusy={actionBusy} controlFeedback={controlFeedback} onToggle={() => runControlAction('library_like')} />
               </div>
@@ -1933,25 +1964,31 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
             </div>
           </div>
 
-          <div className="activity-compact-progress" aria-label={`${formatMs(displayedPosition)} of ${durationLabel}`}>
-            <span><i style={{ transform: `scaleX(${percent / 100})` }} /></span>
-          </div>
+          {compactProgress}
 
           <div className="activity-compact-badges" aria-label="Playback status">
-            <span className={hasTrack && status.paused ? 'paused' : ''}>{hasTrack ? (status.paused ? 'Paused' : 'Now playing') : status.connected ? 'Player idle' : 'Player offline'}</span>
-            <ActivityAutoplayBadge
-              label={`Autoplay ${status.autoplay ? 'on' : 'off'}`}
-              className={status.autoplay ? 'active' : ''}
-              status={status}
-              hasTrack={hasTrack}
-              actionBusy={actionBusy}
-              controlFeedback={controlFeedback}
-              runControlAction={runControlAction}
-            />
-            <span className={loopActive ? 'active' : ''}>{loopActive ? loopLabel : 'Loop off'}</span>
+            {status.autoplay && (
+              <ActivityAutoplayBadge
+                label="Autoplay"
+                status={status}
+                hasTrack={hasTrack}
+                actionBusy={actionBusy}
+                controlFeedback={controlFeedback}
+                runControlAction={runControlAction}
+              />
+            )}
+            {loopActive && <span>{loopLabel}</span>}
+            {runUnderWay && <span className="paused">Run paused</span>}
             {status.voteSkip && <span className="vote">Skip {status.voteSkip.votes}/{status.voteSkip.requiredVotes}</span>}
           </div>
         </section>
+        ) : (
+        <section className="activity-compact-player is-empty">
+          <img src="/assets/breadicon.png?v=3" alt="" />
+          <h1>Nothing is playing</h1>
+          <p>Open Bread and pick a song</p>
+        </section>
+        )}
 
         {gameOpen ? (
         <section className="activity-game-stage">
@@ -1972,7 +2009,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
             size="stage"
             autoFocus
             ducked={hasTrack}
-            suspended={Boolean(activePanel)}
+            suspended={Boolean(activePanel) || mini}
             leaderboard={leaderboard}
             shop={demo ? undefined : breadShop}
             trial={demo}
@@ -1980,6 +2017,13 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
             onReport={setGameReport}
             onExit={closeGame}
           />
+          {runUnderWay && (
+            <div className="activity-mini-words" aria-hidden="true">
+              <i />
+              <strong>Run paused</strong>
+              <span>Open Bread to carry on</span>
+            </div>
+          )}
         </section>
         ) : (
         <section className={`activity-player-stage ${status.paused ? 'is-paused' : 'is-playing'}`}>

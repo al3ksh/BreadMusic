@@ -29,8 +29,8 @@ export function BreakfastGame({ onClose }: { onClose: () => void }) {
   return <dialog ref={ref} className={styles.breakfastDialog} aria-labelledby="breakfast-title"
     onCancel={event => {
       event.preventDefault();
-      // The game answers Escape itself, pausing a run first, except while a button has the focus.
-      if (document.activeElement?.closest('button, input')) onClose();
+      // The game answers Escape itself, except while the button that closes it has the focus.
+      if (document.activeElement?.closest('button')) onClose();
     }}
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className={styles.breakfastHead}>

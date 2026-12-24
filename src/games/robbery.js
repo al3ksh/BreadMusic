@@ -1,6 +1,6 @@
 // @ts-check
 // Robbing each other's BREAD. Everybody who uses Bread is fair game until they ask for peace with `/rob peace`,
-// and a robber always puts up as much as they are reaching for.
+// and a robber who gets caught pays as much as they were reaching for, into debt if need be.
 const { FileStore } = require('../state/fileStore');
 const defaultEconomy = require('./economy');
 const defaultBank = require('./bank');
@@ -11,7 +11,6 @@ const DAY = 24 * HOUR;
 
 const RULES = {
   victimMin: 200,
-  robberMin: 200,
   oddsMin: 0.3,
   oddsMax: 0.65,
   takeMin: 0.1,
@@ -130,7 +129,10 @@ function createRobbery({
     return { ok: true, peace: false };
   }
 
-  const wealth = (userId) => economy.getBalance(userId) + bank.getSaved(userId);
+  // Somebody in debt is as poor as it gets.
+  const wealth = (userId) => Math.max(0, economy.getBalance(userId) + bank.getSaved(userId));
+  /** How much deeper somebody can still fall. */
+  const credit = (userId) => economy.getBalance(userId) + economy.DEBT_LIMIT;
 
   /** 30% to 65%: the richer the robber is next to the victim, the worse. */
   function oddsFor(robberId, victimId) {
@@ -161,11 +163,10 @@ function createRobbery({
     if (hits.length >= RULES.pairLimit) return no('pair', hits[0] + RULES.pairWindow);
     if (!wasSeen(victimId)) return no('away');
     if (economy.getBalance(victimId) < RULES.victimMin) return no('poor-victim');
-    // Without something to lose, banking everything would make every attempt free.
+    // As deep in debt as it goes, getting caught would cost nothing.
+    if (credit(robberId) < RULES.fineMin) return no('broke');
     const win = reach(victimId, 1);
-    const risk = Math.max(RULES.fineMin, win);
-    const need = Math.max(RULES.robberMin, risk);
-    if (economy.getBalance(robberId) < need) return { ...no('poor-robber'), need };
+    const risk = Math.min(credit(robberId), Math.max(RULES.fineMin, win));
     return { ok: true, odds: oddsFor(robberId, victimId), win, risk };
   }
 
@@ -191,10 +192,9 @@ function createRobbery({
     return { outcome: 'success', amount, cut };
   }
 
-  /** Caught: the robber pays what they were reaching for, out of their own hand. Never into debt. */
+  /** Caught: the robber pays what they were reaching for, and what they do not have becomes a debt. */
   function fail(robberId, victimId) {
-    const amount = Math.min(economy.getBalance(robberId), Math.max(RULES.fineMin, reach(victimId, random())));
-    economy.removeBalance(robberId, amount);
+    const amount = economy.charge(robberId, Math.max(RULES.fineMin, reach(victimId, random())));
     economy.addBalance(victimId, amount);
     return { outcome: 'fail', amount };
   }
@@ -210,7 +210,9 @@ function createRobbery({
     const values = { robber: `<@${robberId}>`, victim: `<@${victimId}>`, amount: result.amount };
     const line = pick(result.outcome, values);
     const cutting = result.cut ? `${values.victim} had a padlock. ${values.robber} had bolt cutters. ` : '';
-    return { ...allowed, ...result, line: `${cutting}${line}` };
+    const debt = result.outcome === 'fail' ? Math.max(0, 0 - economy.getBalance(robberId)) : 0;
+    const owing = debt ? ` That leaves ${values.robber} ${debt} BREAD in debt.` : '';
+    return { ...allowed, ...result, debt, line: `${cutting}${line}${owing}` };
   }
 
   /** The robber's own waits, the limit per victim included. A victim's shield is not theirs to lose. */

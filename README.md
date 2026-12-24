@@ -344,7 +344,7 @@ every member counts as a DJ.
 | `/notice` | A paid notice in The Daily Crumb. With a town channel set (`/config set town_channel`), the paper comes out every evening something happened |
 | `/auction` | One unique, useless thing under the hammer in the town channel, from Friday 19:00 to Sunday 20:00. Whoever is outbid gets their BREAD back at once |
 | `/prank goose` `sign` `invoice` | Harmless jokes on servers with a town channel: a rude goose in front of their card, a yard sign, or an invoice for nothing. `/rob peace` keeps you out of them |
-| `/crime` · `/rob` | Ways to lose it faster. A bad day can end up to 1,000 BREAD in debt. Odd things you bring home from `/crime` help in a `/heist`. `/rob` shows the odds first: get away with up to a quarter of what they carry, or get caught and pay as much. Banked BREAD is safe, and `/rob peace` opts you out |
+| `/crime` · `/rob` | Ways to lose it faster. A bad day can end up to 1,000 BREAD in debt. Odd things you bring home from `/crime` help in a `/heist`. `/rob` shows the odds first: get away with up to a quarter of what they carry, or get caught and pay as much, into debt if you have to. Banked BREAD is safe, and `/rob peace` opts you out |
 | `/dashboard` · `/config` · `/help` | Open the dashboard, change settings, list every command |
 
 ---

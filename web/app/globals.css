@@ -3975,10 +3975,8 @@ html.activity-vt-game .activity-track-swap {
   }
 }
 
-/* The glanceable compact surface has no room for a game. */
-@media (max-width: 600px) and (max-height: 360px) {
-  .activity-game-stage { display: none; }
-}
+/* What the smallest view says over a run on hold. */
+.activity-mini-words { display: none; }
 
 /* A dot on the volume trigger shows the sound is shaped. */
 .activity-volume-control.has-sound .activity-volume-trigger::after {
@@ -4437,38 +4435,110 @@ html.activity-vt-game .activity-track-swap {
     display: none;
   }
 
+  /* From edge to edge: Discord already puts this in a window of its own. */
   .activity-compact-player {
-    position: relative;
+    position: absolute;
+    inset: 0;
     display: grid;
-    width: 100%;
-    min-height: 152px;
-    grid-template-rows: auto auto auto;
-    gap: 12px;
-    padding: 14px;
+    align-content: center;
+    gap: 14px;
+    padding: 14px 16px;
     overflow: hidden;
-    background: #161618;
-    border: 1px solid rgba(170, 164, 237, 0.14);
-    border-radius: 12px;
-    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.34);
+    background: #131315;
+    isolation: isolate;
     animation: activity-player-arrive 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
+
+  /* The colours of the cover, soft enough for the words to stay easy to read. */
+  .activity-compact-glow {
+    position: absolute;
+    z-index: -1;
+    inset: -30%;
+    width: 160%;
+    height: 160%;
+    object-fit: cover;
+    filter: blur(34px) saturate(1.25);
+    opacity: 0.3;
+  }
+
+  .activity-workspace-shell[data-mini='run'] .activity-compact-player,
+  .activity-workspace-shell:not([data-mini='run']) .activity-game-stage { display: none; }
+
+  /* The same view with nothing in it: no cover, no bar and no badges that only say what is off. */
+  .activity-compact-player.is-empty {
+    place-content: center;
+    justify-items: center;
+    gap: 4px;
+    text-align: center;
+  }
+  .activity-compact-player.is-empty img { width: 44px; height: 44px; margin-bottom: 6px; border-radius: 12px; }
+  .activity-compact-player.is-empty h1 { margin: 0; color: #f4f3f7; font-size: 17px; font-weight: 700; line-height: 1.2; }
+  .activity-compact-player.is-empty p { margin: 0; color: #b6b7c1; font-size: 12px; }
+
+  /* A run on hold is the game's own picture, from edge to edge with a few words on it. */
+  .activity-workspace-shell[data-mini='run'] { background: #0b0a13; }
+  .activity-shell.activity-workspace-shell .activity-workspace {
+    position: absolute;
+    inset: 0;
+    display: block;
+    max-width: none;
+    overflow: hidden;
+  }
+  .activity-game-stage {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    animation: none;
+  }
+  .activity-mini-words {
+    position: absolute;
+    top: 22px;
+    left: 16px;
+    right: 16px;
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    text-align: center;
+    text-shadow: 0 1px 0 #0b0a13, 0 0 10px #0b0a13;
+    pointer-events: none;
+  }
+  .activity-mini-words i { width: 26px; height: 28px; margin-bottom: 6px; border: solid #ffe3a3; border-width: 0 9px; }
+  .activity-mini-words strong { color: #f4f3f7; font-size: 17px; line-height: 1.2; letter-spacing: -0.01em; }
+  .activity-mini-words span { color: #b8b3dc; font-size: 12px; line-height: 1.3; }
+  .activity-game-stage .activity-runner-screen canvas { filter: saturate(0.5) brightness(0.6); }
+
+  .activity-game-bar,
+  .activity-game-stage .activity-runner-hint,
+  .activity-game-stage .activity-runner-over,
+  .activity-game-stage .activity-runner-shelf,
+  .activity-game-stage .runner-ranks,
+  .activity-game-stage .activity-runner-hud > :not(.activity-runner-score) { display: none; }
+  .activity-game-stage .activity-runner { position: absolute; inset: 0; height: 100%; justify-content: center; }
+  .activity-game-stage .activity-runner-board { padding: 0; border: 0; border-radius: 0; background: none; }
+  .activity-game-stage .activity-runner-hud { position: absolute; z-index: 1; top: 108px; left: 0; right: 0; justify-content: center; min-height: 0; margin: 0; }
+  .activity-game-stage .activity-runner-score { flex-direction: row-reverse; margin: 0; color: #ffe3a3; font-size: 22px; text-shadow: 0 1px 0 #0b0a13; }
+  .activity-game-stage .activity-runner-score span:first-child:not(:last-child) { align-self: center; color: #b8b3dc; font-size: 11px; }
 
   .activity-compact-track {
     display: grid;
     min-width: 0;
-    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-columns: 84px minmax(0, 1fr);
     align-items: center;
-    gap: 12px;
+    gap: 14px;
   }
 
   .activity-compact-art {
     position: relative;
-    width: 64px;
+    width: 84px;
     aspect-ratio: 1;
     overflow: hidden;
-    background: #111113;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 9px;
+    background: #1c1c20;
+    border-radius: 10px;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    transition: opacity 240ms ease;
   }
 
   .activity-compact-art > img,
@@ -4477,18 +4547,6 @@ html.activity-vt-game .activity-track-swap {
     width: 100%;
     height: 100%;
     object-fit: cover;
-  }
-
-  .activity-compact-art .activity-playing-indicator {
-    right: 4px;
-    bottom: 4px;
-    width: 7px;
-    height: 7px;
-  }
-
-  .activity-compact-art .activity-playing-indicator,
-  .activity-compact-art .activity-playing-indicator.paused {
-    box-shadow: 0 0 0 2px #161618;
   }
 
   .activity-compact-copy {
@@ -4501,28 +4559,33 @@ html.activity-vt-game .activity-track-swap {
     display: inline-flex;
     width: max-content;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
     color: #aaa4ed;
-    font-size: 9px;
+    font-size: 11px;
     font-weight: 700;
   }
 
-  .activity-compact-brand img {
-    width: 13px;
-    height: 13px;
-    object-fit: cover;
-    border-radius: 4px;
+  .activity-compact-brand .activity-playing-indicator {
+    position: static;
+    width: 6px;
+    height: 6px;
+    border: 0;
+    box-shadow: none;
   }
 
   .activity-compact-copy h1 {
+    display: -webkit-box;
     overflow: hidden;
     max-width: 100%;
     margin: 0;
     color: #f4f3f7;
-    font-size: 15px;
-    line-height: 1.2;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 
   .activity-compact-copy h1 a {
@@ -4533,25 +4596,39 @@ html.activity-vt-game .activity-track-swap {
   .activity-compact-copy p {
     overflow: hidden;
     margin: 0;
-    color: #a6a8b2;
-    font-size: 11px;
+    color: #b6b7c1;
+    font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
+  .activity-compact-progress {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9px;
+  }
+
+  .activity-compact-progress time {
+    color: #b6b7c1;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
   .activity-compact-progress > span {
     display: block;
-    height: 3px;
+    height: 4px;
     overflow: hidden;
-    background: rgba(255, 255, 255, 0.09);
-    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 4px;
   }
 
   .activity-compact-progress i {
     display: block;
     width: 100%;
     height: 100%;
-    background: #8f88dc;
+    background: #aaa4ed;
     border-radius: inherit;
     transform-origin: left center;
     transition: transform 250ms linear;
@@ -4561,120 +4638,62 @@ html.activity-vt-game .activity-track-swap {
     display: flex;
     min-width: 0;
     align-items: center;
-    flex-wrap: wrap;
     gap: 6px;
   }
 
+  .activity-compact-badges:empty { display: none; }
+
   .activity-compact-badges span {
     display: inline-flex;
-    min-height: 21px;
+    min-height: 20px;
     align-items: center;
-    padding: 0 7px;
-    color: #aeb0ba;
-    background: rgba(255, 255, 255, 0.035);
-    border: 1px solid rgba(255, 255, 255, 0.13);
+    padding: 0 8px;
+    color: #d3d0fb;
+    background: rgba(170, 164, 237, 0.15);
     border-radius: 6px;
-    font-size: 8px;
-    font-weight: 750;
-    text-transform: uppercase;
+    font-size: 10px;
+    font-weight: 700;
     white-space: nowrap;
-  }
-
-  .activity-compact-badges:has(.vote) {
-    flex-wrap: nowrap;
-    gap: 4px;
-  }
-
-  .activity-compact-badges:has(.vote) span {
-    min-width: 0;
-    padding-inline: 5px;
-    font-size: 7px;
-  }
-
-  .activity-compact-badges span:first-child,
-  .activity-compact-badges span.active,
-  .activity-compact-badges span.vote {
-    color: #c9c5ff;
-    background: rgba(108, 100, 184, 0.16);
-    border-color: rgba(170, 164, 237, 0.34);
   }
 
   .activity-compact-badges span.paused {
     color: #efcb83;
-    background: rgba(224, 182, 96, 0.11);
-    border-color: rgba(224, 182, 96, 0.28);
+    background: rgba(224, 182, 96, 0.15);
   }
 
-  .activity-compact-badges span.vote {
-    position: relative;
-    overflow: hidden;
-  }
-
-  .activity-compact-badges span.vote::after {
+  /* Paused, the song steps back a little. */
+  .activity-compact-player.is-paused .activity-compact-brand { color: #efcb83; }
+  .activity-compact-player.is-paused .activity-compact-art { opacity: 0.6; }
+  .activity-compact-player.is-paused .activity-compact-progress i { background: #8d8b9c; }
+  .activity-karaoke-stage {
     position: absolute;
     inset: 0;
-    background: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, 0.42) 48%, transparent 74%);
-    content: '';
-    transform: translateX(-140%);
-    opacity: 0;
-    animation: activity-vote-shine 3s ease-in-out infinite;
-    pointer-events: none;
-  }
-
-  .activity-compact-player.is-playing .activity-compact-art img {
-    animation: activity-mini-art 6s ease-in-out infinite;
-  }
-
-  .activity-compact-player.is-paused .activity-compact-art img {
-    animation-play-state: paused;
-  }
-  .activity-karaoke-stage {
     width: 100%;
-    height: auto;
-    gap: 10px;
-    padding: 10px;
-    background: #131314;
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    border-radius: 9px;
-  }
-  .activity-karaoke-track {
-    grid-template-columns: 30px minmax(0, 1fr);
+    height: 100%;
+    grid-template-rows: auto minmax(0, 1fr) auto;
     gap: 8px;
+    padding: 12px 16px 14px;
+    background: #131315;
+    border-radius: 0;
+    isolation: isolate;
   }
-  .activity-karaoke-art > img,
-  .activity-karaoke-track .activity-queue-art,
-  .activity-karaoke-author,
-  .activity-karaoke-lines p,
-  .activity-karaoke-progress {
-    display: none;
-  }
-  .activity-karaoke-art > img,
-  .activity-karaoke-track .activity-queue-art {
-    display: block;
-    width: 30px;
-    height: 30px;
-    border-radius: 5px;
-  }
-  .activity-karaoke-track > div strong { font-size: 10px; }
+  .activity-karaoke-player,
   .activity-karaoke-track > button:not(.activity-karaoke-art) { display: none; }
-  .activity-karaoke-lines {
-    display: block;
-    padding: 4px 2px 8px;
-  }
-  .activity-karaoke-lines strong {
-    font-size: 17px;
-    line-height: 1.2;
-  }
+  .activity-karaoke-track { grid-template-columns: 30px minmax(0, 1fr); gap: 10px; }
+  .activity-karaoke-art > img,
+  .activity-karaoke-track .activity-queue-art { width: 30px; height: 30px; border-radius: 6px; }
+  .activity-karaoke-track > div { gap: 1px; }
+  .activity-karaoke-track > div strong { font-size: 12px; line-height: 1.25; }
+  .activity-karaoke-track > div .activity-karaoke-author { color: #b6b7c1; font-size: 11px; line-height: 1.25; }
+  .activity-karaoke-lines { gap: 5px; padding: 0; }
+  .activity-karaoke-lines p { overflow: hidden; color: #92939f; font-size: 12px; line-height: 1.25; }
+  .activity-karaoke-lines strong { max-height: 2.4em; font-size: 18px; line-height: 1.15; }
   .activity-notice {
     top: 10px;
     width: calc(100% - 24px);
   }
 }
 
-@keyframes activity-mini-art {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.035); }
-}
 
 @media (max-width: 440px) and (max-height: 360px) {
   .activity-context span:not(.activity-live-dot) { display: none; }
@@ -5057,7 +5076,6 @@ html.activity-vt .activity-compact-art {
   .activity-notice,
   .activity-notice::after,
   .activity-playback-state span.vote::after,
-  .activity-compact-badges span.vote::after,
   .activity-intro-backdrop,
   .activity-intro-content,
   .activity-intro-message,

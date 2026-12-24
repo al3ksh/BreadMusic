@@ -9,6 +9,8 @@ const createSystemCommands = (context) => {
     {
       data: new SlashCommandBuilder().setName('ping').setDescription('See how fast Bread answers, and who carried it.'),
       async execute(interaction) {
+        // Both clocks are kept in time over the internet, so this is good to a few milliseconds.
+        const there = Math.max(0, Date.now() - interaction.createdTimestamp);
         const { resource } = await interaction.reply({ content: 'A letter is on its way...', withResponse: true });
         const latency = Math.max(0, resource.message.createdTimestamp - interaction.createdTimestamp);
         const gateway = interaction.client.ws.ping;
@@ -16,7 +18,7 @@ const createSystemCommands = (context) => {
         try {
           const { lines } = tierOf(latency);
           const line = lines[Math.floor(Math.random() * lines.length)];
-          const image = await renderPingImage({ latency, gateway, bread: outfitOf(interaction.user.id), line });
+          const image = await renderPingImage({ latency, there, gateway, bread: outfitOf(interaction.user.id), line });
           await interaction.editReply({ content: '', files: [new AttachmentBuilder(image, { name: 'ping.png', description: `${said} ${line}` })] });
         } catch (error) {
           console.warn('Ping card failed:', error.message);

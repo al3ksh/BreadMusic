@@ -124,7 +124,9 @@ try {
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(assets, 'activity-phone.png') });
   await activity.locator('.activity-player-stage').screenshot({ path: path.join(assets, 'activity-mobile.png') });
-  await page.setViewportSize({ width: 360, height: 260 });
+  // The size of the window Discord keeps in the corner, with its round corners.
+  await page.setViewportSize({ width: 336, height: 190 });
+  await frame.addStyleTag({ content: '.activity-compact-player { border-radius: 12px; }' });
   await page.waitForTimeout(400);
   await activity.locator('.activity-compact-player').screenshot({ path: path.join(assets, 'activity-compact.png') });
   await page.setViewportSize({ width: 1000, height: 560 });

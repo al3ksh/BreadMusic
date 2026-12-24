@@ -172,7 +172,7 @@ type RunnerGameProps = {
   onModeChange?: (mode: RunnerMode) => void;
   /** Told whenever a run gets somewhere new, with the bread it is run as and when it began. */
   onReport?: (report: RunnerReport & { bread: string; startedAt: number }) => void;
-  /** Escape while no run is going asks to leave the game. */
+  /** Escape asks to leave the game, but only with no run to lose: in one it pauses and carries on. */
   onExit?: () => void;
   /** The bot is playing: the loop steps aside so the game does not talk over the song. */
   ducked?: boolean;
@@ -205,12 +205,12 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
   const leaderboardRef = useRef(leaderboard);
   const duckedRef = useRef(ducked);
   const suspendedRef = useRef(suspended);
-  const modeRef = useRef<RunnerMode>('idle');
   const viewRef = useRef({ scale: 1, width: 200, height: MIN_HEIGHT });
   const pressRef = useRef<(() => void) | null>(null);
   const releaseRef = useRef<(() => void) | null>(null);
   const startOverRef = useRef<(() => void) | null>(null);
   const pauseRef = useRef<(() => void) | null>(null);
+  const escapeRef = useRef<(() => void) | null>(null);
   const redrawRef = useRef<(() => void) | null>(null);
   const mutedRef = useRef(false);
   const volumeRef = useRef(DEFAULT_VOLUME);
@@ -392,7 +392,6 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
 
     const changeMode = (next: RunnerMode) => {
       gameMode = next;
-      modeRef.current = next;
       setMode(next);
       if (next === 'running' || next === 'resuming') {
         setChoosing(false);
@@ -604,6 +603,13 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
       changeMode('paused');
     };
 
+    escapeRef.current = () => {
+      if (gameMode === 'running' || gameMode === 'resuming') pauseRef.current?.();
+      else if (gameMode === 'paused') pressRef.current?.();
+      // Pressed to pause a moment too late, it should not take the results away.
+      else if (performance.now() >= lockedUntil) onExitRef.current?.();
+    };
+
     const handleVisibility = () => {
       if (document.hidden) pauseRef.current?.();
     };
@@ -621,6 +627,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
       releaseRef.current = null;
       startOverRef.current = null;
       pauseRef.current = null;
+      escapeRef.current = null;
       redrawRef.current = null;
       audioRef.current?.close();
       audioRef.current = null;
@@ -728,6 +735,12 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
     };
     const handleDown = (event: KeyboardEvent) => {
       if (suspendedRef.current) return;
+      // Means the same on the game's own buttons. Taken for good, or a dialog around the game would close on it.
+      if (event.code === 'Escape' && (ownsKeyboard(event) || wrapperRef.current?.contains(event.target as Node | null))) {
+        event.preventDefault();
+        if (!event.repeat) escapeRef.current?.();
+        return;
+      }
       // Space means nothing to a slider, so there it goes back to being the jump.
       const fromSlider = event.code === 'Space' && !event.ctrlKey && !event.metaKey && !event.altKey && event.target === volumeInputRef.current;
       if (fromSlider) takeKeysBack();
@@ -741,9 +754,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
         startOverRef.current?.();
       } else if (event.code === 'KeyM' && !event.repeat) {
         toggleMuted();
-      } else if (event.code === 'Escape' && modeRef.current !== 'running' && modeRef.current !== 'resuming' && onExitRef.current) {
-        onExitRef.current();
-      } else if (event.code === 'Escape' || event.code === 'KeyP') {
+      } else if (event.code === 'KeyP') {
         pauseRef.current?.();
       }
     };
