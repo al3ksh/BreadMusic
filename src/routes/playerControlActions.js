@@ -116,10 +116,13 @@ function createControlActions({
     async shuffle({ player }) {
       if (player.queue.tracks.length > 0) await player.queue.shuffle();
     },
-    async loop({ res, player }) {
+    // Without a mode it moves on to the next one.
+    async loop({ req, res, player }) {
       const order = ['off', 'track', 'queue'];
+      const asked = req.body?.mode;
+      if (asked !== undefined && !order.includes(asked)) return res.status(400).json({ error: 'Invalid loop mode' });
       const current = order.indexOf(player.repeatMode ?? 'off');
-      const next = order[(current + 1) % order.length];
+      const next = asked ?? order[(current + 1) % order.length];
       await player.setRepeatMode(next);
       await client.musicUI?.refresh(player).catch(() => {});
       return res.json({ success: true, repeatMode: next });

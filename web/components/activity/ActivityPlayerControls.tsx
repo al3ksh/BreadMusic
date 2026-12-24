@@ -1,7 +1,8 @@
-import { Pause, Play, Radio, Repeat, Shuffle, SkipBack, SkipForward, SlidersHorizontal, Square, Volume2 } from 'lucide-react';
-import type { CSSProperties, MutableRefObject, ReactNode } from 'react';
+import { ArrowRight, Pause, Play, Radio, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, SlidersHorizontal, Square, Volume2 } from 'lucide-react';
+import type { CSSProperties, HTMLAttributes, MutableRefObject, ReactNode } from 'react';
 import type { PlayerStatus } from '@/lib/api';
 import { ActivitySpinner } from '@/components/activity/ActivityArtwork';
+import { useActivityMenu, type ActivityMenuContent } from '@/components/activity/ActivityMenu';
 
 type ActivityPlayerControlsProps = {
   iconOnly?: boolean;
@@ -31,6 +32,12 @@ type ActivityPlayerControlsProps = {
   onToggleSound?: () => void;
 };
 
+const LOOP_MODES = [
+  { mode: 'off', label: 'Off', icon: ArrowRight },
+  { mode: 'track', label: 'This track', icon: Repeat1 },
+  { mode: 'queue', label: 'Whole queue', icon: Repeat },
+];
+
 export function ActivityPlayerControls({
   iconOnly = false,
   autoplayDisabled = false,
@@ -58,6 +65,17 @@ export function ActivityPlayerControls({
   soundActive = false,
   onToggleSound,
 }: ActivityPlayerControlsProps) {
+  const menu = useActivityMenu();
+  // A click goes to the next mode; right click or a long press picks one.
+  const loopMenu = (): ActivityMenuContent => ({
+    title: 'Loop',
+    groups: [LOOP_MODES.map(({ mode, label, icon }) => ({
+      label,
+      icon,
+      checked: status.repeatMode === mode,
+      onSelect: () => (status.repeatMode === mode ? undefined : runControlAction('loop', { mode })),
+    }))],
+  });
   return (
     <div className={`activity-controls-panel${iconOnly ? ' activity-icon-controls' : ''}`}>
       <div className="activity-primary-controls">
@@ -70,7 +88,7 @@ export function ActivityPlayerControls({
       </div>
       <div className="activity-secondary-controls">
         <ControlButton label="Shuffle" feedback={controlFeedback === 'shuffle'} disabled={!canDj || !queueTotal || Boolean(actionBusy)} onClick={() => runControlAction('shuffle')}><Shuffle size={16} /></ControlButton>
-        <ControlButton label={`Loop ${status.repeatMode}`} active={loopActive} feedback={controlFeedback === 'loop'} disabled={!canDj || !hasTrack || Boolean(actionBusy)} onClick={() => runControlAction('loop')}><Repeat size={16} /></ControlButton>
+        <ControlButton label={`Loop ${status.repeatMode}`} active={loopActive} feedback={controlFeedback === 'loop'} disabled={!canDj || !hasTrack || Boolean(actionBusy)} onClick={() => runControlAction('loop')} menuProps={menu.menuProps(loopMenu)}>{status.repeatMode === 'track' ? <Repeat1 size={16} /> : <Repeat size={16} />}</ControlButton>
         {iconOnly && <ControlButton label={`Autoplay ${status.autoplay ? 'on' : 'off'}`} active={status.autoplay} feedback={controlFeedback === 'autoplay'} disabled={autoplayDisabled || !canDj || Boolean(actionBusy)} onClick={() => runControlAction('autoplay', { enabled: !status.autoplay })}><Radio size={16} /></ControlButton>}
         <div className={`activity-volume-control ${volumeOpen ? 'is-open' : ''} ${soundActive ? 'has-sound' : ''}`} ref={volumeControlRef}>
           <button
@@ -156,6 +174,7 @@ function ControlButton({
   active,
   feedback,
   onClick,
+  menuProps,
   children,
 }: {
   label: string;
@@ -164,6 +183,7 @@ function ControlButton({
   active?: boolean;
   feedback?: boolean;
   onClick: () => void | Promise<unknown>;
+  menuProps?: HTMLAttributes<HTMLButtonElement>;
   children: ReactNode;
 }) {
   return (
@@ -172,7 +192,8 @@ function ControlButton({
       className={`activity-control-button${primary ? ' primary' : ''}${active ? ' is-active' : ''}${feedback ? ' is-feedback' : ''}`}
       disabled={disabled}
       onClick={onClick}
-      title={label}
+      {...menuProps}
+      title={menuProps ? `${label} (right click to choose)` : label}
       aria-label={label}
       aria-pressed={active === undefined ? undefined : active}
     >

@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent, MouseEvent, PointerEvent, ReactNode, SyntheticEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, ExternalLink, Heart, Link2, ListMusic, ListPlus, Plus } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, ExternalLink, Heart, Link2, ListMusic, ListPlus, Plus } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { ActivitySpinner } from '@/components/activity/ActivityArtwork';
 import { ActivityPlaylistCover } from '@/components/activity/ActivityPlaylistCover';
@@ -16,6 +16,8 @@ export type ActivityMenuItem = {
   onSelect?: () => unknown;
   disabled?: boolean;
   danger?: boolean;
+  /** One of a few to choose from: true for the one that is on. */
+  checked?: boolean;
   /** Asks once more, with this label, before it does anything. */
   confirm?: string;
   /** Opens the list of playlists for the track with this link instead. */
@@ -327,7 +329,8 @@ function MenuLayer({ menu, close, request, onLibraryChange, notify }: Omit<MenuO
                 return (
                   <button
                     type="button"
-                    role="menuitem"
+                    role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                    aria-checked={item.checked}
                     key={item.label}
                     className={item.danger ? `is-danger${sure ? ' is-sure' : ''}` : undefined}
                     disabled={item.disabled}
@@ -337,6 +340,7 @@ function MenuLayer({ menu, close, request, onLibraryChange, notify }: Omit<MenuO
                     <Icon size={15} aria-hidden="true" />
                     <span>{sure ? item.confirm : item.label}</span>
                     {item.playlistsFor && <ChevronRight size={14} aria-hidden="true" />}
+                    {item.checked && <Check size={14} aria-hidden="true" />}
                   </button>
                 );
               })}

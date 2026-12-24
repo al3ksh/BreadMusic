@@ -26,5 +26,6 @@ export const ActivityArtwork = memo(function ActivityArtwork({ src, large = fals
     );
   }
 
-  return <img src={activityArtworkSrc(src)} alt="" onError={() => setFailed(true)} />;
+  // Decoded together with the rest of the frame: a cover that slides in is never an empty box first.
+  return <img src={activityArtworkSrc(src)} alt="" decoding="sync" onError={() => setFailed(true)} />;
 });

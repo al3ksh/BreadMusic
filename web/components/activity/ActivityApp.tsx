@@ -32,6 +32,7 @@ import { ActivityMenuProvider, useActivityMenuHost } from '@/components/activity
 import type { ActivityMenuContent } from '@/components/activity/ActivityMenu';
 import { useCoverArt } from '@/components/activity/useCoverArt';
 import { ActivityCoverPeek } from '@/components/activity/ActivityCoverPeek';
+import { ActivityIntro } from '@/components/activity/ActivityIntro';
 import { ActivityPlayerControls } from '@/components/activity/ActivityPlayerControls';
 import { ActivityOutageScreen } from '@/components/activity/ActivityOutageScreen';
 import { ActivityRunnerGame } from '@/components/activity/ActivityRunnerGame';
@@ -138,6 +139,13 @@ type SearchPlaylist = {
 };
 type SyncedLine = { time: number; text: string };
 type PlayerClock = SongClock & { trackKey: string };
+
+/** How many lines of the staff are lit on the way in, by what is going on. */
+const INTRO_STEPS: Record<string, number> = {
+  'Authorizing session...': 2,
+  'Loading your server...': 3,
+  'Checking server access...': 4,
+};
 
 // Entrance animations the karaoke and game morphs replace (see .activity-vt-karaoke and
 // .activity-vt-game in globals.css).
@@ -267,11 +275,8 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   const [panelSwitched, setPanelSwitched] = useState(false);
   const [drawerDragY, setDrawerDragY] = useState<number | null>(null);
   const [drawerDragging, setDrawerDragging] = useState(false);
-  const [seekPreview, setSeekPreview] = useState<{
-    position: number;
-    labelPercent: number;
-    arrowOffset: number;
-  } | null>(null);
+  /** Where along the bar the pointer is, from 0 to 1. */
+  const [seekPreview, setSeekPreview] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchTrack[]>([]);
   const [searchPlaylist, setSearchPlaylist] = useState<SearchPlaylist | null>(null);
@@ -1691,34 +1696,30 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     <div className={`activity-seek-group activity-seek-group-${variant}`}>
       <div
         className="activity-seek"
+        data-dragging={seekDraft !== null || undefined}
+        style={{ '--seek-at': `${percent}%` } as CSSProperties}
         onPointerMove={(event) => {
           if (!canSeekTrack || !currentDuration) return;
           const rect = event.currentTarget.getBoundingClientRect();
-          const pointerX = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
-          const previewPercent = rect.width > 0 ? pointerX / rect.width : 0;
-          const labelHalfWidth = Math.min(24, rect.width / 2);
-          const labelX = Math.max(labelHalfWidth, Math.min(rect.width - labelHalfWidth, pointerX));
-          setSeekPreview({
-            position: previewPercent * currentDuration,
-            labelPercent: rect.width > 0 ? (labelX / rect.width) * 100 : 0,
-            arrowOffset: pointerX - labelX,
-          });
+          if (rect.width > 0) setSeekPreview(Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)));
         }}
         onPointerLeave={() => setSeekPreview(null)}
       >
-        {seekPreview && canSeekTrack && (
+        <span className="activity-seek-bar" aria-hidden="true">
+          {seekPreview !== null && canSeekTrack && <i className="is-ahead" style={{ width: `${seekPreview * 100}%` }} />}
+          <i className="is-played" />
+        </span>
+        {canSeekTrack && <span className="activity-seek-knob" aria-hidden="true" />}
+        {seekPreview !== null && canSeekTrack && (
           <output
             className="activity-seek-preview"
-            style={{
-              '--seek-preview-label': `${seekPreview.labelPercent}%`,
-              '--seek-preview-arrow-offset': `${seekPreview.arrowOffset}px`,
-            } as CSSProperties}
+            style={{ '--seek-pointer': `${seekPreview * 100}%`, '--seek-letters': formatMs(seekPreview * currentDuration).length } as CSSProperties}
           >
-            {formatMs(seekPreview.position)}
+            {formatMs(seekPreview * currentDuration)}
           </output>
         )}
         <input
-          className="activity-range"
+          className="activity-seek-input"
           type="range"
           min={0}
           max={currentDuration || 1}
@@ -1747,7 +1748,6 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
           onBlur={(event) => {
             if (seekDraft !== null && seekPendingRef.current === null) commitSeek(Number(event.currentTarget.value));
           }}
-          style={{ '--range-progress': `${percent}%` } as CSSProperties}
           aria-label={canSeekTrack ? 'Track position' : 'Track position (not seekable)'}
           aria-valuetext={`${formatMs(displayedPosition)} of ${durationLabel}`}
         />
@@ -1806,24 +1806,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   });
 
   if (phase === 'starting') {
-    return (
-      <main className={'activity-shell activity-intro' + (introExiting ? ' is-leaving' : '')}>
-        <div className="activity-intro-backdrop" aria-hidden="true" />
-        <div className="activity-intro-content">
-          <p className="activity-intro-eyebrow"><span>Bread</span>Music Activity</p>
-          <div className="activity-intro-visual" aria-hidden="true">
-            <span className="activity-intro-ring" />
-            <img src="/assets/breadicon.png?v=4" alt="" />
-            <div className="activity-intro-wave">
-              <i /><i /><i /><i /><i />
-            </div>
-          </div>
-          <h1>Opening player</h1>
-          <p className="activity-intro-message" key={message}>{message}</p>
-          <div className="activity-intro-progress" aria-hidden="true"><i /></div>
-        </div>
-      </main>
-    );
+    return <ActivityIntro message={message} step={introExiting ? 5 : INTRO_STEPS[message] ?? 1} leaving={introExiting} />;
   }
 
   if (phase === 'error') {
@@ -1979,7 +1962,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
             )}
             {loopActive && <span>{loopLabel}</span>}
             {runUnderWay && <span className="paused">Run paused</span>}
-            {status.voteSkip && <span className="vote">Skip {status.voteSkip.votes}/{status.voteSkip.requiredVotes}</span>}
+            {status.voteSkip && <span key={`vote-${status.voteSkip.votes}-${status.voteSkip.requiredVotes}`} className="vote">Skip {status.voteSkip.votes}/{status.voteSkip.requiredVotes}</span>}
           </div>
         </section>
         ) : (

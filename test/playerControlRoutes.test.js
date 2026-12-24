@@ -186,6 +186,17 @@ test('loop cycles off, track, queue and back', async () => {
   });
 });
 
+test('loop goes straight to the mode asked for, and only to a real one', async () => {
+  await withPlayerApp({}, async ({ post, player }) => {
+    for (const mode of ['queue', 'queue', 'track', 'off']) {
+      assert.deepEqual((await post('loop', { mode })).body, { success: true, repeatMode: mode });
+      assert.equal(player.repeatMode, mode);
+    }
+    for (const mode of ['autoplay', '', null, 1]) assert.equal((await post('loop', { mode })).status, 400, String(mode));
+    assert.equal(player.repeatMode, 'off');
+  });
+});
+
 test('volume is validated and capped at the server maximum', async () => {
   await withPlayerApp({}, async ({ post, player }) => {
     assert.deepEqual((await post('volume', { volume: 90 })).body, { success: true, volume: 90 });

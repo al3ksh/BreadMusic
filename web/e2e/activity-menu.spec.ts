@@ -15,6 +15,8 @@ function json(route: Route, body: unknown, statusCode = 200) {
 async function openActivity(page: Page, initial: Track | null = track('one', 'First song')) {
   const state = {
     current: initial,
+    repeatMode: 'off',
+    voteSkip: null as { votes: number; requiredVotes: number } | null,
     queue: initial ? [track('two', 'Second song'), track('three', 'Third song')] : [],
     actions: [] as { action: string; body: Record<string, unknown> }[],
     library: [] as { path: string; body: Record<string, unknown> }[],
@@ -23,8 +25,8 @@ async function openActivity(page: Page, initial: Track | null = track('one', 'Fi
   };
   const status = () => ({
     connected: true, playing: Boolean(state.current), paused: false, voiceChannelId: 'voice-1', voiceChannelName: 'General',
-    currentTrack: state.current && { ...state.current, position: 1000 }, queueLength: state.queue.length, repeatMode: 'off', volume: 80,
-    filters: null, autoplay: false, voteSkip: null, sessionHistory: [],
+    currentTrack: state.current && { ...state.current, position: 1000 }, queueLength: state.queue.length, repeatMode: state.repeatMode, volume: 80,
+    filters: null, autoplay: false, voteSkip: state.voteSkip, sessionHistory: [],
   });
   const queue = () => ({ current: state.current, tracks: state.queue, total: state.queue.length, page: 0, totalPages: 1, revision: state.queue.map((entry) => entry.uri).join() });
 
@@ -88,7 +90,7 @@ async function openActivity(page: Page, initial: Track | null = track('one', 'Fi
       }), { headers: { 'Content-Type': 'text/event-stream' } }));
     };
   });
-  await page.setContent('<iframe title="Bread Activity" src="http://127.0.0.1:3100/activity?frame_id=test&instance_id=test&platform=desktop" style="width:100%;height:100vh;border:0"></iframe>');
+  await page.setContent('<meta name="viewport" content="width=device-width"><iframe title="Bread Activity" src="http://127.0.0.1:3100/activity?frame_id=test&instance_id=test&platform=desktop" style="width:100%;height:100vh;border:0"></iframe>');
   const activity = page.frameLocator('iframe[title="Bread Activity"]');
   await expect(activity.getByText('Music Activity')).toBeVisible({ timeout: 30_000 });
   const push = async () => {
@@ -154,6 +156,56 @@ test('the cover has a menu too, and an outside press only closes it', async ({ p
   await expect(menu).toBeVisible();
   await activity.getByText('Music Activity').click({ force: true });
   await expect(menu).toHaveCount(0);
+});
+
+test('a right click on Loop picks the mode, a plain click goes to the next one', async ({ page }) => {
+  const { activity, state, push } = await openActivity(page);
+  const loop = activity.getByRole('button', { name: 'Loop off' }).first();
+  await loop.click({ button: 'right' });
+  const menu = activity.getByRole('menu', { name: 'Options for Loop' });
+  await expect(menu.getByRole('menuitemradio', { name: 'Off' })).toBeChecked();
+  await menu.getByRole('menuitemradio', { name: 'Whole queue' }).click();
+  await expect.poll(() => state.actions.at(-1)).toEqual({ action: 'loop', body: { mode: 'queue' } });
+
+  state.repeatMode = 'queue';
+  await push();
+  const looping = activity.getByRole('button', { name: 'Loop queue' }).first();
+  await looping.click({ button: 'right' });
+  await expect(menu.getByRole('menuitemradio', { name: 'Whole queue' })).toBeChecked();
+  await page.keyboard.press('Escape');
+  await looping.click();
+  await expect.poll(() => state.actions.at(-1)).toEqual({ action: 'loop', body: {} });
+});
+
+test('the time over the seek bar stays inside it, and a click goes where it points', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'needs a mouse');
+  const { activity, state } = await openActivity(page);
+  const bar = activity.locator('.activity-player-stage .activity-seek');
+  const time = bar.locator('output');
+  for (const [at, reads] of [[0, '0:00'], [0.5, /1:(39|40)/], [1, /3:(19|20)/]] as const) {
+    const width = (await bar.boundingBox())!.width;
+    await bar.hover({ position: { x: Math.max(1, Math.min(width - 1, width * at)), y: 11 } });
+    const box = (await bar.boundingBox())!;
+    await expect(time).toHaveText(reads);
+    const label = (await time.boundingBox())!;
+    expect(label.x).toBeGreaterThanOrEqual(box.x - 1);
+    expect(label.x + label.width).toBeLessThanOrEqual(box.x + box.width + 1);
+  }
+  const box = (await bar.boundingBox())!;
+  await bar.click({ position: { x: box.width * 0.25, y: 11 } });
+  await expect.poll(() => state.actions.at(-1)?.action).toBe('seek');
+  expect(Math.abs(Number(state.actions.at(-1)!.body.position) - 50_000)).toBeLessThan(1000);
+});
+
+test('a skip vote catches the eye in the small window too', async ({ page }) => {
+  const { activity, state, push } = await openActivity(page);
+  await page.setViewportSize({ width: 400, height: 225 });
+  state.voteSkip = { votes: 1, requiredVotes: 3 };
+  await push();
+  const vote = activity.locator('.activity-compact-badges .vote');
+  await expect(vote).toBeVisible();
+  await expect(vote).toHaveText('Skip 1/3');
+  expect(await vote.evaluate((badge) => getComputedStyle(badge, '::after').animationName)).toBe('activity-vote-shine');
 });
 
 test('the old cover stays until the next one has loaded, and going back turns the slide around', async ({ page }) => {

@@ -340,7 +340,7 @@ export function createDemoBackend(host: DemoHost, originalFetch: typeof fetch = 
       case 'toggle': command(state.paused ? '/resume' : '/pause'); return { success: true };
       case 'skip': case 'back': case 'stop': case 'shuffle': command(`/${action}`); return { success: true };
       case 'loop': {
-        const next = LOOP_ORDER[(LOOP_ORDER.indexOf(state.loop) + 1) % LOOP_ORDER.length];
+        const next = LOOP_ORDER.find((mode) => mode === body.mode) ?? LOOP_ORDER[(LOOP_ORDER.indexOf(state.loop) + 1) % LOOP_ORDER.length];
         command(`/loop ${next}`);
         return { success: true, repeatMode: next };
       }
