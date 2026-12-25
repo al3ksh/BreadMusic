@@ -3,6 +3,8 @@ const crypto = require('node:crypto');
 const { FileStore } = require('../state/fileStore');
 const { flushPendingSaves } = require('../state/sqliteStore');
 const defaultEconomy = require('./economy');
+const { draws, gaussian } = require('./marketDice');
+const { newcomerAt, settledCompany } = require('./marketNewcomers');
 
 const HOUR = 60 * 60 * 1000;
 const SHARE_LIMIT = 200;
@@ -10,6 +12,12 @@ const SELL_FEE = 0.02;
 const HISTORY_HOURS = 72;
 const NEWS_KEPT = 4;
 const NEWS_CHANCE = 1 / 7;
+// The company of the week goes by this id in commands. Shares of it are kept under its own week.
+const NEWCOMER = 'new';
+// About once in two months one company loses half of itself within an hour.
+const BLACK = { chance: 1 / 1440, least: 0.5, most: 0.6 };
+// Big news leads the headlines, and a black day darkens the hall, for this long.
+const LOUD_HOURS = 24;
 // Longer gaps are skipped: nobody can tell, and the first command after them stays quick.
 const MAX_CATCH_UP_HOURS = 24 * 400;
 // Inside this distance from its usual price a company drifts nowhere at all. Past it a soft pull
@@ -98,22 +106,38 @@ const HEADLINES = {
 const byId = new Map(COMPANIES.map((company) => [company.id, company]));
 const newsWeightTotal = COMPANIES.reduce((sum, company) => sum + company.newsWeight, 0);
 
-/** Numbers in [0, 1) that depend only on the market's seed, the hour and the label. */
-function draws(seed, hour, label) {
-  const digest = crypto.createHash('sha256').update(`${seed}:${hour}:${label}`).digest();
-  return Array.from({ length: 4 }, (_, index) => digest.readUInt32BE(index * 4) / 2 ** 32);
-}
+/** What the paper writes when a company falls off a cliff. */
+const DISASTERS = {
+  flour: ['Plain Flour turns out to be chalk. Half the company is gone.', 'Plain Flour warehouse left open. It snowed indoors, then outdoors.'],
+  yeast: ['Vat four has eaten the accounts department. Shares collapse.', 'Wild Yeast Labs is now mostly on the ceiling. So was the money.'],
+  oven: ['Night Shift oven has been on since 1987. The gas bill arrives.', 'Night Shift fell asleep. All of it, at once, with the ovens on.'],
+  rise: ['Slow Rise admits the dough was a pillow the whole time.', 'Slow Rise founder leaves by hot air balloon. It was company property.'],
+  butter: ['Butter & Sons sold the cow, the churn and one of the sons.', 'Butter & Sons melts in court. The judge had toast ready.'],
+};
+const SOUFFLE = ['The Slow Rise souffle has dropped. Somebody shut a door.', 'Slow Rise sinks in the middle. Experts blame looking at it.', 'Slow Rise was opened too early to check. Weeks of rising, gone.'];
 
 function walk(company, price, seed, hour) {
-  const [a, b, c] = draws(seed, hour, company.id);
-  const gauss = Math.sqrt(-2 * Math.log(1 - a)) * Math.cos(2 * Math.PI * b);
-  let next = price * Math.exp(company.sigma * gauss - company.sigma ** 2 / 2);
+  const numbers = draws(seed, hour, company.id);
+  let next = price * Math.exp(company.sigma * gaussian(numbers) - company.sigma ** 2 / 2);
   if (company.crash) {
     const { chance, drop } = company.crash;
-    next *= c < chance ? 1 - drop : 1 + (drop * chance) / (1 - chance);
+    const dropped = numbers[2] < chance;
+    next *= dropped ? 1 - drop : 1 + (drop * chance) / (1 - chance);
+    if (dropped) return { price: next, news: { hour, id: company.id, text: SOUFFLE[Math.floor(numbers[3] * SOUFFLE.length)], move: -drop, loud: true } };
   }
-  return next;
+  return { price: next, news: null };
 }
+
+/** The company a black hour falls on, or null. Everyone's odds are the same, so are everyone's shares of the bill. */
+function disasterFor(seed, hour) {
+  const [chance, who, depth, which] = draws(seed, hour, 'black');
+  if (chance >= BLACK.chance) return null;
+  const { id } = COMPANIES[Math.floor(who * COMPANIES.length)];
+  const move = -(BLACK.least + (BLACK.most - BLACK.least) * depth);
+  return { hour, id, text: DISASTERS[id][Math.floor(which * DISASTERS[id].length)], move, loud: true, black: true };
+}
+// Paid out in tiny steps in every hour in between, so waiting for a disaster is not a business either.
+const BLACK_REFUND = 1 / (1 - (BLACK.chance / COMPANIES.length) * ((BLACK.least + BLACK.most) / 2));
 
 function keepSane(company, price) {
   const away = Math.log(price / company.par);
@@ -139,15 +163,18 @@ function quote(company, base, hour) {
   return Math.round(base * (1 + wave) * 100) / 100;
 }
 
-/** Draws one hour: moves every underlying price in `base` and returns that hour's headline. */
+/** Draws one hour: moves every underlying price in `base` and returns that hour's headlines, the biggest first. */
 function drawHour(base, seed, hour) {
-  const news = headlineFor(seed, hour);
+  const disaster = disasterFor(seed, hour);
+  const event = disaster ?? headlineFor(seed, hour);
+  const headlines = event ? [event] : [];
   for (const company of COMPANIES) {
-    let price = walk(company, base[company.id] ?? company.par, seed, hour);
-    if (news?.id === company.id) price *= 1 + news.move;
+    const { price: walked, news } = walk(company, base[company.id] ?? company.par, seed, hour);
+    if (news) headlines.unshift(news);
+    const price = walked * BLACK_REFUND * (event?.id === company.id ? 1 + event.move : 1);
     base[company.id] = keepSane(company, price);
   }
-  return news;
+  return headlines;
 }
 
 const buyCost = (price, shares) => Math.ceil(price * shares);
@@ -178,14 +205,30 @@ function createMarket({ store = new FileStore('market.json', {}), economy = defa
         past.push(quote(company, state.base[company.id], hour));
         if (past.length > HISTORY_HOURS) past.shift();
       }
-      if (news) state.news = [news, ...state.news].slice(0, NEWS_KEPT);
+      state.news = [...news, ...state.news].slice(0, NEWS_KEPT);
+      state.loud = [...news.filter((item) => item.loud), ...(state.loud ?? [])];
     }
+    state.loud = (state.loud ?? []).filter((item) => item.hour > target - LOUD_HOURS);
     state.hour = target;
     store.set('state', state);
     return state;
   }
 
-  const priceOf = (state, id) => state.history[id].at(-1);
+  /** Where an id leads right now: whose name, what price, and under which key shares of it are kept. */
+  function lookUp(state, id) {
+    if (id !== NEWCOMER) return byId.has(id) ? { key: id, name: byId.get(id).name, price: state.history[id].at(-1), closed: null } : null;
+    const { key, name, price, ending, nextHour } = newcomerAt(state.seed, state.hour);
+    return { key, name, price, closed: ending ? { name, nextAt: nextHour * HOUR } : null };
+  }
+
+  /** Big news of the last day, black days and the ends of newcomers alike. */
+  function loudNews(state) {
+    const kept = (state.loud ?? []).filter((item) => item.hour > state.hour - LOUD_HOURS);
+    // Yesterday evening's end belongs to the week before, once a new company has opened.
+    const ends = [newcomerAt(state.seed, state.hour), newcomerAt(state.seed, state.hour - LOUD_HOURS + 1)].flatMap(({ news }) => news)
+      .filter((item, index, all) => item.loud && item.hour > state.hour - LOUD_HOURS && all.findIndex((one) => one.text === item.text) === index);
+    return [...kept, ...ends].sort((one, two) => two.hour - one.hour);
+  }
 
   function player(userId) {
     const record = store.get(`player:${userId}`) ?? {};
@@ -195,17 +238,26 @@ function createMarket({ store = new FileStore('market.json', {}), economy = defa
   function view(userId) {
     const state = advance();
     const { holdings, realized } = player(userId);
-    const companies = COMPANIES.map((company) => {
-      const history = state.history[company.id];
+    const row = ({ id, name, blurb }, history, key = id) => {
       const price = history.at(-1);
       const before = history.at(-25) ?? history[0];
-      const { shares = 0, cost = 0 } = holdings[company.id] ?? {};
+      const { shares = 0, cost = 0 } = holdings[key] ?? {};
       const value = sellValue(price, shares);
-      return { id: company.id, name: company.name, blurb: company.blurb, price, change: price / before - 1, history: [...history], shares, cost, value, profit: value - cost };
-    });
+      return { id, name, blurb, price, change: price / before - 1, history: [...history], shares, cost, value, profit: value - cost };
+    };
+    const newcomer = newcomerAt(state.seed, state.hour);
+    const companies = [
+      ...COMPANIES.map((company) => row(company, state.history[company.id])),
+      row({ ...newcomer, id: NEWCOMER }, newcomer.history, newcomer.key),
+    ];
+    const loud = loudNews(state);
+    const quiet = [...state.news, ...newcomer.news].sort((one, two) => two.hour - one.hour).filter((item) => !loud.some((one) => one.text === item.text));
     return {
       companies,
-      news: state.news.map((item) => ({ ...item, at: item.hour * HOUR, company: byId.get(item.id)?.name ?? item.id })),
+      newcomer: { name: newcomer.name, ending: newcomer.ending, closesAt: newcomer.closesHour * HOUR, nextAt: newcomer.nextHour * HOUR },
+      // When half a company went missing today, or null.
+      blackAt: loud.filter((item) => item.black).map((item) => item.hour * HOUR)[0] ?? null,
+      news: [...loud, ...quiet].slice(0, NEWS_KEPT).map((item) => ({ ...item, at: item.hour * HOUR, company: byId.get(item.id)?.name ?? item.company ?? item.id })),
       realized,
       paper: companies.reduce((sum, company) => sum + company.profit, 0),
       nextAt: (state.hour + 1) * HOUR,
@@ -220,41 +272,71 @@ function createMarket({ store = new FileStore('market.json', {}), economy = defa
     flushPendingSaves();
   }
 
-  function buy(userId, id, shares) {
-    if (!byId.has(id)) return { ok: false, reason: 'company' };
-    if (!validShares(shares)) return { ok: false, reason: 'amount' };
-    const price = priceOf(advance(), id);
+  /**
+   * Pays out newcomers whose week is over. Safe to call at any moment: the shares go in the same step.
+   * @returns {Array<{ name: string, ending: string, shares: number, total: number, profit: number }>}
+   */
+  function settle(userId) {
+    const state = advance();
     const record = player(userId);
-    const held = record.holdings[id] ?? { shares: 0, cost: 0 };
+    const paid = [];
+    for (const [key, { shares, cost }] of Object.entries(record.holdings)) {
+      const company = key.startsWith('new:') ? settledCompany(state.seed, state.hour, key) : null;
+      if (!company) continue;
+      const total = sellValue(company.price, shares);
+      delete record.holdings[key];
+      record.realized += total - cost;
+      paid.push({ name: company.name, ending: company.ending, shares, total, profit: total - cost });
+    }
+    if (!paid.length) return paid;
+    const total = paid.reduce((sum, item) => sum + item.total, 0);
+    if (total) economy.addBalance(userId, total);
+    save(userId, record);
+    return paid;
+  }
+
+  /** The big news of the last day, for the town paper. */
+  const bulletins = () => loudNews(advance()).map((item) => item.text);
+
+  function buy(userId, id, shares) {
+    const company = lookUp(advance(), id);
+    if (!company) return { ok: false, reason: 'company' };
+    if (!validShares(shares)) return { ok: false, reason: 'amount' };
+    if (company.closed) return { ok: false, reason: 'closed', ...company.closed };
+    const { key, name, price } = company;
+    const record = player(userId);
+    const held = record.holdings[key] ?? { shares: 0, cost: 0 };
     if (held.shares + shares > SHARE_LIMIT) return { ok: false, reason: 'limit', room: SHARE_LIMIT - held.shares };
     const total = buyCost(price, shares);
     if (!economy.hasBalance(userId, total)) return { ok: false, reason: 'funds', total, balance: economy.getBalance(userId) };
     const balance = economy.removeBalance(userId, total);
-    record.holdings[id] = { shares: held.shares + shares, cost: held.cost + total };
+    record.holdings[key] = { shares: held.shares + shares, cost: held.cost + total };
     save(userId, record);
-    return { ok: true, company: byId.get(id).name, price, shares, total, held: held.shares + shares, balance };
+    return { ok: true, company: name, price, shares, total, held: held.shares + shares, balance };
   }
 
   /** Asking to sell more than you hold sells what you hold. */
   function sell(userId, id, wanted) {
-    if (!byId.has(id)) return { ok: false, reason: 'company' };
+    const company = lookUp(advance(), id);
+    if (!company) return { ok: false, reason: 'company' };
     if (!validShares(wanted)) return { ok: false, reason: 'amount' };
-    const price = priceOf(advance(), id);
+    if (company.closed) return { ok: false, reason: 'closed', ...company.closed };
+    const { key, name, price } = company;
     const record = player(userId);
-    const held = record.holdings[id];
+    const held = record.holdings[key];
     if (!held?.shares) return { ok: false, reason: 'none' };
     const shares = Math.min(wanted, held.shares);
     const total = sellValue(price, shares);
     const basis = Math.round((held.cost * shares) / held.shares);
     const balance = economy.addBalance(userId, total);
-    if (shares === held.shares) delete record.holdings[id];
-    else record.holdings[id] = { shares: held.shares - shares, cost: held.cost - basis };
+    if (shares === held.shares) delete record.holdings[key];
+    else record.holdings[key] = { shares: held.shares - shares, cost: held.cost - basis };
     record.realized += total - basis;
     save(userId, record);
-    return { ok: true, company: byId.get(id).name, price, shares, total, profit: total - basis, held: held.shares - shares, balance };
+    return { ok: true, company: name, price, shares, total, profit: total - basis, held: held.shares - shares, balance };
   }
 
-  return { advance, view, buy, sell };
+  return { advance, view, buy, sell, settle, bulletins };
 }
 
 let instance;
@@ -270,6 +352,9 @@ module.exports = {
   sellValue,
   COMPANIES,
   HEADLINES,
+  DISASTERS,
+  SOUFFLE,
+  NEWCOMER,
   HOUR,
   SHARE_LIMIT,
   SELL_FEE,

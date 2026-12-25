@@ -30,11 +30,11 @@ const EVENING = Date.parse('2026-03-10T18:05:00+01:00');
 const DAY = 24 * 60 * 60 * 1000;
 
 let files = 0;
-function setup({ channel = 'paper', file = `town-${files += 1}.json` } = {}) {
+function setup({ channel = 'paper', file = `town-${files += 1}.json`, bulletins = () => [] } = {}) {
   const clock = { at: MORNING };
   const config = { townChannelId: channel };
   const store = new FileStore(file, {});
-  const options = { store, getConfig: () => config, now: () => clock.at, outfitOf: () => 'toast' };
+  const options = { store, getConfig: () => config, now: () => clock.at, outfitOf: () => 'toast', bulletins };
   return { clock, config, store, options, town: createTown(options) };
 }
 
@@ -185,6 +185,18 @@ test('a waiting notice alone is enough for a paper, which prints it', () => {
   assert.equal(made.paper.advert, text);
   town.printed('g', made);
   assert.equal(town.nextNotice('g'), null);
+});
+
+test('big market news gets into the paper, but never makes one or stops one', () => {
+  const headline = 'Vat four has eaten the accounts department.';
+  const { town } = setup({ bulletins: () => [headline] });
+  assert.equal(town.edition('g'), null, 'a quiet town stays quiet');
+  town.record('g', crime);
+  assert.ok(JSON.stringify(town.edition('g').paper).includes(headline));
+
+  const broken = setup({ bulletins: () => { throw new Error('market closed'); } }).town;
+  broken.record('g', crime);
+  assert.ok(broken.edition('g').paper);
 });
 
 test('the front page is repeated only from another channel, six posts a day at most', async () => {

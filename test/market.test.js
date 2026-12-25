@@ -11,6 +11,9 @@ process.chdir(tempDir);
 const market = require('../src/games/market');
 const { createMarketCommands } = require('../src/commands/domains/market');
 const { buildMarketSvg, renderMarketImage } = require('../src/games/marketRenderer');
+const { newcomerAt, opensAt, ENDINGS, LIFE, WEEK, NEWCOMERS, START_PRICE, TEXTS } = require('../src/games/marketNewcomers');
+const { emsOf } = require('../src/games/plotRenderer');
+const { NEWCOMER_NAME } = require('../src/games/marketRenderer');
 const { closeDatabases } = require('../src/state/sqliteStore');
 
 after(() => {
@@ -19,7 +22,7 @@ after(() => {
   fs.rmSync(tempDir, { recursive: true, force: true });
 });
 
-const { createMarket, drawHour, quote, buyCost, sellValue, COMPANIES, HEADLINES, HOUR, SHARE_LIMIT } = market;
+const { createMarket, drawHour, quote, buyCost, sellValue, COMPANIES, DISASTERS, HEADLINES, HOUR, SOUFFLE, SHARE_LIMIT } = market;
 const START = Date.parse('2026-06-10T12:30:00Z');
 
 function memoryStore() {
@@ -126,6 +129,96 @@ test('the share limit and an empty pocket stop a purchase without charging', () 
   assert.equal(poor.economy.getBalance('a'), 5);
 });
 
+// The hour a market that opened at START with this seed is in, `age` hours into some newcomer's week.
+const seedOf = 0.42 * 2 ** 47 - (0.42 * 2 ** 47) % 1;
+const weekOfEnding = (id) => {
+  for (let week = 2950; ; week += 1) if (newcomerAt(seedOf, opensAt(week) + LIFE).ending === id) return week;
+};
+
+test('a newcomer pays out exactly once, by its ending, however late anybody looks', () => {
+  for (const { id, times } of ENDINGS) {
+    for (const late of [0, 5, 3 * WEEK]) {
+      const { clock, store, economy, exchange } = setup();
+      const opens = opensAt(weekOfEnding(id));
+      clock.time = opens * HOUR;
+      assert.equal(exchange.buy('a', 'new', 10).total, 10 * START_PRICE);
+      assert.deepEqual(exchange.settle('a'), [], 'nothing before the end');
+      clock.time = (opens + LIFE + late) * HOUR;
+      const restarted = createMarket({ store, economy, now: () => clock.time });
+      const [paid] = restarted.settle('a');
+      const total = sellValue(START_PRICE * times, 10);
+      assert.deepEqual([paid.ending, paid.shares, paid.total, paid.profit], [id, 10, total, total - 100]);
+      assert.deepEqual(restarted.settle('a'), []);
+      assert.equal(economy.getBalance('a'), 100_000 - 100 + total);
+      assert.equal(restarted.view('a').realized, total - 100);
+    }
+  }
+});
+
+test('nobody trades a newcomer between its end and the next opening', () => {
+  const { clock, exchange } = setup();
+  const opens = opensAt(weekOfEnding('moon'));
+  clock.time = (opens + LIFE) * HOUR;
+  for (const act of ['buy', 'sell']) assert.equal(exchange[act]('a', 'new', 1).reason, 'closed');
+  assert.equal(exchange.buy('a', 'new', 1).nextAt, (opens + WEEK) * HOUR);
+  clock.time = (opens + WEEK) * HOUR;
+  assert.equal(exchange.buy('a', 'new', 1).ok, true);
+});
+
+test('the four endings are fair, and so is the price on the way', () => {
+  const sum = (list) => list.reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(sum(ENDINGS.map(({ chance }) => chance)) - 1) < 1e-9);
+  assert.ok(Math.abs(sum(ENDINGS.map(({ chance, times }) => chance * times)) - 1) < 1e-9);
+  const halfway = [];
+  for (let seed = 1; seed <= 3000; seed += 1) {
+    const { price, ending } = newcomerAt(seed, opensAt(2900) + LIFE / 2);
+    assert.equal(ending, null);
+    assert.ok(price > 0 && price < START_PRICE * 10);
+    halfway.push(price);
+  }
+  const mean = sum(halfway) / halfway.length;
+  assert.ok(Math.abs(mean - START_PRICE) < 1, `mean ${mean}`);
+});
+
+test('every newcomer gets a week before any of them comes back', () => {
+  const names = NEWCOMERS.map((_, index) => newcomerAt(7, opensAt(2900 + index)).name);
+  assert.equal(new Set(names).size, NEWCOMERS.length);
+});
+
+test('a black day halves one company, leads the news and reaches the town paper', () => {
+  // One disaster in about two months, so look for the next one hour by hour.
+  const { clock, exchange } = setup();
+  let board = exchange.view('a');
+  for (let day = 0; !board.blackAt && day < 2000; day += 1) {
+    clock.time += 12 * HOUR;
+    board = exchange.view('a');
+  }
+  const [event] = board.news.filter((item) => item.black);
+  assert.ok(event.move <= -0.5 && event.move >= -0.6);
+  assert.equal(board.blackAt, event.at);
+  const { history } = board.companies.find((company) => company.id === event.id);
+  const index = history.length - 1 - (Math.floor(clock.time / HOUR) - event.hour);
+  assert.ok(history[index] / history[index - 1] < 0.55);
+  assert.ok(exchange.bulletins().includes(event.text));
+  clock.time += 24 * HOUR;
+  assert.ok(!exchange.bulletins().includes(event.text), 'old news after a day');
+});
+
+test('newcomers and disasters fit on the board', () => {
+  for (const { name, blurb } of NEWCOMERS) {
+    assert.ok(emsOf(name) <= NEWCOMER_NAME, name);
+    assert.ok(emsOf(blurb) <= 26, blurb);
+  }
+  const longest = NEWCOMERS.map(({ name }) => name).sort((a, b) => b.length - a.length)[0];
+  const all = [
+    ...NEWCOMERS.flatMap(({ moon, bust }) => [moon, bust]),
+    ...Object.values(TEXTS).flat().map((text) => text.replace('{name}', longest)),
+    ...Object.values(DISASTERS).flat(), ...SOUFFLE,
+  ];
+  assert.equal(new Set(all).size, all.length);
+  for (const text of all) assert.ok(text.length <= 90 && !text.includes('\u2014'), text);
+});
+
 test('there are plenty of headlines, short and without long dashes', () => {
   const all = Object.values(HEADLINES).flat();
   assert.ok(all.length >= 40);
@@ -168,6 +261,7 @@ test('no simple strategy beats 100 BREAD a day at the share limit', () => {
     steady: (company) => (company.id === 'flour' ? true : null),
     dipAndRally: (company, price, average) => (price < average * 0.95 ? true : price > average * 1.05 ? false : null),
     usualPrice: (company, price) => (price < company.par * 0.75 ? true : price > company.par ? false : null),
+    bargain: (company, price, average) => (price < average * 0.6 ? true : price > average * 1.05 ? false : null),
     rhythm: (company, price, average, hour) => (company.id !== 'oven' ? null : hour % 24 === 6 ? true : hour % 24 === 18 ? false : null),
   };
   for (const [name, rule] of Object.entries(rules)) {
@@ -214,6 +308,20 @@ test('the card renders with headlines and holdings', async () => {
   const image = await renderMarketImage(exchange.view('a'), 'Bread <Enjoyer> & Friends the Third');
   assert.equal(image.subarray(1, 4).toString(), 'PNG');
   if (process.env.ECON_SAMPLES) fs.writeFileSync(path.join(originalCwd, '.shots', 'econ-market-card.png'), image);
+});
+
+test('every mood of the hall draws, and each looks different', () => {
+  const { exchange } = setup();
+  const seen = ENDINGS.map(({ id }) => {
+    const at = (opensAt(weekOfEnding(id)) + LIFE) * HOUR;
+    const fresh = setup();
+    fresh.clock.time = at;
+    return buildMarketSvg(fresh.exchange.view('a'), 'Al');
+  });
+  const board = exchange.view('a');
+  seen.push(buildMarketSvg({ ...board, blackAt: null }, 'Al'), buildMarketSvg({ ...board, blackAt: START }, 'Al'));
+  for (const svg of seen) assert.doesNotMatch(svg, /undefined|NaN/);
+  assert.equal(new Set(seen).size, seen.length);
 });
 
 test('the card escapes names and puts the trader in their own bread', () => {

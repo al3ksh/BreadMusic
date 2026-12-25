@@ -116,8 +116,8 @@ turns up on the front page.
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/readme/town-market.webp" alt="The Bread Exchange: five companies, their charts and the latest headlines">
-<br><b>/market</b>: five companies that react to headlines like "Vat four has escaped".
+<img src="docs/readme/town-market.webp" alt="The Bread Exchange: five companies and the newcomer of the week, their charts and the latest headlines">
+<br><b>/market</b>: five companies that react to headlines like "Vat four has escaped", and a new one every week that ends on the moon or bankrupt.
 </td>
 <td width="50%" valign="top">
 <img src="docs/readme/town-auction.webp" alt="An auction house selling a wind-up pigeon as lot 16">

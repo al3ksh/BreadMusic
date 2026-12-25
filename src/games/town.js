@@ -82,7 +82,7 @@ const factsOf = (event) => ({
 
 /**
  * @param {{ store?: { get: Function, set: Function, saveImmediate?: Function }, getConfig?: (guildId: string) => any,
- *   now?: () => number, random?: () => number, outfitOf?: (userId: string) => string }} [options]
+ *   now?: () => number, random?: () => number, outfitOf?: (userId: string) => string, bulletins?: () => string[] }} [options]
  */
 function createTown({
   store = new FileStore('town.json', {}),
@@ -90,6 +90,7 @@ function createTown({
   now = Date.now,
   random = Math.random,
   outfitOf = (userId) => require('./shop').defaultShop.outfit(userId),
+  bulletins = () => require('./market').getMarket().bulletins(),
 } = {}) {
   const channelOf = (guildId) => (guildId ? getConfig(guildId)?.townChannelId || null : null);
   const read = (guildId) => ({ events: [], notices: [], noticed: {}, recent: [], posts: { day: '', count: 0 }, sentAt: 0, doneDay: '', ...store.get(String(guildId)) });
@@ -124,6 +125,16 @@ function createTown({
     }
   }
 
+  /** The market's big news of the last day. A paper without a business page is still a paper. */
+  function business() {
+    try {
+      return bulletins().slice(0, 2);
+    } catch (error) {
+      console.warn('[Town] No news from the market:', error?.message ?? error);
+      return [];
+    }
+  }
+
   /**
    * The paper as it would be printed now, or null when there is nothing to print. The notice stays
    * queued until `printed` is told the paper went out.
@@ -146,7 +157,7 @@ function createTown({
     const facts = factsOf(lead);
 
     const seen = new Set(top ? [`${top.userId}:${kind}`] : []);
-    const others = [];
+    const others = business();
     for (const event of news.slice(1)) {
       const key = `${event.userId}:${kindOf(event)}`;
       if (seen.has(key) || others.length === ITEMS) continue;

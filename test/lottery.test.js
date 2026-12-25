@@ -128,6 +128,10 @@ test('a winner is only named in their own server', async () => {
   assert.equal(await winnerLabel(guildWith({}), A, A), 'You');
 });
 
+const flat = (component) => [component, ...(component.components ?? []).flatMap(flat)];
+const parts = (payload) => payload.components.flatMap(flat);
+const words = (payload) => parts(payload).map((part) => part.content).filter(Boolean).join('\n');
+
 function press(customId, userId, sent) {
   return {
     customId,
@@ -146,7 +150,7 @@ test('a double click buys once, and only the owner may press', async () => {
   assert.equal(command.data.toJSON().name, 'lottery');
   const sent = [];
   await command.execute(press('', A, sent));
-  const buttonId = sent[0][1].components[0].toJSON().components[0].custom_id;
+  const buttonId = parts(sent[0][1]).find((part) => part.custom_id).custom_id;
   assert.ok(buttonId.startsWith(command.componentPrefix) && buttonId.length <= 100);
 
   await command.handleComponent(press(buttonId, B, sent));
@@ -158,6 +162,19 @@ test('a double click buys once, and only the owner may press', async () => {
   assert.equal(lottery.view(A).tickets, 1);
 });
 
+test('the ready picture leads the card, and an old message without one can still turn into it', async () => {
+  const { lottery } = setup();
+  const [command] = createLotteryCommands({ ...discord, lottery });
+  const sent = [];
+  await command.execute(press('', A, sent));
+  const [, payload] = sent[0];
+  assert.equal(payload.components[0].components[0].items[0].media.url, `attachment://${payload.files[0].name}`);
+  assert.ok(fs.existsSync(payload.files[0].attachment));
+  assert.deepEqual([payload.content, payload.embeds, payload.attachments], [null, [], []]);
+  assert.deepEqual(payload.allowedMentions, { parse: [] });
+  assert.match(words(payload), /450 BREAD for one winner[\s\S]*Your tickets[\s\S]*Last draws/);
+});
+
 test('the winner is told once, on their next look', async () => {
   const { clock, lottery } = setup();
   lottery.buy(A, 1);
@@ -167,7 +184,7 @@ test('the winner is told once, on their next look', async () => {
   const look = async (userId) => {
     const sent = [];
     await command.execute(press('', userId, sent));
-    return JSON.stringify(sent[0][1].embeds[0].toJSON());
+    return words(sent[0][1]);
   };
   const loser = await look(B);
   assert.ok(loser.includes('Somebody on another server won 630') && !loser.includes(A));

@@ -1,8 +1,13 @@
 // @ts-check
+const path = require('node:path');
+const { ComponentType } = require('discord.js');
+const { card, divider, row, text } = require('../../cards');
 const { TICKET_PRICE, WEEKLY_LIMIT, HOUSE_STAKE, getLottery } = require('../../games/lottery');
 const { withNotice } = require('../../utils/notice');
 
 const COMPONENT_PREFIX = 'lottery:';
+// Drawn once by scripts/build-lottery-art.js.
+const PICTURE = path.join(__dirname, '../../../assets/lottery.png');
 
 const stamp = (time, style) => `<t:${Math.floor(time / 1000)}:${style}>`;
 const escapeName = (name) => String(name).replace(/[\\*_~`|>[\]()#<@:]/g, '\\$&');
@@ -29,12 +34,9 @@ function oddsText(state) {
 const createLotteryCommands = (context) => {
   const {
     SlashCommandBuilder,
-    EmbedBuilder,
     MessageFlags,
-    ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
-    BRAND_COLORS,
     lottery,
   } = context;
   const draws = () => lottery ?? getLottery();
@@ -52,10 +54,10 @@ const createLotteryCommands = (context) => {
       .setCustomId(`${COMPONENT_PREFIX}${userId}:${state.drawAt}:${state.bought}:${count}`)
       .setLabel(label)
       .setStyle(style);
-    if (room <= 0) return new ActionRowBuilder().addComponents(button(0, 'All 10 bought this week', ButtonStyle.Secondary).setDisabled(true));
-    const row = new ActionRowBuilder().addComponents(button(1, `Buy 1 ticket (${TICKET_PRICE} BREAD)`, ButtonStyle.Primary));
-    if (room > 1) row.addComponents(button(room, `Buy ${room} (${room * TICKET_PRICE} BREAD)`, ButtonStyle.Secondary));
-    return row;
+    if (room <= 0) return row(button(0, `All ${WEEKLY_LIMIT} bought this week`, ButtonStyle.Secondary).setDisabled(true));
+    const buttons = [button(1, `Buy 1 ticket (${TICKET_PRICE} BREAD)`, ButtonStyle.Primary)];
+    if (room > 1) buttons.push(button(room, `Buy ${room} (${room * TICKET_PRICE} BREAD)`, ButtonStyle.Secondary));
+    return row(...buttons);
   }
 
   async function panel(interaction) {
@@ -63,24 +65,30 @@ const createLotteryCommands = (context) => {
     const state = draws().view(userId);
     const results = await Promise.all(state.results.map((result) => resultLine(interaction, result)));
     const won = state.news.map((item) => `**You won ${item.prize} BREAD** in the draw of ${stamp(item.drawAt, 'd')}. It is in your balance.`);
-    const embed = new EmbedBuilder()
-      .setColor(BRAND_COLORS.primary)
-      .setTitle('The Bread Lottery')
-      .setDescription([
-        ...won,
+    const message = card([
+      { type: ComponentType.MediaGallery, items: [{ media: { url: 'attachment://lottery.png' }, description: 'The Bread Lottery: a stage, a glass ball full of numbers and a chest of coins' }] },
+      won.length > 0 && text(won.join('\n')),
+      text([
+        `## ${state.prize} BREAD for one winner`,
         `Drawn ${stamp(state.drawAt, 'F')}, ${stamp(state.drawAt, 'R')}.`,
-        `One winner takes 90% of the pot. The rest is crumbs, gone for good.`,
-      ].join('\n'))
-      .addFields(
-        { name: 'Pot', value: `${state.pot} BREAD`, inline: true },
-        { name: 'Winner takes', value: `${state.prize} BREAD`, inline: true },
-        { name: 'Players', value: `${state.players} · ${state.totalTickets} tickets`, inline: true },
-        { name: 'Your tickets', value: `${state.tickets} (${state.bought} of ${WEEKLY_LIMIT} bought this week)` },
-        { name: 'Your odds', value: oddsText(state) },
-        { name: 'Last draws', value: results.join('\n') || 'None yet. Somebody has to go first.' },
-      )
-      .setFooter({ text: `The house puts ${HOUSE_STAKE} into each pot. Under two players, pot and tickets roll over.` });
-    return { payload: { embeds: [embed], components: [buyRow(userId, state)], allowedMentions: { parse: [] } }, newsShown: won.length > 0 };
+      ].join('\n')),
+      divider(),
+      text([
+        `**Pot** · ${state.pot} BREAD, 90% goes to the winner and the rest is crumbs`,
+        `**Players** · ${state.players}, with ${state.totalTickets} tickets`,
+        `**Your tickets** · ${state.tickets}, ${state.bought} of ${WEEKLY_LIMIT} bought this week`,
+        `**Your odds** · ${oddsText(state)}`,
+      ].join('\n')),
+      divider(),
+      text(`**Last draws**\n${results.join('\n') || 'None yet. Somebody has to go first.'}`),
+      text(`-# The house puts ${HOUSE_STAKE} into each pot. Under two players, pot and tickets roll over.`),
+      buyRow(userId, state),
+    ]);
+    return {
+      // Clearing the rest lets a lottery message from before the picture turn into this one.
+      payload: { ...message, content: null, embeds: [], files: [{ attachment: PICTURE, name: 'lottery.png' }], attachments: [] },
+      newsShown: won.length > 0,
+    };
   }
 
   async function show(interaction) {

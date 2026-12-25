@@ -91,12 +91,16 @@ function market() {
     const value = Math.floor(price * shares * 0.98);
     return { id, name, blurb, price, change: price / history.at(-25) - 1, history, shares, cost, value, profit: value - cost };
   });
+  // The company of the week on a good Thursday.
+  const flight = Array.from({ length: 80 }, (_, hour) => 10 + 21 * (hour / 79) ** 1.6 + 2.2 * Math.sin(hour / 4) * (hour / 79));
+  const price = flight.at(-1);
+  companies.push({ id: 'new', name: 'Nap Dealer', blurb: "Rents you a stranger's sofa by the minute.", price, change: price / flight.at(-25) - 1, history: flight, shares: 40, cost: 400, value: Math.floor(price * 40 * 0.98), profit: Math.floor(price * 40 * 0.98) - 400 });
   const news = [
     { text: 'Yeast Labs grows a starter that answers to its name.', move: 0.07 },
     { text: 'Mouse found in warehouse, described as "very relaxed".', move: -0.02 },
     { text: 'Intern accidentally invents a faster Tuesday.', move: 0.07 },
   ];
-  return buildMarketSvg({ companies, news, paper: companies.reduce((sum, company) => sum + company.profit, 0), realized: 1_260 }, 'alex');
+  return buildMarketSvg({ companies, news, paper: companies.reduce((sum, company) => sum + company.profit, 0), realized: 1_260, newcomer: { name: 'Nap Dealer', ending: null }, blackAt: null }, 'alex');
 }
 
 const auction = () => buildAuctionSvg({ lot: LOTS.find((lot) => lot.id === 'pigeon') });
