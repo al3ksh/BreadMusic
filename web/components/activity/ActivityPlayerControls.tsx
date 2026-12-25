@@ -5,10 +5,8 @@ import { ActivitySpinner } from '@/components/activity/ActivityArtwork';
 import { useActivityMenu, type ActivityMenuContent } from '@/components/activity/ActivityMenu';
 
 type ActivityPlayerControlsProps = {
-  iconOnly?: boolean;
-  /** With the progress bar given, everything stands in one row around it. */
-  seek?: ReactNode;
-  autoplayDisabled?: boolean;
+  /** The progress bar, which everything stands around. */
+  seek: ReactNode;
   status: PlayerStatus;
   queueTotal: number;
   canDj: boolean;
@@ -41,9 +39,7 @@ const LOOP_MODES = [
 ];
 
 export function ActivityPlayerControls({
-  iconOnly = false,
   seek,
-  autoplayDisabled = false,
   status,
   queueTotal,
   canDj,
@@ -79,22 +75,20 @@ export function ActivityPlayerControls({
       onSelect: () => (status.repeatMode === mode ? undefined : runControlAction('loop', { mode })),
     }))],
   });
-  const stop = <ControlButton label="Stop" feedback={controlFeedback === 'stop'} disabled={!canDj || !hasTrack || Boolean(actionBusy)} onClick={() => runControlAction('stop')}><Square size={16} /></ControlButton>;
   return (
-    <div className={seek ? 'activity-dock-controls' : `activity-controls-panel${iconOnly ? ' activity-icon-controls' : ''}`}>
+    <div className="activity-dock-controls">
       <div className="activity-primary-controls">
         <ControlButton label="Previous" feedback={controlFeedback === 'back'} disabled={!canDj || !hasTrack || Boolean(actionBusy)} onClick={() => runControlAction('back')}><SkipBack size={18} /></ControlButton>
         <ControlButton label={status.paused ? 'Resume' : 'Pause'} primary disabled={!canDj || !hasTrack || Boolean(actionBusy)} onClick={() => playerAction('toggle')}>
           {actionBusy === 'toggle' ? <ActivitySpinner /> : status.paused ? <Play key="play" size={20} className="activity-icon-swap" /> : <Pause key="pause" size={20} className="activity-icon-swap" />}
         </ControlButton>
         <ControlButton label={status.voteSkip ? `Skip ${status.voteSkip.votes}/${status.voteSkip.requiredVotes}` : 'Skip'} feedback={controlFeedback === 'skip'} disabled={!hasTrack || Boolean(actionBusy)} onClick={() => runControlAction('skip')}><SkipForward size={18} /></ControlButton>
-        {!seek && stop}
       </div>
       {seek}
       <div className="activity-secondary-controls">
         <ControlButton label="Shuffle" feedback={controlFeedback === 'shuffle'} disabled={!canDj || !queueTotal || Boolean(actionBusy)} onClick={() => runControlAction('shuffle')}><Shuffle size={16} /></ControlButton>
         <ControlButton label={`Loop ${status.repeatMode}`} active={loopActive} feedback={controlFeedback === 'loop'} disabled={!canDj || !hasTrack || Boolean(actionBusy)} onClick={() => runControlAction('loop')} menuProps={menu.menuProps(loopMenu)}>{status.repeatMode === 'track' ? <Repeat1 size={16} /> : <Repeat size={16} />}</ControlButton>
-        {iconOnly && <ControlButton label={`Autoplay ${status.autoplay ? 'on' : 'off'}`} active={status.autoplay} feedback={controlFeedback === 'autoplay'} disabled={autoplayDisabled || !canDj || Boolean(actionBusy)} onClick={() => runControlAction('autoplay', { enabled: !status.autoplay })}><Endless size={20} /></ControlButton>}
+        <ControlButton label={`Autoplay ${status.autoplay ? 'on' : 'off'}`} active={status.autoplay} feedback={controlFeedback === 'autoplay'} disabled={!canDj || Boolean(actionBusy)} onClick={() => runControlAction('autoplay', { enabled: !status.autoplay })}><Endless size={20} /></ControlButton>
         <div className={`activity-volume-control ${volumeOpen ? 'is-open' : ''} ${soundActive ? 'has-sound' : ''}`} ref={volumeControlRef}>
           <button
             type="button"
@@ -167,7 +161,7 @@ export function ActivityPlayerControls({
             </div>
           )}
         </div>
-        {seek && stop}
+        <ControlButton label="Stop" feedback={controlFeedback === 'stop'} disabled={!canDj || !hasTrack || Boolean(actionBusy)} onClick={() => runControlAction('stop')}><Square size={16} /></ControlButton>
       </div>
     </div>
   );

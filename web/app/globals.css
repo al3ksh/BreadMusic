@@ -1589,7 +1589,6 @@ html.activity-vt-outage::view-transition-new(root) {
   to { transform: scaleX(0); }
 }
 
-.activity-controls-panel,
 .activity-search-panel {
   border: 1px solid rgba(255, 255, 255, 0.09);
   background: #131314;
@@ -1686,7 +1685,6 @@ html.activity-vt-outage::view-transition-new(root) {
 
 .activity-track-requester img[hidden] { display: none; }
 
-.activity-volume input,
 .activity-volume-popover input {
   height: 5px;
   appearance: none;
@@ -1806,13 +1804,11 @@ html.activity-vt-outage::view-transition-new(root) {
   .activity-seek .activity-seek-bar .is-played { transition: none; }
 }
 
-.activity-volume input:disabled,
 .activity-volume-popover input:disabled {
   cursor: not-allowed;
   opacity: 0.45;
 }
 
-.activity-volume input::-webkit-slider-thumb,
 .activity-volume-popover input::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
@@ -1822,7 +1818,6 @@ html.activity-vt-outage::view-transition-new(root) {
   border-radius: 50%;
 }
 
-.activity-volume input::-moz-range-thumb,
 .activity-volume-popover input::-moz-range-thumb {
   width: 12px;
   height: 12px;
@@ -1838,15 +1833,6 @@ html.activity-vt-outage::view-transition-new(root) {
   color: #75798c;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-}
-
-.activity-controls-panel {
-  grid-column: 2;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 24px;
-  padding: 24px;
 }
 
 .activity-primary-controls,
@@ -1941,31 +1927,6 @@ html.activity-vt-outage::view-transition-new(root) {
 .activity-control-button:disabled {
   cursor: not-allowed;
   opacity: 0.38;
-}
-
-.activity-volume {
-  display: inline-flex;
-  min-height: 42px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 10px;
-  color: #a9abb9;
-  background: #1b1b1e;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-}
-
-.activity-volume input {
-  width: 90px;
-  --range-progress: 100%;
-}
-
-.activity-volume span {
-  width: 34px;
-  color: #d9dbe5;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }
 
 .activity-queue-panel,
@@ -2814,27 +2775,7 @@ html.activity-vt-outage::view-transition-new(root) {
 }
 
 
-.activity-seek-group-player { margin-top: 22px; }
 .activity-seek-group .activity-seek { margin-top: 0; }
-
-.activity-controls-panel {
-  grid-column: 1;
-  display: grid;
-  gap: 10px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  align-self: start;
-}
-
-.activity-controls-panel:not(.activity-icon-controls) .activity-volume-control {
-  height: 42px;
-}
-
-.activity-primary-controls,
-.activity-secondary-controls {
-  justify-content: flex-start;
-}
 
 @keyframes activity-player-arrive {
   from { opacity: 0; transform: translateY(12px) scale(0.985); }
@@ -2842,32 +2783,23 @@ html.activity-vt-outage::view-transition-new(root) {
 }
 
 .activity-panel-nav {
-  position: absolute;
-  bottom: 8px;
-  left: 50%;
+  position: relative;
   z-index: 80;
   display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px;
-  background: #151517;
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  border-radius: 12px;
-  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.3);
-  transform: translateX(-50%);
+  background: #101011;
 }
 
 .activity-panel-nav button {
-  display: inline-flex;
-  min-width: 112px;
-  min-height: 42px;
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 0 12px;
+  padding: 0;
   color: #9da0ae;
   border-radius: 8px;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 650;
   cursor: pointer;
   transition: color 160ms ease, background 160ms ease;
@@ -2899,12 +2831,12 @@ html.activity-vt-outage::view-transition-new(root) {
 }
 
 .activity-panel-nav em {
-  display: inline-grid;
-  flex-shrink: 0;
-  min-width: 19px;
-  height: 19px;
+  position: absolute;
+  display: grid;
+  min-width: 17px;
+  height: 17px;
   place-items: center;
-  padding: 0 5px;
+  padding: 0 4px;
   color: #c9c5ee;
   background: #393755;
   border-radius: 6px;
@@ -2914,8 +2846,6 @@ html.activity-vt-outage::view-transition-new(root) {
 }
 
 .activity-drawer-backdrop {
-  position: fixed;
-  inset: 61px 0 0;
   z-index: 60;
   background: rgba(5, 5, 6, 0.58);
   cursor: default;
@@ -2923,19 +2853,15 @@ html.activity-vt-outage::view-transition-new(root) {
 }
 
 .activity-drawer {
-  position: fixed;
-  top: 61px;
-  right: 0;
-  bottom: 0;
+  position: relative;
   z-index: 70;
   display: flex;
-  width: min(420px, 38vw);
+  min-width: 0;
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
   background: #101011;
   border-left: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: -22px 0 54px rgba(0, 0, 0, 0.34);
   /* A transition, not keyframes: it turns around when closing is interrupted, and once it is done
      it leaves the transform to the drag gesture. */
   --drawer-away: translateX(100%);
@@ -3463,14 +3389,6 @@ html.activity-vt-outage::view-transition-new(root) {
   transition: opacity 160ms ease 350ms;
 }
 
-.activity-mini-progress {
-  display: none;
-}
-
-.activity-mini-brand {
-  display: none;
-}
-
 .activity-compact-player {
   display: none;
 }
@@ -3578,56 +3496,6 @@ html.activity-vt-outage::view-transition-new(root) {
   overflow: visible;
   text-wrap: balance;
   will-change: transform, opacity;
-}
-
-.activity-karaoke-player {
-  display: grid;
-  width: min(100%, 760px);
-  min-width: 0;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  justify-self: center;
-  gap: 12px;
-  animation: activity-karaoke-content-in 520ms 140ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.activity-karaoke-player .activity-seek {
-  margin-top: 0;
-}
-
-.activity-icon-controls {
-  display: grid;
-  width: max-content;
-  max-width: 100%;
-  justify-self: center;
-  gap: 8px;
-}
-
-.activity-icon-controls .activity-primary-controls {
-  display: grid;
-  grid-template-columns: repeat(4, 52px);
-  gap: 8px;
-}
-
-.activity-icon-controls .activity-secondary-controls {
-  display: grid;
-  grid-template-columns: repeat(4, 52px);
-  gap: 8px;
-}
-
-.activity-icon-controls .activity-control-button,
-.activity-icon-controls .activity-control-button.primary {
-  width: 52px;
-  min-width: 52px;
-  max-width: 52px;
-  height: 46px;
-  min-height: 46px;
-  padding: 0;
-  justify-content: center;
-}
-
-.activity-icon-controls .activity-control-button span {
-  display: none;
 }
 
 .activity-volume-control {
@@ -4110,28 +3978,6 @@ html.activity-vt-game .activity-track-swap {
   font-size: 15px;
 }
 
-.activity-mini-progress {
-  font-variant-numeric: tabular-nums;
-}
-
-.activity-mini-progress > span {
-  display: block;
-  overflow: hidden;
-  height: 3px;
-  background: #29292b;
-  border-radius: 3px;
-}
-
-.activity-mini-progress i {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: #847dcd;
-  border-radius: inherit;
-  transform-origin: left center;
-  transition: transform 250ms linear;
-}
-
 @keyframes activity-lyric-enter {
   from { transform: translateY(8px); opacity: 0.35; }
   to { transform: translateY(0); opacity: 1; }
@@ -4178,268 +4024,6 @@ html.activity-vt-game .activity-track-swap {
   outline: none;
 }
 
-@media (max-width: 700px) {
-  .activity-shell.activity-workspace-shell { padding: 10px 10px 8px; }
-  .activity-header { min-height: 42px; padding-bottom: 8px; }
-  .activity-brand img { width: 30px; height: 30px; }
-  .activity-brand strong { font-size: 14px; }
-  .activity-workspace { padding: 10px 0 62px; }
-  .activity-player-stage { grid-template-columns: 112px minmax(0, 1fr); gap: 16px; }
-  .activity-player-main { gap: 18px; }
-  .activity-track-copy .activity-title-row { margin-top: 8px; }
-  .activity-track-copy h1 { font-size: 23px; }
-  .activity-track-copy > p:not(.activity-kicker) { font-size: 13px; }
-  .activity-seek { margin-top: 10px; }
-  .activity-control-button { min-height: 38px; padding: 0 10px; }
-  .activity-control-button span { display: none; }
-  .activity-control-button.primary span { display: none; }
-  .activity-control-button.primary { min-width: 0; }
-  .activity-volume { flex: 1 1 160px; }
-  .activity-volume input { min-width: 50px; flex: 1; }
-  .activity-panel-nav { bottom: 4px; width: min(100%, 390px); }
-  .activity-panel-nav button { min-width: 0; flex: 1; padding: 0 8px; }
-  .activity-drawer {
-    top: auto;
-    left: 0;
-    width: 100%;
-    height: min(72dvh, 580px);
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
-    border-left: 0;
-    border-radius: 14px 14px 0 0;
-    box-shadow: 0 -22px 54px rgba(0, 0, 0, 0.38);
-    --drawer-away: translateY(100%);
-  }
-  .activity-drawer-header {
-    position: relative;
-    padding-top: 24px;
-    touch-action: none;
-    cursor: grab;
-  }
-  .activity-drawer-header::before {
-    position: absolute;
-    top: 8px;
-    left: 50%;
-    width: 38px;
-    height: 4px;
-    content: '';
-    background: rgba(255, 255, 255, 0.18);
-    border-radius: 4px;
-    transform: translateX(-50%);
-  }
-  .activity-drawer.is-dragging,
-  .activity-drawer.is-dragging .activity-drawer-header { cursor: grabbing; }
-}
-
-@media (max-width: 980px) and (min-width: 601px) {
-  .activity-player-stage {
-    grid-template-columns: clamp(170px, 28vh, 250px) minmax(0, 1fr);
-    gap: clamp(22px, 4vw, 40px);
-  }
-  .activity-player-main {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
-  }
-  .activity-controls-panel { grid-column: 1; }
-}
-
-@media (max-width: 1100px) and (min-height: 361px) {
-  .activity-volume-popover {
-    right: 0;
-    bottom: calc(100% + 10px);
-    left: auto;
-    transform-origin: right bottom;
-  }
-}
-
-/* Phone Activity: full touch player. The tiny Discord popout is handled separately below. */
-@media (max-width: 600px) and (min-height: 361px) {
-  .activity-shell.activity-workspace-shell {
-    justify-content: flex-start;
-    padding: max(8px, env(safe-area-inset-top)) 10px max(8px, env(safe-area-inset-bottom));
-  }
-  .activity-header {
-    min-height: 44px;
-    padding-bottom: 8px;
-  }
-  .activity-brand img { width: 30px; height: 30px; }
-  .activity-brand strong { font-size: 14px; }
-  .activity-workspace {
-    width: 100%;
-    max-width: none;
-    align-items: center;
-    padding: 12px 0 62px;
-  }
-  .activity-player-stage {
-    width: 100%;
-    grid-template-columns: 96px minmax(0, 1fr);
-    align-items: center;
-    gap: 14px;
-  }
-  .activity-track-art {
-    width: 96px;
-    border-radius: 10px;
-  }
-  .activity-player-main { display: contents; }
-  .activity-track-copy {
-    min-width: 0;
-    align-self: center;
-  }
-  .activity-playback-state { gap: 5px; }
-  .activity-playback-state span {
-    min-height: 20px;
-    padding: 0 6px;
-    font-size: 9px;
-  }
-  .activity-track-copy .activity-title-row { margin: 7px 0 4px; }
-  .activity-track-copy h1 {
-    display: -webkit-box;
-    overflow: hidden;
-    font-size: 18px;
-    line-height: 1.18;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-  .activity-track-copy > p:not(.activity-kicker) {
-    overflow: hidden;
-    font-size: 12px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .activity-track-requester { margin-top: 5px; font-size: 9px; }
-  .activity-seek { margin-top: 8px; }
-  .activity-time-row { margin-top: 4px; font-size: 10px; }
-  .activity-controls-panel {
-    grid-column: 1 / -1;
-    width: 100%;
-    gap: 8px;
-    margin-top: 14px;
-    padding: 0;
-  }
-  .activity-primary-controls {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(44px, 1fr));
-    gap: 7px;
-  }
-  .activity-secondary-controls {
-    display: grid;
-    grid-template-columns: repeat(3, 44px) minmax(96px, 1fr);
-    gap: 7px;
-  }
-  .activity-control-button,
-  .activity-control-button.primary {
-    width: 100%;
-    min-width: 0;
-    min-height: 44px;
-    padding: 0;
-  }
-  .activity-control-button span { display: none; }
-  .activity-volume {
-    min-width: 0;
-    min-height: 44px;
-  }
-  .activity-volume input { width: 100%; min-width: 42px; }
-  .activity-volume span { display: none; }
-  .activity-panel-nav {
-    bottom: max(4px, env(safe-area-inset-bottom));
-    width: min(100%, 390px);
-  }
-  .activity-panel-nav button {
-    min-width: 0;
-    min-height: 44px;
-    flex: 1;
-    padding: 0 8px;
-  }
-  .activity-karaoke-stage {
-    width: 100%;
-    height: 100%;
-    gap: 10px;
-    padding: 4px 2px 8px;
-    background: transparent;
-  }
-  .activity-karaoke-track {
-    grid-template-columns: 42px minmax(0, 1fr) 40px;
-    gap: 9px;
-  }
-  .activity-karaoke-art > img,
-  .activity-karaoke-track .activity-queue-art {
-    width: 42px;
-    height: 42px;
-  }
-  .activity-karaoke-track strong { font-size: 12px; }
-  .activity-karaoke-track span { font-size: 10px; }
-  .activity-karaoke-lines {
-    grid-template-rows: minmax(min-content, 1fr) auto minmax(min-content, 1fr);
-    gap: clamp(10px, 2.5vh, 18px);
-    padding: 8px 4px;
-  }
-  .activity-karaoke-lines p { font-size: clamp(14px, 4vw, 18px); }
-  .activity-karaoke-lines strong { font-size: clamp(22px, 7vw, 34px); }
-  .activity-karaoke-player {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-  .activity-icon-controls .activity-primary-controls {
-    grid-template-columns: repeat(4, minmax(44px, 1fr));
-  }
-  .activity-icon-controls { width: 100%; }
-  .activity-icon-controls .activity-secondary-controls {
-    grid-template-columns: repeat(4, minmax(44px, 1fr));
-  }
-  .activity-icon-controls .activity-control-button,
-  .activity-icon-controls .activity-control-button.primary {
-    width: 100%;
-    min-width: 0;
-  }
-  .activity-icon-controls .activity-volume-control,
-  .activity-icon-controls .activity-volume-trigger {
-    width: 100%;
-    height: 44px;
-  }
-  .activity-volume-popover {
-    right: 0;
-    bottom: calc(100% + 10px);
-    left: auto;
-    transform-origin: right bottom;
-  }
-}
-
-/* A phone held upright has room for the cover to lead, with everything reachable by thumb below it.
-   The cover takes whatever height the text, controls and tabs leave free. */
-@media (max-width: 600px) and (min-height: 600px) {
-  .activity-player-stage {
-    display: flex;
-    height: 100%;
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: center;
-    gap: clamp(14px, 3vh, 26px);
-    padding-bottom: 14px;
-  }
-  .activity-track-art {
-    width: clamp(96px, calc(100dvh - 510px), 100%);
-    max-width: 420px;
-    align-self: center;
-    border-radius: 16px;
-  }
-  .activity-track-copy { flex: none; align-self: stretch; }
-  .activity-track-copy .activity-title-row { margin: 10px 0 5px; }
-  .activity-track-copy h1 { font-size: 23px; }
-  .activity-track-copy > p:not(.activity-kicker) { font-size: 14px; }
-  .activity-track-requester { font-size: 11px; }
-  .activity-playback-state span { font-size: 10px; }
-  .activity-seek { margin-top: 14px; }
-  .activity-time-row { font-size: 11px; }
-  .activity-controls-panel {
-    grid-template-columns: minmax(0, 1fr);
-    justify-content: stretch;
-    margin-top: 0;
-  }
-  .activity-icon-controls .activity-control-button,
-  .activity-icon-controls .activity-control-button.primary { max-width: none; }
-  .activity-icon-controls .activity-volume-control,
-  .activity-icon-controls .activity-volume-trigger { height: 46px; }
-}
-
 /* Compact Discord surfaces are glanceable now-playing views, not squeezed dashboards. */
 @media (max-width: 600px) and (max-height: 360px) {
   .activity-shell.activity-workspace-shell {
@@ -4448,10 +4032,6 @@ html.activity-vt-game .activity-track-swap {
     background: #0b0b0c;
   }
   .activity-header,
-  .activity-playback-state,
-  .activity-seek,
-  .activity-time-row,
-  .activity-controls-panel,
   .activity-panel-nav,
   .activity-drawer,
   .activity-drawer-backdrop {
@@ -4712,7 +4292,6 @@ html.activity-vt-game .activity-track-swap {
     border-radius: 0;
     isolation: isolate;
   }
-  .activity-karaoke-player,
   .activity-karaoke-track > button:not(.activity-karaoke-art) { display: none; }
   .activity-karaoke-track { grid-template-columns: 30px minmax(0, 1fr); gap: 10px; }
   .activity-karaoke-art > img,
@@ -4730,105 +4309,29 @@ html.activity-vt-game .activity-track-swap {
 }
 
 
-@media (max-width: 440px) and (max-height: 360px) {
-  .activity-context span:not(.activity-live-dot) { display: none; }
-  .activity-player-stage { grid-template-columns: 52px minmax(0, 1fr); gap: 9px; }
-  .activity-track-art { width: 52px; }
-  .activity-track-art-hint { display: none; }
-  .activity-track-copy h1 { font-size: 13px; }
-  .activity-playback-state span { min-height: 21px; font-size: 9px; }
-  .activity-player-main { gap: 13px; }
-  .activity-secondary-controls { gap: 6px; }
-  .activity-panel-nav button span { display: none; }
-  .activity-panel-nav button { min-height: 40px; }
-}
-
-@media (max-height: 620px) and (min-width: 701px) {
-  .activity-shell.activity-workspace-shell { padding-top: 10px; }
-  .activity-header { min-height: 40px; padding-bottom: 8px; }
-  .activity-workspace { padding-top: 8px; padding-bottom: 58px; }
-  .activity-player-stage { grid-template-columns: clamp(150px, 26vh, 210px) minmax(0, 1fr); gap: clamp(20px, 3vw, 34px); }
-  .activity-player-main { gap: 12px; }
-  .activity-track-copy .activity-title-row { margin: 6px 0 4px; }
-  .activity-track-copy h1 { font-size: clamp(18px, 4.5vh, 24px); }
-  .activity-track-copy > p:not(.activity-kicker) { font-size: 13px; }
-  .activity-track-requester { display: none; }
-  .activity-playback-state span { min-height: 20px; padding: 0 7px; font-size: 10px; }
-  .activity-seek-group-player { margin-top: 8px; }
-  .activity-seek { margin-top: 10px; }
-  .activity-time-row { margin-top: 3px; font-size: 10px; }
-  .activity-controls-panel { gap: 6px; }
-  .activity-control-button,
-  .activity-volume { min-height: 36px; }
-  .activity-icon-controls { gap: 6px; }
-  .activity-icon-controls .activity-primary-controls,
-  .activity-icon-controls .activity-secondary-controls { grid-template-columns: repeat(4, 46px); gap: 6px; }
-  .activity-icon-controls .activity-control-button,
-  .activity-icon-controls .activity-control-button.primary {
-    width: 46px;
-    min-width: 46px;
-    max-width: 46px;
-    height: 40px;
-    min-height: 40px;
-  }
-  .activity-volume-control { width: 46px; height: 40px; }
-  .activity-karaoke-stage { gap: clamp(10px, 2vh, 16px); padding: clamp(12px, 2.5vh, 22px); }
-  .activity-karaoke-lines { gap: clamp(6px, 1.2vh, 12px); }
-  .activity-karaoke-lines p { font-size: clamp(13px, 2.6vh, 17px); }
-  .activity-karaoke-lines strong { font-size: clamp(19px, 4.6vh, 30px); }
-  .activity-karaoke-player { gap: 8px; }
-  .activity-panel-nav button { min-height: 38px; }
-}
-
-/* Short landscape (phones on their side): lyrics on the left, track and controls on the right. */
-@media (min-width: 701px) and (max-height: 460px) {
-  .activity-karaoke-stage {
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 42%);
-    grid-template-rows: auto minmax(0, 1fr);
-    column-gap: clamp(16px, 3vw, 32px);
-  }
-  .activity-karaoke-track { grid-column: 2; grid-row: 1; }
-  .activity-karaoke-player { grid-column: 2; grid-row: 2; align-self: start; width: 100%; }
-  .activity-karaoke-lines { grid-column: 1; grid-row: 1 / -1; padding-inline: 4px; }
-  .activity-karaoke-lines strong { font-size: clamp(20px, 6.5vh, 30px); }
-}
-
-/* Intermediate desktop heights: tighten before the deep-squeeze tier kicks in. */
-@media (min-width: 701px) and (min-height: 621px) and (max-height: 700px) {
-  .activity-workspace { padding-top: 10px; padding-bottom: 62px; }
-  .activity-player-main { gap: 15px; }
-  .activity-track-copy .activity-title-row { margin: 9px 0 5px; }
-  .activity-track-copy h1 { font-size: clamp(21px, 3.4vh, 27px); }
-  .activity-seek-group-player { margin-top: 14px; }
-  .activity-controls-panel { gap: 8px; }
-  .activity-control-button,
-  .activity-volume { min-height: 42px; }
-  .activity-icon-controls .activity-control-button,
-  .activity-icon-controls .activity-control-button.primary { height: 42px; min-height: 42px; }
-  .activity-volume-control { height: 42px; }
-}
-
-/* ---- Docked layout ----
-   Given the room (see DOCKED in ActivityApp), the panels stand beside the player instead of over it,
-   and the controls live in a bar along the bottom, where nothing ever moves them. */
+/* ---- The layout ----
+   Everywhere but in the small view above: the player, a panel beside it, the rail with the panels, and
+   the controls in a bar along the bottom, where nothing ever moves them. On a phone the panel comes up
+   over the player and the rail lies under the bar. */
 .activity-stage-area { display: contents; }
 
 .activity-shell[data-docked] {
-  --panel: clamp(330px, 32vw, 480px);
-  --rail: 76px;
-  padding: 0;
+  --panel: clamp(min(330px, 48vw), 32vw, 480px);
+  --rail: calc(76px + env(safe-area-inset-right));
+  --dock: calc(84px + env(safe-area-inset-bottom));
+  padding: env(safe-area-inset-top) 0 0;
 }
 
 .activity-shell[data-docked] .activity-header {
   max-width: none;
   min-height: 60px;
-  padding: 10px 28px;
+  padding: 10px max(28px, env(safe-area-inset-right)) 10px max(28px, env(safe-area-inset-left));
 }
 
 .activity-shell[data-docked] .activity-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 0px var(--rail);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   align-items: stretch;
   padding: 0;
   transition: grid-template-columns 190ms cubic-bezier(0.5, 0, 0.9, 0.4);
@@ -4849,18 +4352,17 @@ html.activity-vt-game .activity-track-swap {
   grid-row: 1;
   align-items: center;
   justify-content: center;
-  padding: 16px clamp(22px, 3vw, 48px);
+  padding: 16px clamp(22px, 3vw, 48px) 16px max(clamp(22px, 3vw, 48px), env(safe-area-inset-left));
 }
 
 .activity-shell[data-docked] .activity-player-stage {
   width: min(100%, 1180px);
-  grid-template-columns: clamp(190px, min(72cqh, 42cqw), 480px) minmax(0, 700px);
+  grid-template-columns: clamp(min(190px, 38cqw), min(72cqh, 42cqw), 480px) minmax(0, 700px);
   gap: clamp(26px, 5cqw, 60px);
 }
 
 .activity-shell[data-docked] .activity-track-copy h1 { font-size: clamp(21px, 2.7cqw, 32px); }
 .activity-shell[data-docked] .activity-player-main { gap: 14px; }
-.activity-shell[data-docked] .activity-track-requester { display: block; }
 
 .activity-up-next {
   position: relative;
@@ -4921,7 +4423,7 @@ html.activity-vt-game .activity-track-swap {
 .activity-shell[data-docked] .activity-karaoke-stage {
   width: min(100%, 1180px);
   height: 100%;
-  grid-template-columns: clamp(190px, min(72cqh, 42cqw), 480px) minmax(0, 700px);
+  grid-template-columns: clamp(min(190px, 38cqw), min(72cqh, 42cqw), 480px) minmax(0, 700px);
   grid-template-rows: auto minmax(0, 1fr);
   justify-content: center;
   gap: 0 clamp(26px, 5cqw, 60px);
@@ -5040,54 +4542,40 @@ html.activity-vt-game .activity-track-swap {
 
 /* The rail covers the edge the panel comes out from. */
 .activity-shell[data-docked] .activity-panel-nav {
-  position: relative;
-  inset: auto;
   grid-column: 3;
   grid-row: 1;
   flex-direction: column;
   justify-content: center;
   gap: 6px;
-  padding: 10px 6px;
-  background: #101011;
-  border: 0;
+  padding: 10px calc(6px + env(safe-area-inset-right)) 10px 6px;
   border-left: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 0;
-  box-shadow: none;
-  transform: none;
 }
 
 .activity-shell[data-docked] .activity-panel-nav button {
-  position: relative;
-  width: 100%;
-  min-width: 0;
   height: 60px;
   flex: none;
-  flex-direction: column;
   gap: 6px;
-  padding: 0;
-  font-size: 11px;
 }
 
 .activity-shell[data-docked] .activity-panel-nav em {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
+  top: 5px;
+  left: calc(50% + 7px);
 }
 
 .activity-shell[data-docked] .activity-drawer-backdrop { display: none; }
 
 .activity-shell[data-docked] .activity-drawer {
-  position: relative;
-  inset: auto;
   grid-column: 2;
   grid-row: 1;
   width: var(--panel);
-  box-shadow: none;
-  transform: none;
-  transition: none;
+}
+
+/* With room to spare the player makes way little by little, and the panel is uncovered as it goes. */
+@media (min-width: 900px) {
+  .activity-shell[data-docked] .activity-drawer {
+    transform: none;
+    transition: none;
+  }
 }
 
 .activity-shell[data-docked] .activity-drawer-body { padding-bottom: 14px; }
@@ -5100,16 +4588,18 @@ html.activity-vt-game .activity-track-swap {
 .activity-dock {
   position: relative;
   z-index: 85;
-  height: 84px;
-  flex: none;
-  padding: 0 22px;
+  height: var(--dock);
+  min-width: 0;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  padding: 0 max(22px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(22px, env(safe-area-inset-left));
   background: #101011;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   transition: margin-bottom 360ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @starting-style {
-  .activity-dock { margin-bottom: -84px; }
+  .activity-dock { margin-bottom: calc(-1 * var(--dock)); }
 }
 
 .activity-dock-controls {
@@ -5208,6 +4698,198 @@ html.activity-vt-game .activity-track-swap {
   .activity-shell[data-docked] .activity-workspace[data-panel],
   .activity-karaoke-text ol,
   .activity-dock { transition: none; }
+}
+
+/* ---- Smaller windows ----
+   The same layout with less room. A narrow stage puts the title under the cover, and the cover takes
+   whatever height the words leave it. */
+@container activity-stage (max-width: 560px) and (max-aspect-ratio: 6 / 5) {
+  .activity-shell[data-docked] .activity-player-stage {
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: clamp(12px, 3.6cqh, 24px);
+  }
+
+  .activity-shell[data-docked] .activity-track-art {
+    width: auto;
+    min-height: 88px;
+    flex: 0 1 min(100cqw, 400px);
+    align-self: center;
+  }
+
+  .activity-shell[data-docked] .activity-player-main { flex: none; }
+}
+
+@container activity-stage (max-width: 560px) {
+  .activity-shell[data-docked] .activity-player-main { gap: 8px; }
+
+  .activity-shell[data-docked] .activity-track-copy h1 {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .activity-shell[data-docked] .activity-track-copy > p {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@media (max-height: 620px) {
+  .activity-track-copy .activity-title-row { margin: 6px 0 4px; }
+  .activity-track-copy > p:not(.activity-kicker) { font-size: 13px; }
+  .activity-playback-state span { min-height: 20px; padding: 0 7px; font-size: 10px; }
+}
+
+@media (max-width: 899px) {
+  .activity-shell[data-docked] {
+    --rail: calc(68px + env(safe-area-inset-right));
+  }
+
+  /* The player takes its new shape at once and glides there (see ActivityStageArea), while the panel
+     comes out from under the rail. */
+  .activity-shell[data-docked] .activity-workspace,
+  .activity-shell[data-docked] .activity-workspace[data-panel] { transition: none; }
+  .activity-shell[data-docked] .activity-drawer { justify-self: end; }
+
+  .activity-shell[data-docked] .activity-stage-area { padding: 14px 20px 14px max(20px, env(safe-area-inset-left)); }
+  .activity-shell[data-docked] .activity-workspace[data-panel] .activity-up-next { display: none; }
+
+  .activity-shell[data-docked] .activity-panel-nav { padding-inline: 3px calc(3px + env(safe-area-inset-right)); }
+  .activity-shell[data-docked] .activity-panel-nav button { font-size: 10.5px; }
+
+  .activity-dock { padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
+}
+
+/* A phone on its side. */
+@media (max-height: 459px) {
+  .activity-shell[data-docked] { --dock: calc(64px + env(safe-area-inset-bottom)); }
+  .activity-shell[data-docked] .activity-header { min-height: 44px; padding-block: 4px; }
+  .activity-shell[data-docked] .activity-stage-area { padding-block: 10px; }
+  .activity-shell[data-docked] .activity-panel-nav { gap: 2px; padding-block: 4px; }
+  .activity-shell[data-docked] .activity-panel-nav button { height: 50px; gap: 3px; }
+  .activity-shell[data-docked] .activity-notice { top: 52px; }
+}
+
+/* No room for the progress bar between the buttons, so it lies over them. */
+@media (max-width: 599px), (max-width: 640px) and (min-height: 460px) {
+  .activity-shell[data-docked] { --dock: calc(112px + env(safe-area-inset-bottom)); }
+
+  .activity-dock-controls {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 38px minmax(0, 1fr);
+    gap: 0 12px;
+    padding-block: 4px 6px;
+  }
+
+  .activity-dock .activity-seek-group { grid-column: 1 / -1; grid-row: 1; gap: 10px; }
+  .activity-dock .activity-primary-controls { gap: 2px; margin-left: -8px; grid-row: 2; }
+  .activity-dock .activity-primary-controls .activity-control-button { width: 44px; }
+  .activity-dock .activity-primary-controls .activity-control-button.primary { width: 50px; height: 50px; }
+
+  .activity-dock .activity-secondary-controls {
+    justify-content: flex-end;
+    gap: 0;
+    margin-right: -10px;
+    grid-row: 2;
+  }
+
+  .activity-dock .activity-secondary-controls > * {
+    width: 44px;
+    height: 44px;
+    min-width: 0;
+    flex: 0 1 44px;
+  }
+
+  .activity-dock .activity-control-button[aria-label='Stop'] { margin-left: 0; }
+}
+
+/* A phone held upright, and any window too narrow for two things side by side. */
+@media (max-width: 599px) {
+  .activity-shell[data-docked] .activity-header { min-height: 52px; padding: 8px 16px; }
+  .activity-shell[data-docked] .activity-brand img { width: 30px; height: 30px; }
+  .activity-shell[data-docked] .activity-brand strong { font-size: 14px; }
+
+  .activity-shell[data-docked] .activity-workspace,
+  .activity-shell[data-docked] .activity-workspace[data-panel] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto;
+  }
+
+  /* The panel covers the player, so nothing under it needs to move. */
+  .activity-shell[data-docked] .activity-workspace[data-panel] .activity-up-next { display: block; }
+
+  .activity-shell[data-docked] .activity-panel-nav {
+    height: calc(58px + env(safe-area-inset-bottom));
+    flex-direction: row;
+    gap: 4px;
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-left: 0;
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .activity-shell[data-docked] .activity-panel-nav button { height: auto; flex: 1 1 0; gap: 4px; }
+  .activity-shell[data-docked] .activity-panel-nav em { top: 2px; }
+
+  /* The home bar is the tabs' to clear, not the buttons'. */
+  .activity-shell[data-docked] { --dock: 112px; }
+  .activity-dock { padding-bottom: 0; }
+
+  .activity-shell[data-docked] .activity-drawer-backdrop {
+    display: block;
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .activity-shell[data-docked] .activity-drawer {
+    --drawer-away: translateY(100%);
+    width: 100%;
+    height: calc(100% - 10px);
+    max-height: 680px;
+    align-self: end;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    border-left: 0;
+    border-radius: 18px 18px 0 0;
+    grid-column: 1;
+  }
+
+  .activity-shell[data-docked] .activity-drawer-header {
+    position: relative;
+    min-height: 64px;
+    padding-top: 22px;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  .activity-shell[data-docked] .activity-drawer-header::before {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 38px;
+    height: 4px;
+    content: '';
+    background: rgba(255, 255, 255, 0.18);
+    border-radius: 4px;
+    transform: translateX(-50%);
+  }
+
+  .activity-drawer.is-dragging,
+  .activity-drawer.is-dragging .activity-drawer-header { cursor: grabbing; }
+
+  /* Over the header, clear of the panel's title and its close button. */
+  .activity-shell[data-docked]:has(.activity-drawer) .activity-notice {
+    top: calc(4px + env(safe-area-inset-top));
+    left: 50%;
+    width: calc(100% - 28px);
+  }
 }
 
 /* ---- Activity motion pass ---- */
@@ -5315,38 +4997,6 @@ html.activity-vt::view-transition-new(root) {
 @keyframes activity-content-in {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
-}
-
-/* The toast stays over the player instead of covering the panel's title. */
-@media (min-width: 701px) {
-  .activity-shell:has(.activity-drawer) .activity-notice {
-    left: calc((100% - min(420px, 38vw)) / 2);
-    width: min(520px, calc(100% - min(420px, 38vw) - 28px));
-  }
-}
-
-/* On phones the panel nav is a tab bar, with the queue count on its icon. */
-@media (max-width: 700px) {
-  .activity-shell .activity-panel-nav button {
-    position: relative;
-    flex: 1 1 0;
-    flex-direction: column;
-    gap: 3px;
-    padding: 0 4px;
-    font-size: 10.5px;
-    line-height: 1.2;
-  }
-
-  .activity-shell .activity-panel-nav em {
-    position: absolute;
-    top: 3px;
-    left: calc(50% + 6px);
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    border-radius: 8px;
-    font-size: 9.5px;
-  }
 }
 
 /* Cards: queue rows, search results and history. */
@@ -6368,10 +6018,6 @@ html.activity-vt-karaoke .activity-player-stage .activity-track-copy h1,
 html.activity-vt-karaoke .activity-karaoke-track strong {
   view-transition-name: activity-title;
 }
-html.activity-vt-karaoke .activity-player-main > .activity-controls-panel,
-html.activity-vt-karaoke .activity-karaoke-player .activity-controls-panel {
-  view-transition-name: activity-controls;
-}
 /* The rest of each layout trades places in turn, so the lyrics never fade in over the old title. */
 html.activity-vt-karaoke .activity-player-stage { view-transition-name: activity-player-scene; }
 html.activity-vt-karaoke .activity-karaoke-stage { view-transition-name: activity-karaoke-scene; }
@@ -6389,15 +6035,13 @@ html.activity-vt-karaoke .activity-karaoke-stage { view-transition-name: activit
 html.activity-vt-karaoke .activity-karaoke-stage,
 html.activity-vt-karaoke .activity-player-stage,
 html.activity-vt-karaoke .activity-karaoke-lines,
-html.activity-vt-karaoke .activity-karaoke-player,
 html.activity-vt-karaoke .activity-track-art > :first-child,
 html.activity-vt-karaoke .activity-track-swap {
   animation-duration: 0s;
   animation-delay: 0s;
 }
 
-::view-transition-group(activity-title),
-::view-transition-group(activity-controls) {
+::view-transition-group(activity-title) {
   animation-duration: 560ms;
   animation-timing-function: var(--activity-spring-soft);
 }

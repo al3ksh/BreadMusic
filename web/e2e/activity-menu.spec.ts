@@ -346,10 +346,52 @@ test('in a wide window a panel stands beside the player and the controls stay pu
   await expect(drawer).toHaveCount(0);
 });
 
-test('a narrower window keeps the controls under the title', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'a phone has its own layout');
-  await page.setViewportSize({ width: 860, height: 640 });
+for (const [name, width, height] of [['a medium window', 760, 560], ['a phone on its side', 844, 390], ['a small window', 600, 480]] as const) {
+  test(`${name} has the panel beside the player`, async ({ page, isMobile }) => {
+    test.skip(isMobile, 'the sizes are set here');
+    await page.setViewportSize({ width, height });
+    const { activity } = await openActivity(page);
+    const cover = activity.locator('.activity-player-stage .activity-track-art');
+    const words = activity.locator('.activity-player-main');
+    const drawer = activity.locator('.activity-drawer');
+    const nav = activity.getByRole('navigation', { name: 'Player panels' });
+    const box = async (locator: Locator) => (await locator.boundingBox())!;
+    const still = () => expect.poll(() => activity.locator('.activity-workspace').evaluate((el) => el.getAnimations({ subtree: true })
+      .filter((animation) => animation.playState === 'running' && animation.effect?.getComputedTiming().iterations !== Infinity).length)).toBe(0);
+
+    await still();
+    const before = await box(cover);
+    expect((await box(words)).x).toBeGreaterThan(before.x + before.width);
+
+    await nav.getByRole('button', { name: /^Queue/ }).click();
+    await still();
+    const [panel, rail, art, text, dock] = await Promise.all([drawer, nav, cover, words, activity.locator('.activity-dock')].map(box));
+    expect(art.x + art.width).toBeLessThanOrEqual(panel.x);
+    expect(text.x + text.width).toBeLessThanOrEqual(panel.x);
+    expect(Math.abs(panel.x + panel.width - rail.x)).toBeLessThan(2);
+    expect(text.y + text.height).toBeLessThanOrEqual(dock.y);
+    expect(panel.y + panel.height).toBeLessThanOrEqual(dock.y + 1);
+    if (height > 459) expect(text.y).toBeGreaterThanOrEqual(art.y + art.height);
+    else expect(text.x).toBeGreaterThan(art.x + art.width);
+
+    await nav.getByRole('button', { name: /^Queue/ }).click();
+    await expect(drawer).toHaveCount(0);
+    await still();
+    expect(Math.abs((await box(cover)).width - before.width)).toBeLessThan(1);
+  });
+}
+
+test('on an upright phone the panel leaves the controls and the tabs in reach', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the size is set here');
+  await page.setViewportSize({ width: 390, height: 780 });
   const { activity } = await openActivity(page);
-  await expect(activity.locator('.activity-player-stage').getByRole('button', { name: 'Pause' })).toBeVisible();
-  await expect(activity.locator('.activity-dock')).toHaveCount(0);
+  const nav = activity.getByRole('navigation', { name: 'Player panels' });
+  await nav.getByRole('button', { name: /^Queue/ }).click();
+  const drawer = activity.locator('.activity-drawer');
+  await expect.poll(() => drawer.evaluate((el) => el.getAnimations().length)).toBe(0);
+  const [panel, dock, tabs] = await Promise.all([drawer, activity.locator('.activity-dock'), nav].map(async (locator) => (await locator.boundingBox())!));
+  expect(panel.width).toBe(390);
+  expect(panel.y + panel.height).toBeLessThanOrEqual(dock.y + 1);
+  expect(dock.y + dock.height).toBeLessThanOrEqual(tabs.y + 1);
+  await activity.locator('.activity-dock').getByRole('button', { name: 'Pause' }).click({ trial: true });
 });

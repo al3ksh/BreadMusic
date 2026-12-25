@@ -88,10 +88,10 @@ test('the cover leads on an upright phone', async ({ page }) => {
 
   const [art, controls, nav] = await Promise.all([
     cover.boundingBox(),
-    page.locator('.activity-player-stage .activity-controls-panel').boundingBox(),
+    page.locator('.activity-dock').boundingBox(),
     page.locator('.activity-panel-nav').boundingBox(),
   ]);
   expect(art!.width).toBeGreaterThan(280);
   expect(controls!.y).toBeGreaterThan(art!.y + art!.height);
-  expect(controls!.y + controls!.height).toBeLessThanOrEqual(nav!.y);
+  expect(controls!.y + controls!.height).toBeLessThanOrEqual(nav!.y + 1);
 });

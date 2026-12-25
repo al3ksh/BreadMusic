@@ -5,6 +5,8 @@ const nextConfig = {
   },
   outputFileTracingRoot: process.cwd(),
   allowedDevOrigins: ['127.0.0.1'],
+  // The badge lies over the Activity's tabs and buttons; errors still show without it.
+  devIndicators: false,
   experimental: {
     // Audio files have a route of their own that streams them; every other call is small.
     proxyClientMaxBodySize: '4mb',

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import {
   AlertTriangle,
@@ -36,6 +36,7 @@ import { ActivityKaraokeText } from '@/components/activity/ActivityKaraokeText';
 import { ActivityCoverPeek } from '@/components/activity/ActivityCoverPeek';
 import { ActivityIntro } from '@/components/activity/ActivityIntro';
 import { ActivityPlayerControls } from '@/components/activity/ActivityPlayerControls';
+import { ActivityStageArea } from '@/components/activity/ActivityStageArea';
 import { ActivityOutageScreen } from '@/components/activity/ActivityOutageScreen';
 import { ActivityRunnerGame, fetchRunner } from '@/components/activity/ActivityRunnerLazy';
 import { keepGifts } from '@/components/activity/runner/gifts';
@@ -92,8 +93,8 @@ const ACTIVITY_ERROR_VISUALS: Record<ActivityErrorKind, { icon: typeof Bot; titl
 /** The same small view as in the styles. */
 const MINI = '(max-width: 600px) and (max-height: 360px)';
 
-/** Room for the panels beside the player and for the controls in a bar along the bottom. */
-const DOCKED = '(min-width: 900px) and (min-height: 480px)';
+/** Too narrow for a panel beside the player: it comes up over it instead. The same line as in the styles. */
+const PHONE = '(max-width: 599px)';
 
 function useMedia(media: string) {
   return useSyncExternalStore(
@@ -798,7 +799,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   }, []);
 
   const handleDrawerPointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!window.matchMedia('(max-width: 700px)').matches || event.button !== 0) return;
+    if (!window.matchMedia(PHONE).matches || event.button !== 0) return;
     if ((event.target as HTMLElement).closest('button')) return;
     const now = performance.now();
     drawerGestureRef.current = {
@@ -1464,8 +1465,6 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   }, [activeLyricIndex, activePanel, lyricsSyncEnabled]);
 
   // Artwork, title and controls morph between the player and karaoke where View Transitions exist.
-  const docked = useMedia(DOCKED);
-
   const switchKaraoke = useCallback((enabled: boolean, extra?: () => void) => {
     const apply = () => {
       setKaraokeEnabled(enabled);
@@ -1485,11 +1484,11 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     });
   }, []);
 
-  // Beside the lyrics a panel can stay, unless it holds the same words.
+  // Beside karaoke a panel can stay, unless it holds the same words or stands over them.
   const enterKaraoke = useCallback(() => switchKaraoke(true, () => {
     setLyricsSyncEnabled(true);
-    if (!docked || activePanel === 'lyrics') closePanel();
-  }), [activePanel, closePanel, docked, switchKaraoke]);
+    if (activePanel === 'lyrics' || window.matchMedia(PHONE).matches) closePanel();
+  }), [activePanel, closePanel, switchKaraoke]);
 
   const openKaraoke = useCallback(() => {
     if (!currentTrackUri) return;
@@ -1667,9 +1666,9 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     }
   }, [activityFetch, guildId, notify, queue, queueLoadingMore]);
 
-  const renderSeek = (variant: 'player' | 'karaoke' = 'player') => !hasTrack ? null : (
+  const renderSeek = () => (
     <ActivityTime time={songTime} held={seekDraft}>{(displayedPosition) => (
-      <div className={`activity-seek-group activity-seek-group-${variant}`}>
+      <div className="activity-seek-group">
         <div
           className="activity-seek"
           data-dragging={seekDraft !== null || undefined}
@@ -1733,10 +1732,9 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     )}</ActivityTime>
   );
 
-  const renderPlayerControls = (seek?: ReactNode) => (
+  const renderPlayerControls = () => (
     <ActivityPlayerControls
-      iconOnly
-      seek={seek}
+      seek={renderSeek()}
       status={status}
       queueTotal={queue?.total || 0}
       canDj={canDj}
@@ -1840,7 +1838,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
 
   return (
     <ActivityMenuProvider value={menu}>
-    <main className="activity-shell activity-workspace-shell" data-mini={runUnderWay && !hasTrack && !karaokeEnabled ? 'run' : undefined} data-docked={docked || undefined}>
+    <main className="activity-shell activity-workspace-shell" data-mini={runUnderWay && !hasTrack && !karaokeEnabled ? 'run' : undefined} data-docked={!mini || undefined}>
       <header className="activity-header">
         <button type="button" className="activity-brand" onClick={() => openExternalUrl('https://breadmusic.aleksh.xyz')} aria-label="Open Bread website">
           <img src="/assets/bread-mark.webp" alt="" />
@@ -1867,7 +1865,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
       )}
 
       <div className="activity-workspace" data-panel={activePanel && !drawerClosing ? '' : undefined}>
-        <div className="activity-stage-area">
+        <ActivityStageArea panelOpen={Boolean(activePanel) && !drawerClosing}>
         {karaokeEnabled ? (
           <section className={`activity-karaoke-stage ${status.paused ? 'is-paused' : 'is-playing'}`}>
             {mini && compactGlow}
@@ -1876,13 +1874,12 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                 <ActivityArtwork src={cover.artwork} />
               </button>
               <div>
-                <div className="activity-mini-brand"><img src="/assets/bread-mark.webp" alt="" /><span>{status.paused ? 'Paused' : 'Playing'}</span></div>
                 <strong>{status.currentTrack?.title || 'Nothing is playing'}</strong>
                 <span className="activity-karaoke-author">{onAirLine || status.currentTrack?.author || 'Bread'}</span>
               </div>
               <button type="button" onClick={() => switchKaraoke(false)} title="Exit karaoke" aria-label="Exit karaoke"><X size={16} /></button>
             </div>
-            {docked && !lyricsLoading && !lyricsError ? (
+            {!mini && !lyricsLoading && !lyricsError ? (
               <ActivityKaraokeText lines={syncedLyrics} activeIndex={activeLyricIndex} onSeek={canSeekTrack ? commitSeek : undefined} />
             ) : (
             <div className="activity-karaoke-lines" aria-live="polite" aria-atomic="true">
@@ -1900,12 +1897,6 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
             </div>
             )}
             {mini && compactProgress}
-            {!docked && (
-            <div className="activity-karaoke-player">
-              {renderSeek('karaoke')}
-              {renderPlayerControls()}
-            </div>
-            )}
           </section>
         ) : (
         <>
@@ -2020,7 +2011,6 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
 
           <div className="activity-player-main">
             <div className="activity-track-copy">
-              <div className="activity-mini-brand"><img src="/assets/bread-mark.webp" alt="" /><span>{status.paused ? 'Paused' : 'Playing'}</span></div>
               <div className="activity-playback-state">
                 <span className={hasTrack && status.paused ? 'paused' : ''}>{hasTrack ? (status.paused ? 'Paused' : 'Now playing') : status.connected ? 'Player idle' : 'Player offline'}</span>
                 {status.autoplay && (
@@ -2060,19 +2050,9 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                 )}
                 Requested by <strong>{status.currentTrack?.requester || 'Unknown'}</strong>
               </small>}
-              {hasTrack && (
-                <ActivityTime time={songTime} held={seekDraft}>{(displayedPosition) => (
-                  <div className="activity-mini-progress" aria-hidden="true">
-                    <span><i style={{ transform: `scaleX(${percentAt(displayedPosition) / 100})` }} /></span>
-                    <time>{formatMs(displayedPosition)} / {durationLabel}</time>
-                  </div>
-                )}</ActivityTime>
-              )}
-              {!docked && renderSeek()}
             </div>
 
-            {hasTrack && !docked && renderPlayerControls()}
-            {docked && hasTrack && upNext[0] && (
+            {hasTrack && upNext[0] && (
               <button type="button" className="activity-up-next" onClick={() => activePanel !== 'queue' && togglePanel('queue')} title="Open the queue">
                 <span className="activity-up-next-line"><span>Up next</span> <strong>{upNext[0].title}</strong> <span>{upNext[0].author}</span></span>
                 <span className="activity-up-next-cover" aria-hidden="true"><ActivityArtwork src={upNext[0].artwork} /></span>
@@ -2083,7 +2063,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
         )}
         </>
         )}
-        </div>
+        </ActivityStageArea>
 
         <ActivityPanelNav
           activePanel={activePanel}
@@ -2304,13 +2284,13 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
             </aside>
           </>
         )}
-      </div>
 
-      {docked && hasTrack && (karaokeEnabled || !gameOpen) && (
-        <section className={`activity-dock ${status.paused ? 'is-paused' : 'is-playing'}`} aria-label="Player controls">
-          {renderPlayerControls(renderSeek())}
-        </section>
-      )}
+        {!mini && hasTrack && (karaokeEnabled || !gameOpen) && (
+          <section className={`activity-dock ${status.paused ? 'is-paused' : 'is-playing'}`} aria-label="Player controls">
+            {renderPlayerControls()}
+          </section>
+        )}
+      </div>
     </main>
     {menuLayer}
     </ActivityMenuProvider>
