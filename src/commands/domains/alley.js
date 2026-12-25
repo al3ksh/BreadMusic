@@ -1,4 +1,6 @@
 // @ts-check
+const { clearing, divider, row, text } = require('../../cards');
+const { sceneCard } = require('../../games/sceneCard');
 const { getAlley } = require('../../games/alley');
 const { withNotice } = require('../../utils/notice');
 
@@ -28,8 +30,8 @@ const REFUSALS = {
 
 const createAlleyCommands = (context) => {
   const {
-    SlashCommandBuilder, EmbedBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle,
-    BRAND_COLORS, economy = require('../../games/economy'), random = Math.random,
+    SlashCommandBuilder, MessageFlags, ButtonBuilder, ButtonStyle,
+    economy = require('../../games/economy'), random = Math.random,
   } = context;
   const alley = () => context.alley || getAlley();
 
@@ -41,23 +43,20 @@ const createAlleyCommands = (context) => {
     const line = ATMOSPHERE[Math.floor(random() * ATMOSPHERE.length)];
     const forSale = goods.map(({ emoji, name, price, does }) => `${emoji} **${name}** · ${price} 🍞\n${does}`);
     const pockets = held.map(({ emoji, name }) => `${emoji} ${name}`).join(', ') || 'Nothing you would admit to.';
-    const embed = new EmbedBuilder()
-      .setColor(BRAND_COLORS.primary)
-      .setTitle('The alley')
-      .setDescription([
-        `*${line}*`,
-        notice,
-        ...forSale,
-        `**In your pockets:** ${pockets}`,
-        `You have ${balance} 🍞. New goods <t:${Math.ceil(alley().endsAt() / 1000)}:R>.`,
-      ].filter(Boolean).join('\n\n'));
     const buttons = goods.map((good) => new ButtonBuilder()
       .setCustomId(`${PREFIX}buy:${userId}:${good.id}:${good.price}`)
       .setLabel(`${good.name} · ${good.price}`)
       .setEmoji(good.emoji)
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(alley().has(userId, good.id) || balance < good.price));
-    return { embeds: [embed], components: [new ActionRowBuilder().addComponents(...buttons)] };
+    return sceneCard('alley', [
+      text([`## The alley\n*${line}*`, notice].filter(Boolean).join('\n\n')),
+      divider(),
+      text(forSale.join('\n\n')),
+      row(...buttons),
+      divider(),
+      text(`**In your pockets:** ${pockets}\nYou have ${balance} 🍞. New goods <t:${Math.ceil(alley().endsAt() / 1000)}:R>.`),
+    ]);
   }
 
   return [
@@ -67,7 +66,8 @@ const createAlleyCommands = (context) => {
         .setDescription('A black market. Three things a day, no questions.'),
       componentPrefix: PREFIX,
       async execute(interaction) {
-        await interaction.reply({ ...view(interaction.user.id), flags: MessageFlags.Ephemeral });
+        const stall = view(interaction.user.id);
+        await interaction.reply({ ...stall, flags: stall.flags | MessageFlags.Ephemeral });
       },
       async handleComponent(interaction) {
         const [, , ownerId, id, price] = interaction.customId.split(':');
@@ -77,7 +77,7 @@ const createAlleyCommands = (context) => {
         }
         const result = alley().buy(ownerId, id, { expected: Number(price) });
         const notice = result.ok ? `🤝 **Sold.** ${result.good.name} is yours until you need it.` : withNotice(REFUSALS[result.reason](result));
-        await interaction.update(view(ownerId, notice));
+        await interaction.update({ ...clearing(interaction.message), ...view(ownerId, notice) });
       },
     },
   ];

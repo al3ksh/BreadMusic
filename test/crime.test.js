@@ -14,6 +14,7 @@ const { createCrimeCommands, howItWent } = require('../src/commands/domains/crim
 const { STORIES, MARKS, WONDERS } = require('../src/games/crimeStories');
 
 const { closeDatabases } = require('../src/state/sqliteStore');
+const { buttonsOf, textOf } = require('./helpers/cards');
 
 after(() => {
   closeDatabases();
@@ -331,7 +332,7 @@ test('command: only the player may press, the message becomes the ending, and an
 
   const run = press('', USER);
   await command.execute(run);
-  const buttons = run.replies[0].components[0].toJSON().components;
+  const buttons = buttonsOf(run.replies[0]);
   assert.ok(buttons.length >= 2 && buttons.every((button) => button.custom_id.length <= 100));
 
   const stranger = press(buttons[0].custom_id, OTHER);
@@ -341,8 +342,8 @@ test('command: only the player may press, the message becomes the ending, and an
 
   const owner = press(buttons[0].custom_id, USER);
   await command.handleComponent(owner);
-  assert.deepEqual(owner.updates[0].components, []);
-  assert.match(owner.updates[0].embeds[0].toJSON().description, /🍞|pockets/);
+  assert.deepEqual(buttonsOf(owner.updates[0]), []);
+  assert.match(textOf(owner.updates[0]), /🍞|pockets/);
 
   const again = press(buttons[0].custom_id, USER);
   await command.handleComponent(again);
@@ -352,7 +353,7 @@ test('command: only the player may press, the message becomes the ending, and an
   const ignored = press('', USER);
   await command.execute(ignored);
   t.mock.timers.tick(OPEN_MS);
-  assert.match(ignored.updates[0].embeds[0].toJSON().description, /No money changed hands/);
+  assert.match(textOf(ignored.updates[0]), /No money changed hands/);
 });
 
 test('command: a second scene stays on the same message, keeps what was said, and closes itself', async (t) => {
@@ -363,15 +364,15 @@ test('command: a second scene stays on the same message, keeps what was said, an
   const run = press('', USER);
   await command.execute(run);
   t.mock.timers.tick(OPEN_MS / 2);
-  const turn = press(run.replies[0].components[0].toJSON().components[0].custom_id, USER);
+  const turn = press(buttonsOf(run.replies[0])[0].custom_id, USER);
   await command.handleComponent(turn);
   const card = turn.updates[0];
-  assert.equal(card.components[0].toJSON().components.length, 2);
-  assert.match(card.embeds[0].toJSON().description, /One\. Two\.[^]*on[^]*Further in\.[^]*Decide/);
-  assert.equal(card.embeds[0].toJSON().author.name, 'Anonymous');
+  assert.equal(buttonsOf(card).length, 2);
+  assert.match(textOf(card), /One\. Two\.[^]*on[^]*Further in\.[^]*Decide/);
+  assert.match(textOf(card), /^-# Anonymous\n## /);
   t.mock.timers.tick(OPEN_MS / 2);
   assert.equal(run.updates.length, 0, 'the first timer has nothing left to close');
   t.mock.timers.tick(OPEN_MS / 2);
-  assert.match(turn.updates[1].embeds[0].toJSON().description, /Further in\.[^]*Too late in there\./);
-  assert.deepEqual(turn.updates[1].components, []);
+  assert.match(textOf(turn.updates[1]), /Further in\.[^]*Too late in there\./);
+  assert.deepEqual(buttonsOf(turn.updates[1]), []);
 });

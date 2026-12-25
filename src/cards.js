@@ -34,6 +34,12 @@ function card(parts, color = BRAND_COLORS.primary) {
   };
 }
 
+/**
+ * Goes next to a card that replaces a message of the older kind: Discord refuses a card while its text or embed is still there.
+ * @param {any} message
+ */
+const clearing = (message) => (message && !message.flags?.has?.(MessageFlags.IsComponentsV2) ? { content: null, embeds: [] } : {});
+
 // The same card with its buttons gone, for a message whose buttons are out of date.
 function withoutButtons(components = []) {
   return components
@@ -44,4 +50,4 @@ function withoutButtons(components = []) {
       : component));
 }
 
-module.exports = { card, divider, row, text, withPicture, withoutButtons };
+module.exports = { card, clearing, divider, row, text, withPicture, withoutButtons };

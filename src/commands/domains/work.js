@@ -1,4 +1,6 @@
 // @ts-check
+const { clearing, row, text } = require('../../cards');
+const { sceneCard } = require('../../games/sceneCard');
 const { getWork, INGREDIENTS, PASTRIES, INTRUDERS, OPEN_MS, TILL_ROUNDS, PACK, RECIPE, PANTRY, COFFEE } = require('../../games/work');
 const { withNotice } = require('../../utils/notice');
 
@@ -19,27 +21,19 @@ const Someone = (index) => `${INTRUDERS[index].name[0].toUpperCase()}${INTRUDERS
 const createWorkCommands = (context) => {
   const {
     SlashCommandBuilder,
-    EmbedBuilder,
     MessageFlags,
-    ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
-    BRAND_COLORS,
   } = context;
   const work = () => context.work || getWork();
 
   const whisper = (interaction, content) => interaction.reply({ content: withNotice(content), flags: MessageFlags.Ephemeral, allowedMentions: NOTHING });
 
-  function message(kind, lines, footer, rows) {
-    const embed = new EmbedBuilder()
-      .setColor(BRAND_COLORS.primary)
-      .setTitle(TITLES[kind])
-      .setDescription(lines.filter(Boolean).join('\n\n'))
-      .setFooter({ text: footer });
-    return { embeds: [embed], components: rows, allowedMentions: NOTHING };
-  }
-
-  const row = (...buttons) => new ActionRowBuilder().addComponents(...buttons);
+  const message = (title, lines, footer = '', rows = []) => sceneCard('work', [
+    text(`## ${title}\n${lines.filter(Boolean).join('\n\n')}`),
+    footer && text(`-# ${footer}`),
+    ...rows,
+  ]);
 
   const rowsOf = (buttons) => Array.from({ length: Math.ceil(buttons.length / 5) }, (_, index) => row(...buttons.slice(index * 5, index * 5 + 5)));
   // Every mark stands right behind the thing it is about, so nobody has to work out what it belongs to.
@@ -127,7 +121,7 @@ const createWorkCommands = (context) => {
     };
     const { lines, rows } = SCREENS[game.kind](game, button);
     return message(
-      game.kind,
+      TITLES[game.kind],
       [rush && '**Rush hour!** The queue goes round the corner, and this shift pays double.', ...lines],
       [rank.title, `a perfect shift pays ${rank.pay * (rush ? 2 : 1)}`, streak > 1 && `${streak} good ones in a row`, `energy ${energy.left}/${energy.max}`].filter(Boolean).join(' · '),
       rows,
@@ -183,12 +177,12 @@ const createWorkCommands = (context) => {
   function ending(userId, result) {
     const { game, expired, pay, balance, counted, promoted, rank, left, nextTitle, rush, streak, bonus } = result;
     const { line, rows } = after(userId, result);
-    if (expired) return message(game.kind, ['You wandered off in the middle of the shift, and somebody else had to finish it.', 'No pay this time.', line], rank.title, rows);
+    if (expired) return message(TITLES[game.kind], ['You wandered off in the middle of the shift, and somebody else had to finish it.', 'No pay this time.', line], rank.title, rows);
     const career = promoted
       ? `**You are now a ${rank.title}.** A perfect shift pays ${rank.pay} from here.`
       : counted && nextTitle && `That was a good shift. ${left} more and you are a ${nextTitle}.`;
     const extra = [rush && 'double for the rush', bonus > 1 && `${Math.round((bonus - 1) * 100)}% extra for ${streak} good shifts in a row`].filter(Boolean).join(', ');
-    return message(game.kind, [ENDINGS[game.kind](game), `**+${pay} 🍞**${extra ? ` (${extra})` : ''} You have ${balance} 🍞.`, career, line], rank.title, rows);
+    return message(TITLES[game.kind], [ENDINGS[game.kind](game), `**+${pay} 🍞**${extra ? ` (${extra})` : ''} You have ${balance} 🍞.`, career, line], rank.title, rows);
   }
 
   /** The last card of the day, with nothing left to press. */
@@ -196,19 +190,15 @@ const createWorkCommands = (context) => {
     const mood = good === shifts
       ? 'Not one bad shift. The boss counts the spoons anyway.'
       : good * 2 >= shifts ? 'You hang up the apron. It stands on its own by now.' : 'You leave through the back door, so nobody asks about today.';
-    const embed = new EmbedBuilder()
-      .setColor(BRAND_COLORS.primary)
-      .setTitle('Day over')
-      .setDescription([
-        mood,
-        `**${shifts} ${shifts === 1 ? 'shift' : 'shifts'}**, ${good} of them good. **+${earned} 🍞** in total, and you have ${balance} 🍞.`,
-        nextTitle && `${left} more good ${left === 1 ? 'shift' : 'shifts'} and you are a ${nextTitle}.`,
-        battery(energy),
-      ].filter(Boolean).join('\n\n'))
-      .setFooter({ text: rank.title });
-    return { embeds: [embed], components: [], allowedMentions: NOTHING };
+    return message('Day over', [
+      mood,
+      `**${shifts} ${shifts === 1 ? 'shift' : 'shifts'}**, ${good} of them good. **+${earned} 🍞** in total, and you have ${balance} 🍞.`,
+      nextTitle && `${left} more good ${left === 1 ? 'shift' : 'shifts'} and you are a ${nextTitle}.`,
+      battery(energy),
+    ], rank.title);
   }
 
+  const redraw = (interaction, payload) => interaction.update(payload.flags ? { ...clearing(interaction.message), ...payload } : payload);
   const show = (userId, result) => (result.done ? ending(userId, result) : screen(userId, result.view));
 
   // After a restart these are lost: "Got it" still hides the order, and a late press closes the shift.
@@ -263,17 +253,18 @@ const createWorkCommands = (context) => {
           const drunk = work().coffee(ownerId);
           if (!drunk.ok) await whisper(interaction, COFFEE_NO[drunk.reason](drunk));
           else {
-            const { line, rows } = after(ownerId, drunk, Boolean(interaction.message?.embeds?.length));
-            const said = `☕ The coffee is terrible and it works. ${line}`;
-            // Under a finished shift there is a card to rewrite, under a refusal only the line.
-            const [embed] = interaction.message?.embeds || [];
-            await interaction.update(embed ? { embeds: [EmbedBuilder.from(embed).setDescription(said)], components: rows } : { content: said, components: rows });
+            // Under a finished shift there is a card to replace, under a refusal only a line.
+            const { flags, embeds } = interaction.message || {};
+            const onCard = Boolean(flags?.has?.(MessageFlags.IsComponentsV2) || embeds?.length);
+            const { line, rows } = after(ownerId, drunk, onCard);
+            const said = `The coffee is terrible and it works. ${line}`;
+            await redraw(interaction, onCard ? message('Coffee break', [`☕ ${said}`], '', rows) : { content: `☕ ${said}`, components: rows });
           }
           return;
         }
         if (shiftId === 'home') {
           const day = work().clockOut(ownerId, Number(action));
-          if (day.ok) await interaction.update(goodbye(day));
+          if (day.ok) await redraw(interaction, goodbye(day));
           else await interaction.deferUpdate();
           return;
         }
@@ -283,12 +274,12 @@ const createWorkCommands = (context) => {
             await refuse(interaction, ownerId, started);
             return;
           }
-          await interaction.update({ content: '', ...screen(ownerId, started.view) });
+          await redraw(interaction, screen(ownerId, started.view));
           watch(interaction, ownerId, started.view);
           return;
         }
         const result = work().act(ownerId, shiftId, action, Number(value));
-        if (result.ok) await interaction.update(show(ownerId, result));
+        if (result.ok) await redraw(interaction, show(ownerId, result));
         else if (result.reason === 'gone') await whisper(interaction, 'That shift is already over.');
         else await interaction.deferUpdate();
       },

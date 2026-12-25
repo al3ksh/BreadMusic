@@ -1,5 +1,7 @@
 // @ts-check
 const { setTimeout: wait } = require('node:timers/promises');
+const { text } = require('../../cards');
+const { sceneCard } = require('../../games/sceneCard');
 const defaultRobbery = require('../../games/robbery');
 const { getTown } = require('../../games/town');
 const { withNotice } = require('../../utils/notice');
@@ -9,9 +11,7 @@ const SUSPENSE_MS = 2500;
 const createRobberyCommands = (context) => {
   const {
     SlashCommandBuilder,
-    EmbedBuilder,
     MessageFlags,
-    BRAND_COLORS,
     robbery = defaultRobbery,
     sleep = wait,
     town = getTown(),
@@ -36,10 +36,9 @@ const createRobberyCommands = (context) => {
   };
   const refusal = (result) => REFUSALS[result.reason](result.until);
 
-  const embed = (description) => new EmbedBuilder().setColor(BRAND_COLORS.primary).setDescription(description);
-  const quiet = { allowedMentions: { parse: [] } };
+  const scene = (words) => sceneCard('rob', [text(words)]);
   const whisper = (interaction, content) =>
-    interaction.reply({ content: withNotice(content), flags: MessageFlags.Ephemeral, ...quiet });
+    interaction.reply({ content: withNotice(content), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 
   const LOCKED = '🔒 Padlock on. It stops the next successful attempt, then it is used up.';
   const PEACE = '🤝 Peace. Nobody here can rob you, prank you or put you in the paper, and you cannot rob or prank them. `/rob peace` again brings you back, after 24 hours at the earliest.';
@@ -67,7 +66,7 @@ const createRobberyCommands = (context) => {
       return `👜 <@${user.id}> is creeping up on <@${target.id}>.\n`
         + `**${chance}%** to get away with up to ${win} 🍞 · **${100 - chance}%** to get caught and pay up to ${risk} 🍞`;
     };
-    await interaction.reply({ embeds: [embed(opening(check))], ...quiet });
+    await interaction.reply(scene(opening(check)));
     // Checked again here: another attempt may have landed while the reply was on its way.
     const result = robbery.rob(guildId, user.id, target.id);
     if (!result.ok) {
@@ -82,7 +81,7 @@ const createRobberyCommands = (context) => {
       });
     }
     await sleep(SUSPENSE_MS);
-    await interaction.editReply({ embeds: [embed(`${opening(result)}\n\n${result.line}`)], ...quiet }).catch(() => {});
+    await interaction.editReply(scene(`${opening(result)}\n\n${result.line}`)).catch(() => {});
   }
 
   return [

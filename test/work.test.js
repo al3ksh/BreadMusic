@@ -13,6 +13,7 @@ process.chdir(tempDir);
 const { createWork, scoreOf, INGREDIENTS, RANKS, REAL_NOTE, REST_MS, ENERGY, OPEN_MS, PATIENCE_MS, BASE_SHARE, PACK, PANTRY, COFFEE, STREAK_MS } = require('../src/games/work');
 const { createWorkCommands } = require('../src/commands/domains/work');
 const { closeDatabases } = require('../src/state/sqliteStore');
+const { buttonsOf, textOf } = require('./helpers/cards');
 
 after(() => {
   closeDatabases();
@@ -296,8 +297,7 @@ function press(customId, userId) {
   });
 }
 
-const textOf = (message) => JSON.stringify(message.embeds[0].toJSON());
-const buttonsOf = (message) => message.components.flatMap((row) => row.toJSON().components);
+const titleOf = (message) => /^## (.*)/.exec(textOf(message))[1];
 
 test('every shift can be played to the end with its buttons, and says nothing it should not', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -323,7 +323,7 @@ test('every shift can be played to the end with its buttons, and says nothing it
     }
     const text = textOf(message);
     assert.ok(!/undefined|NaN|null|\[object|\u2014/.test(text), text);
-    ended.add(message.embeds[0].toJSON().title);
+    ended.add(titleOf(message));
   }
   assert.deepEqual([...ended].sort(), ['Something in the pantry', 'The box', 'The lost recipe', 'The order', 'The oven', 'The till']);
 });
@@ -356,7 +356,7 @@ test('the note goes away by itself, and an abandoned shift closes', async (t) =>
     game.clock.time += REST_MS;
     slash = press('', USER);
     await command.execute(slash);
-  } while (slash.replies[0].embeds[0].toJSON().title !== 'The order');
+  } while (titleOf(slash.replies[0]) !== 'The order');
   assert.match(textOf(slash.replies[0]), /1\. /);
   t.mock.timers.tick(6000);
   assert.equal(slash.updates.length, 1);
@@ -403,9 +403,10 @@ test('one message carries shift after shift, and being tired says until when and
   await command.execute(again);
   assert.match(again.replies[0].content, /dead on your feet/);
   assert.equal(again.replies[0].flags, discord.MessageFlags.Ephemeral);
-  const coffee = Object.assign(press(button('Coffee'), USER), { message: { embeds: [card.embeds[0].toJSON()] } });
+  const coffee = Object.assign(press(button('Coffee'), USER), { message: { flags: new discord.MessageFlagsBitField(card.flags) } });
   await command.handleComponent(coffee);
-  assert.match(textOf(coffee.updates[0]), /terrible and it works/);
+  assert.match(textOf(coffee.updates[0]), /^## Coffee break\n☕ The coffee is terrible and it works/);
+  assert.deepEqual(buttonsOf(coffee.updates[0]).map(({ label }) => label), ['Next shift', 'Clock out']);
   assert.equal(game.money.balance, 500 - COFFEE.price);
   const twice = press(coffee.customId, USER);
   await command.handleComponent(twice);
@@ -432,7 +433,7 @@ test('clocking out sums the day up once, and leaves nothing to press', async (t)
   const out = press(home, USER);
   await command.handleComponent(out);
   assert.match(textOf(out.updates[0]), /\*\*2 shifts\*\*, 0 of them good\. \*\*\+0 🍞\*\*/);
-  assert.deepEqual(out.updates[0].components, []);
+  assert.deepEqual(buttonsOf(out.updates[0]), []);
   const twice = press(home, USER);
   await command.handleComponent(twice);
   assert.deepEqual(twice.updates, []);

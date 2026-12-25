@@ -1,13 +1,10 @@
 // @ts-check
-const path = require('node:path');
-const { ComponentType } = require('discord.js');
-const { card, divider, row, text } = require('../../cards');
+const { clearing, divider, row, text } = require('../../cards');
+const { sceneCard } = require('../../games/sceneCard');
 const { TICKET_PRICE, WEEKLY_LIMIT, HOUSE_STAKE, getLottery } = require('../../games/lottery');
 const { withNotice } = require('../../utils/notice');
 
 const COMPONENT_PREFIX = 'lottery:';
-// Drawn once by scripts/build-lottery-art.js.
-const PICTURE = path.join(__dirname, '../../../assets/lottery.png');
 
 const stamp = (time, style) => `<t:${Math.floor(time / 1000)}:${style}>`;
 const escapeName = (name) => String(name).replace(/[\\*_~`|>[\]()#<@:]/g, '\\$&');
@@ -65,8 +62,7 @@ const createLotteryCommands = (context) => {
     const state = draws().view(userId);
     const results = await Promise.all(state.results.map((result) => resultLine(interaction, result)));
     const won = state.news.map((item) => `**You won ${item.prize} BREAD** in the draw of ${stamp(item.drawAt, 'd')}. It is in your balance.`);
-    const message = card([
-      { type: ComponentType.MediaGallery, items: [{ media: { url: 'attachment://lottery.png' }, description: 'The Bread Lottery: a stage, a glass ball full of numbers and a chest of coins' }] },
+    const payload = sceneCard('lottery', [
       won.length > 0 && text(won.join('\n')),
       text([
         `## ${state.prize} BREAD for one winner`,
@@ -84,11 +80,7 @@ const createLotteryCommands = (context) => {
       text(`-# The house puts ${HOUSE_STAKE} into each pot. Under two players, pot and tickets roll over.`),
       buyRow(userId, state),
     ]);
-    return {
-      // Clearing the rest lets a lottery message from before the picture turn into this one.
-      payload: { ...message, content: null, embeds: [], files: [{ attachment: PICTURE, name: 'lottery.png' }], attachments: [] },
-      newsShown: won.length > 0,
-    };
+    return { payload: { ...clearing(interaction.message), ...payload }, newsShown: won.length > 0 };
   }
 
   async function show(interaction) {

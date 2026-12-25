@@ -14,6 +14,7 @@ const { createRobbery, RULES, LINES } = require('../src/games/robbery');
 const { createRobberyCommands } = require('../src/commands/domains/robbery');
 const { FileStore } = require('../src/state/fileStore');
 const { closeDatabases } = require('../src/state/sqliteStore');
+const { textOf } = require('./helpers/cards');
 
 after(() => {
   closeDatabases();
@@ -235,7 +236,7 @@ test('two /rob at once pay once, and the odds come before the outcome', async ()
   assert.equal(economy.getBalance(robber) + economy.getBalance(victim), 1300);
   assert.equal(economy.getBalance(robber), 400);
   assert.deepEqual(first.calls.map(([kind]) => kind), ['reply', 'edit']);
-  assert.match(first.calls[0][1].embeds[0].data.description, /\*\*57%\*\* to get away with up to 250 .*\*\*43%\*\* to get caught and pay up to 250/);
+  assert.match(textOf(first.calls[0][1]), /\*\*57%\*\* to get away with up to 250 .*\*\*43%\*\* to get caught and pay up to 250/);
   assert.deepEqual(second.calls.map(([kind]) => kind), ['reply', 'delete', 'followUp']);
 });
 

@@ -1,4 +1,7 @@
 // @ts-check
+const { escapeMarkdown } = require('discord.js');
+const { clearing, row, text } = require('../../cards');
+const { sceneCard } = require('../../games/sceneCard');
 const { getCrime, OPEN_MS } = require('../../games/crime');
 const { getPlot } = require('../../games/plot');
 const { getTown } = require('../../games/town');
@@ -27,20 +30,17 @@ const howItWent = ({ wonder, alibi, intended }) => {
 const createCrimeCommands = (context) => {
   const {
     SlashCommandBuilder,
-    EmbedBuilder,
     MessageFlags,
-    ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
-    BRAND_COLORS,
   } = context;
   const crime = () => context.crime || getCrime();
   const town = () => context.town || getTown();
 
   /** Tells the paper, which decides for itself what is worth printing. */
-  function report(interaction, { amount, balance, wonder, text }) {
+  function report(interaction, { amount, balance, wonder, text: line }) {
     const about = { userId: interaction.user.id, name: interaction.member?.displayName || interaction.user.username };
-    town().record(interaction.guildId, { type: 'crime', ...about, amount, miracle: wonder, line: text });
+    town().record(interaction.guildId, { type: 'crime', ...about, amount, miracle: wonder, line });
     if (balance < 0 && balance - amount >= 0) {
       town().record(interaction.guildId, { type: 'debt', ...about, amount: -balance });
       (context.plot || getPlot()).owes(about.userId);
@@ -49,7 +49,7 @@ const createCrimeCommands = (context) => {
 
   const whisper = (interaction, content) => interaction.reply({ content: withNotice(content), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 
-  const told = ({ story, said }) => [story.text, ...said.flatMap(({ label, text }) => [`**→ ${label}**`, text])];
+  const told = ({ story, said }) => [story.text, ...said.flatMap((step) => [`**→ ${step.label}**`, step.text])];
 
   /** The message with a scene that waits for a choice. */
   function open(userId, dealt) {
@@ -58,11 +58,7 @@ const createCrimeCommands = (context) => {
       .setLabel(label)
       .setStyle(ButtonStyle.Secondary));
     const body = [...told(dealt), `-# Decide <t:${Math.floor(dealt.expiresAt / 1000)}:R>`].join('\n\n');
-    return {
-      embeds: [embed(dealt.story, body, dealt.carried)],
-      components: [new ActionRowBuilder().addComponents(...buttons)],
-      allowedMentions: { parse: [] },
-    };
+    return scene(dealt, body, COLORS[dealt.story.kind], row(...buttons));
   }
 
   /** A reply stays editable for 15 minutes, so every scene closes itself with the interaction that opened it. */
@@ -73,12 +69,11 @@ const createCrimeCommands = (context) => {
     }, OPEN_MS).unref?.();
   }
 
-  function embed(story, body, carried) {
-    const built = new EmbedBuilder().setColor(COLORS[story.kind] || BRAND_COLORS.primary).setTitle(story.title).setDescription(body);
-    if (story.by) built.setAuthor({ name: story.by });
-    if (carried.length) built.setFooter({ text: `You carry: ${carried.join(', ')}` });
-    return built;
-  }
+  const scene = ({ story, carried }, body, color, buttons) => sceneCard('crime', [
+    text(`${story.by ? `-# ${escapeMarkdown(story.by)}\n` : ''}## ${story.title}\n${body}`),
+    carried.length > 0 && text(`-# You carry: ${carried.join(', ')}`),
+    buttons,
+  ], color);
 
   function money(result) {
     const { amount, intended, balance } = result;
@@ -94,9 +89,7 @@ const createCrimeCommands = (context) => {
   function ending(result) {
     const lines = result.expired ? [result.text, '-# No money changed hands.'] : [`**→ ${result.label}**`, result.text, money(result)];
     const body = [...told(result), ...lines].join('\n\n');
-    const built = embed(result.story, body, result.carried);
-    if (!result.expired) built.setColor(howItWent(result).color);
-    return { embeds: [built], components: [], allowedMentions: { parse: [] } };
+    return scene(result, body, result.expired ? COLORS[result.story.kind] : howItWent(result).color);
   }
 
   return [
@@ -129,10 +122,10 @@ const createCrimeCommands = (context) => {
         }
         if (!result.next) {
           report(interaction, result);
-          await interaction.update(ending(result));
+          await interaction.update({ ...clearing(interaction.message), ...ending(result) });
           return;
         }
-        await interaction.update(open(ownerId, result));
+        await interaction.update({ ...clearing(interaction.message), ...open(ownerId, result) });
         closeLater(interaction, ownerId, result.dealId);
       },
     },

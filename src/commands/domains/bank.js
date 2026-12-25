@@ -1,4 +1,6 @@
 // @ts-check
+const { clearing, divider, row, text } = require('../../cards');
+const { sceneCard } = require('../../games/sceneCard');
 const defaultBank = require('../../games/bank');
 const { parseAmount } = require('../../games/bets');
 const { withNotice } = require('../../utils/notice');
@@ -9,7 +11,6 @@ const INPUT_ID = 'amount';
 const createBankCommands = (context) => {
   const {
     SlashCommandBuilder,
-    EmbedBuilder,
     MessageFlags,
     ActionRowBuilder,
     ButtonBuilder,
@@ -17,33 +18,29 @@ const createBankCommands = (context) => {
     ModalBuilder,
     TextInputBuilder,
     TextInputStyle,
-    BRAND_COLORS,
     bank = defaultBank,
   } = context;
 
   function panel(userId, note = '') {
     const { hand, saved } = bank.summary(userId);
-    const embed = new EmbedBuilder()
-      .setTitle('Your bank')
-      .setColor(BRAND_COLORS.primary)
-      .setDescription(note || 'What is in the bank is safe from robbers, and from your own crimes. Only what is in hand can be lost or spent.'
-        + (hand < 0 ? '\n\nYou are in debt. Anything you earn or take out of here pays it off first.' : ''))
-      .addFields(
-        { name: 'In hand', value: `**${hand}** 🍞`, inline: true },
-        { name: 'In the bank', value: `**${saved}** 🍞`, inline: true },
-      );
+    const words = note || ('What is in the bank is safe from robbers, and from your own crimes. Only what is in hand can be lost or spent.'
+        + (hand < 0 ? '\n\nYou are in debt. Anything you earn or take out of here pays it off first.' : ''));
     const button = (action, label, available, style) => new ButtonBuilder()
       .setCustomId(`${PREFIX}${action}:${userId}`)
       .setLabel(label)
       .setStyle(style)
       .setDisabled(available <= 0);
-    const row = new ActionRowBuilder().addComponents(
-      button('depositall', 'Deposit all', hand, ButtonStyle.Primary),
-      button('deposit', 'Deposit…', hand, ButtonStyle.Secondary),
-      button('withdrawall', 'Withdraw all', saved, ButtonStyle.Primary),
-      button('withdraw', 'Withdraw…', saved, ButtonStyle.Secondary),
-    );
-    return { embeds: [embed], components: [row] };
+    return sceneCard('bank', [
+      text(`## Your bank\n${words}`),
+      divider(),
+      text(`**In hand** · ${hand} 🍞\n**In the bank** · ${saved} 🍞`),
+      row(
+        button('depositall', 'Deposit all', hand, ButtonStyle.Primary),
+        button('deposit', 'Deposit…', hand, ButtonStyle.Secondary),
+        button('withdrawall', 'Withdraw all', saved, ButtonStyle.Primary),
+        button('withdraw', 'Withdraw…', saved, ButtonStyle.Secondary),
+      ),
+    ]);
   }
 
   function transfer(userId, action, amount) {
@@ -78,7 +75,7 @@ const createBankCommands = (context) => {
 
   async function respond(interaction, userId, action, amount) {
     const { ok, note } = transfer(userId, action, amount);
-    if (ok) await interaction.update(panel(userId, note));
+    if (ok) await interaction.update({ ...clearing(interaction.message), ...panel(userId, note) });
     else await whisper(interaction, note);
   }
 
@@ -107,7 +104,8 @@ const createBankCommands = (context) => {
           }
           note = result.note;
         }
-        await interaction.reply({ ...panel(userId, note), flags: MessageFlags.Ephemeral });
+        const account = panel(userId, note);
+        await interaction.reply({ ...account, flags: account.flags | MessageFlags.Ephemeral });
       },
       async handleComponent(interaction) {
         const [, action, ownerId] = interaction.customId.split(':');

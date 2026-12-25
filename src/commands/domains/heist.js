@@ -1,5 +1,7 @@
 // @ts-check
-const { AttachmentBuilder, escapeMarkdown } = require('discord.js');
+const { AttachmentBuilder, ComponentType, escapeMarkdown } = require('discord.js');
+const { card: textCard, row, text } = require('../../cards');
+const { sceneCard } = require('../../games/sceneCard');
 const defaultHeist = require('../../games/heist');
 const { ROLES, WIRES, PETS, list, tell } = require('../../games/heistStories');
 const { renderHeistPaper: defaultRender } = require('../../games/heistPaperRenderer');
@@ -17,12 +19,9 @@ const PLACES = ['1st', '2nd', '3rd', '4th'];
 const createHeistCommands = (context) => {
   const {
     SlashCommandBuilder,
-    EmbedBuilder,
     MessageFlags,
-    ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
-    BRAND_COLORS,
     heist = defaultHeist,
     renderHeistPaper = defaultRender,
     outfitOf = defaultShop.outfit,
@@ -87,7 +86,6 @@ const createHeistCommands = (context) => {
     ? whisper(interaction, withNotice(REFUSALS[reason](until, stake)))
     : interaction.deferUpdate());
 
-  const row = (...buttons) => new ActionRowBuilder().addComponents(...buttons);
   const rowsOf = (buttons, width) => Array.from({ length: Math.ceil(buttons.length / width) }, (_, index) => row(...buttons.slice(index * width, (index + 1) * width)));
   const make = (id, label, style = ButtonStyle.Secondary, emoji = '') => {
     const button = new ButtonBuilder().setCustomId(`${PREFIX}${id}`).setStyle(style);
@@ -95,10 +93,10 @@ const createHeistCommands = (context) => {
     return emoji ? button.setEmoji(emoji) : button;
   };
 
-  function message(title, lines, components = []) {
-    const embed = new EmbedBuilder().setTitle(title).setColor(BRAND_COLORS.primary).setDescription(lines.filter(Boolean).join('\n\n').slice(0, 4096));
-    return { embeds: [embed], components, ...quiet };
-  }
+  // A card can hold 4000 characters in total.
+  const words = (title, lines) => text(`## ${title}\n${lines.filter(Boolean).join('\n\n')}`.slice(0, 3800));
+  /** Every card after the lobby. It clears the files, so the picture of the lobby is gone once the job starts. */
+  const message = (title, lines, more = [], files = []) => ({ ...textCard([words(title, lines), ...more]), files, attachments: /** @type {any[]} */ ([]) });
 
   // ---- Before it starts -------------------------------------------------------------------
 
@@ -106,14 +104,15 @@ const createHeistCommands = (context) => {
     const bringing = crew.members.map((member) => ({ ...member, pets: heist.company(member) }));
     const roster = bringing.map(({ name, role, pets }) => `${role ? ROLES[role].emoji : '▫️'} ${bold(name)}${pets.map((pet) => ` ${PETS[pet].emoji}`).join('')}`).join('\n');
     const { label: size, stake } = jobOf(crew);
-    return message(`${size} is being planned`, [
-      `The crew leaves ${stamp(crew.closesAt)}, two to eight people, four or five minutes. **Pick a job to join.** It costs **${bread(stake)}**, and you only see them again if you get away. Get caught and a lawyer takes another **${bread(stake * RULES.lawyer)}**, even if that puts you in debt. How much is inside, nobody knows yet.`,
-      Object.values(ROLES).map(({ emoji, label, does }) => `${emoji} **${label}** ${does}`).join('\n'),
-      `Crew (${crew.members.length}/${RULES.maxCrew})\n${roster}`,
-      Object.values(PETS).filter((pet) => bringing.some(({ pets }) => pets.some((id) => PETS[id] === pet)))
-        .map(({ emoji, does }) => `-# ${emoji} in the crew ${does}.`).join('\n'),
-      '-# A few short parts. Each one says what to do next to 👉, and waits until everybody has chosen. No fast fingers needed.',
-    ], [
+    return sceneCard('heist', [
+      words(`${size} is being planned`, [
+        `The crew leaves ${stamp(crew.closesAt)}, two to eight people, four or five minutes. **Pick a job to join.** It costs **${bread(stake)}**, and you only see them again if you get away. Get caught and a lawyer takes another **${bread(stake * RULES.lawyer)}**, even if that puts you in debt. How much is inside, nobody knows yet.`,
+        Object.values(ROLES).map(({ emoji, label, does }) => `${emoji} **${label}** ${does}`).join('\n'),
+        `Crew (${crew.members.length}/${RULES.maxCrew})\n${roster}`,
+        Object.values(PETS).filter((pet) => bringing.some(({ pets }) => pets.some((id) => PETS[id] === pet)))
+          .map(({ emoji, does }) => `-# ${emoji} in the crew ${does}.`).join('\n'),
+        '-# A few short parts. Each one says what to do next to 👉, and waits until everybody has chosen. No fast fingers needed.',
+      ]),
       row(...Object.entries(ROLES).map(([role, { label, emoji }]) => make(`join:${crew.id}:${role}`, label, ButtonStyle.Primary, emoji))),
       row(
         make(`go:${crew.id}`, 'Start now', ButtonStyle.Success),
@@ -266,17 +265,19 @@ const createHeistCommands = (context) => {
       const lawyer = member.waived ? ', and the lawyer was already paid for, in a car park' : member.bill ? `, and owes a lawyer ${bread(member.bill)}` : '';
       return `🔒 ${bold(member.name)} lost ${bread(game.stake)}${lawyer}`;
     };
-    const made = message(`The heist · ${game.target.name}`, [
+    const card = (part, files) => message(`The heist · ${game.target.name}`, [
       game.last.map((event) => tell(event, bold)).join('\n'),
       game.members.map(result).join('\n'),
-    ]);
+    ], [part], files);
+    const headline = `The Daily Crumb: ${paper.headline}`;
     try {
       const image = await renderHeistPaper({ paper, members: printed.map((member) => ({ ...member, bread: outfitOf(member.userId) })) });
-      made.embeds[0].setImage(`attachment://${PAPER}`);
-      return { ...made, files: [new AttachmentBuilder(image, { name: PAPER, description: `The Daily Crumb: ${paper.headline}` })] };
+      const files = [new AttachmentBuilder(image, { name: PAPER, description: headline })];
+      return { payload: card({ type: ComponentType.MediaGallery, items: [{ media: { url: `attachment://${PAPER}` }, description: headline }] }, files), front: { files } };
     } catch (error) {
       console.warn('The Daily Crumb failed to print:', error?.message ?? error);
-      return { ...made, content: `**THE DAILY CRUMB: ${paper.headline}**` };
+      const content = `**THE DAILY CRUMB: ${paper.headline}**`;
+      return { payload: card(text(content)), front: { content } };
     }
   }
 
@@ -336,10 +337,10 @@ const createHeistCommands = (context) => {
     }
     // A paid notice gets the advert box of whichever paper comes out first.
     result.paper.advert = town.nextNotice(guildId) || result.paper.advert;
-    const payload = await ending(result);
+    const { payload, front } = await ending(result);
     await run.showing;
     await put(run, payload, true).catch(() => {});
-    await town.mirrorHeist(client, guildId, channelId, payload);
+    await town.mirrorHeist(client, guildId, channelId, front);
   }
 
   /** After anything that changed the heist: the next alarm clock, and the picture. The money is already settled. */

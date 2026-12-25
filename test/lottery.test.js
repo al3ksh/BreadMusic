@@ -170,7 +170,7 @@ test('the ready picture leads the card, and an old message without one can still
   const [, payload] = sent[0];
   assert.equal(payload.components[0].components[0].items[0].media.url, `attachment://${payload.files[0].name}`);
   assert.ok(fs.existsSync(payload.files[0].attachment));
-  assert.deepEqual([payload.content, payload.embeds, payload.attachments], [null, [], []]);
+  assert.deepEqual(payload.attachments, []);
   assert.deepEqual(payload.allowedMentions, { parse: [] });
   assert.match(words(payload), /450 BREAD for one winner[\s\S]*Your tickets[\s\S]*Last draws/);
 });

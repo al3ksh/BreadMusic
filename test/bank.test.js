@@ -111,7 +111,7 @@ test('the command and its buttons answer only the owner and survive a double pre
 
   const open = fakeInteraction(OWNER, { options: { getString: () => null } });
   await command.execute(open);
-  assert.equal(open.calls[0][1].flags, discord.MessageFlags.Ephemeral);
+  assert.equal(open.calls[0][1].flags, discord.MessageFlags.Ephemeral | discord.MessageFlags.IsComponentsV2);
 
   const stranger = fakeInteraction(OTHER, { customId: `bank:depositall:${OWNER}` });
   await command.handleComponent(stranger);

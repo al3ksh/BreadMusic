@@ -19,6 +19,7 @@ const { howItWent } = require('../src/commands/domains/crime');
 const { createRobbery } = require('../src/games/robbery');
 const { createBank } = require('../src/games/bank');
 const { closeDatabases } = require('../src/state/sqliteStore');
+const { buttonsOf, textOf } = require('./helpers/cards');
 
 after(() => {
   closeDatabases();
@@ -115,10 +116,10 @@ test('the card is private, only its owner can press, and a stale button charges 
   };
   await command.execute({ user: { id: user }, reply: async (payload) => sent.push(['reply', payload]) });
   const [, opened] = sent[0];
-  assert.equal(opened.flags, discord.MessageFlags.Ephemeral);
-  assert.ok(opened.embeds[0].data.description.includes(ATMOSPHERE[0]));
-  assert.match(opened.embeds[0].data.description, /New goods <t:\d+:R>/);
-  const buttons = opened.components[0].toJSON().components;
+  assert.equal(opened.flags, discord.MessageFlags.Ephemeral | discord.MessageFlags.IsComponentsV2);
+  assert.ok(textOf(opened).includes(ATMOSPHERE[0]));
+  assert.match(textOf(opened), /New goods <t:\d+:R>/);
+  const buttons = buttonsOf(opened);
   assert.equal(buttons.length, 3);
   for (const [index, good] of alley.today().entries()) {
     assert.equal(buttons[index].custom_id, `alley:buy:${user}:${good.id}:${good.price}`);
@@ -133,17 +134,17 @@ test('the card is private, only its owner can press, and a stale button charges 
   assert.equal(economy.getBalance(user), 450);
 
   const [, cheap] = await press(`alley:buy:${user}:${good.id}:1`);
-  assert.match(cheap.embeds[0].data.description, /price went up/);
+  assert.match(textOf(cheap), /price went up/);
   assert.equal(economy.getBalance(user), 450);
 
   await press(id);
   const [, again] = await press(id);
-  assert.match(again.embeds[0].data.description, /one already/);
+  assert.match(textOf(again), /one already/);
   assert.equal(economy.getBalance(user), 450 - good.price);
 
   clock.at += DAY;
   const [, late] = await press(id);
-  assert.match(late.embeds[0].data.description, /left at midnight/);
+  assert.match(textOf(late), /left at midnight/);
 });
 
 /** A heist over the same market, with `/crime` helpers as given. */

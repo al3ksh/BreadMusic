@@ -16,6 +16,7 @@ const {
 const { buildHeistPaperSvg, renderHeistPaper } = require('../src/games/heistPaperRenderer');
 const { createHeistCommands } = require('../src/commands/domains/heist');
 const { closeDatabases, flushPendingSaves } = require('../src/state/sqliteStore');
+const { buttonsOf, partsOf, sceneOf, textOf } = require('./helpers/cards');
 
 after(() => {
   closeDatabases();
@@ -526,8 +527,6 @@ function table({ broken = false, mole = true, random = seeded(4), renderHeistPap
   return { ...w, command, slash, click, ring, timers, sent };
 }
 
-const buttonsOf = (payload) => (payload.components || []).flatMap((row) => row.toJSON().components);
-const textOf = (payload) => JSON.stringify([payload.content ?? '', ...(payload.embeds || []).map((embed) => embed.toJSON())]);
 
 test('random crews press everything they see, and every heist ends with a paper and one settlement', async () => {
   const random = seeded(99);
@@ -548,7 +547,11 @@ test('random crews press everything they see, and every heist ends with a paper 
       const card = t.sent.at(-1);
       if (t.game()) kinds.add(t.game().scene.kind);
       const buttons = buttonsOf(card);
-      assert.ok(buttons.length && card.components.length <= 5);
+      assert.ok(buttons.length && partsOf(card).length <= 9);
+      assert.ok(textOf(card).length <= 4000);
+      assert.equal(sceneOf(card), t.game() ? undefined : 'attachment://heist.png', 'the picture belongs to the lobby');
+      assert.equal(card.files.length, t.game() ? 0 : 1);
+      assert.deepEqual(card.attachments, []);
       assert.equal(new Set(buttons.map(({ custom_id }) => custom_id)).size, buttons.length);
       assert.ok(buttons.every(({ custom_id, label, emoji }) => custom_id.length <= 100 && (label || emoji)));
       assert.doesNotMatch(textOf(card), /undefined|NaN|null|\[object|\u2014/);
@@ -569,7 +572,8 @@ test('random crews press everything they see, and every heist ends with a paper 
     await new Promise((done) => setImmediate(done));
     const last = t.sent.at(-1);
     assert.equal(last.files.length, 1);
-    assert.deepEqual(last.components, []);
+    assert.equal(sceneOf(last), `attachment://${last.files[0].name}`);
+    assert.deepEqual(buttonsOf(last), []);
     assert.doesNotMatch(textOf(last), /undefined|NaN/);
     assert.equal(t.timers.size, 0, 'no timer is left behind');
   }
@@ -656,7 +660,7 @@ test('the card always says what to do, who is missing, and who could help', asyn
   while (t.game()) {
     await new Promise((done) => setImmediate(done));
     const { scene, members, parts } = t.game();
-    const text = t.sent.at(-1).embeds[0].toJSON().description;
+    const text = textOf(t.sent.at(-1));
     assert.match(text, new RegExp(`### Part [1-${parts}] of ${parts}: `));
     assert.equal(text.split('👉').length, 2, 'one thing to do');
     if (scene.kind === 'greed') assert.match(text, /waiting for /);
