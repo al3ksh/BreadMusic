@@ -134,4 +134,6 @@ writes to `docs/readme/`:
   screenshots into `.tmp/readme`.
 
 `node web/preview/stats-assets.cjs`, run from the root, renders the `/stats`
-images used by the landing and the README. `docs/readme/flow.svg` is edited by hand.
+images used by the landing and the README. `node web/preview/town-assets.cjs` does the
+same for the town: four pictures for the landing and four more, the market, the auction,
+the shop and an invoice, for the README only. `docs/readme/flow.svg` is edited by hand.

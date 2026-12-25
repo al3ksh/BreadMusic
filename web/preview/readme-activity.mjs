@@ -116,10 +116,10 @@ try {
   mark('karaoke');
   await click(button('Open karaoke'), 500);
   await wait(300);
-  await glide(940, 545, 500);
+  await glide(860, 420, 500);
   await wait(6200);
   mark('back');
-  await click(button('Back to player'), 500);
+  await click(button('Exit karaoke'), 500);
   await glide(720, 520, 500);
   await wait(1100);
   mark('end');
@@ -133,7 +133,7 @@ try {
   });
   await fs.writeFile(path.join(frames, 'list.txt'), `${list.join('\n')}\n`);
   const result = spawnSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', 'list.txt',
-    '-vf', 'fps=20,scale=1200:-2:flags=lanczos', '-c:v', 'libwebp_anim', '-quality', '95', '-compression_level', '4', '-loop', '0', output], { cwd: frames, stdio: 'inherit' });
+    '-vf', 'fps=20,scale=1200:-2:flags=lanczos', '-c:v', 'libwebp_anim', '-quality', '90', '-compression_level', '4', '-loop', '0', output], { cwd: frames, stdio: 'inherit' });
   if (result.status !== 0) throw new Error('ffmpeg failed');
   console.log(`${shots.length} frames, ${((await fs.stat(output)).size / 1e6).toFixed(2)} MB`);
 } finally {

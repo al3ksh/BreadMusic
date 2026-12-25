@@ -85,6 +85,61 @@ never sold and never worth money.
 
 <br>
 
+<table>
+<tr>
+<td width="50%"><img src="web/public/assets/landing-preview/town-bakery.webp" alt="A pixel-art bakery with an oven, full shelves and a croissant in a chef's hat behind the counter"></td>
+<td width="50%"><img src="web/public/assets/landing-preview/town-plot.webp" alt="A plot with a caravan, a yacht on the lawn, a lighthouse, flamingos and a moon on a ladder"></td>
+</tr>
+</table>
+
+### A small town runs on it
+
+Your bakery earns while you are away and earns more while you listen. The money
+goes to a plot of land and things nobody needs, or it goes missing in a heist and
+turns up on the front page.
+
+<details>
+<summary><b>Walk around the town</b>: the paper, the market, the auction and an invoice from a goose</summary>
+
+<br>
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="web/public/assets/landing-preview/town-paper.webp" alt="The Daily Crumb, front page: Goose assaults guard">
+<br><b>/heist</b>: a crew, a plan, and a newspaper that remembers it differently.
+</td>
+<td width="50%" valign="top">
+<img src="web/public/assets/landing-preview/town-card.webp" alt="A player card with a cinnamon roll, its balance, titles, pets and plot">
+<br><b>/balance</b>: your money, your job, your pets and whatever is in your pockets.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/readme/town-market.webp" alt="The Bread Exchange: five companies, their charts and the latest headlines">
+<br><b>/market</b>: five companies that react to headlines like "Vat four has escaped".
+</td>
+<td width="50%" valign="top">
+<img src="docs/readme/town-auction.webp" alt="An auction house selling a wind-up pigeon as lot 16">
+<br><b>The auction</b>: one useless thing every weekend. No returns, no explanations.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/readme/town-shop.webp" alt="Today's shelf in the bread shop: cinnamon roll, space bread and a mouldy slice">
+<br><b>/shop</b>: breads for the runner. They change the look, not the game.
+</td>
+<td width="50%" valign="top">
+<img src="docs/readme/town-invoice.webp" alt="An invoice for eye contact, signed by a goose and stamped Approved by a goose">
+<br><b>/prank</b>: send a friend an invoice. Nobody owes anybody anything.
+</td>
+</tr>
+</table>
+
+</details>
+
+<br>
+
 <img src="docs/readme/runner.webp" alt="The runner game: a loaf of bread jumps to the beat and beats a furious toaster" width="100%">
 
 ### And there is a game in there

@@ -35,7 +35,7 @@ const tracks = songs.map(([id, , title, author, duration], index) => ({
   source: 'youtube', seekable: true, isStream: false, requester: ['alex', 'mika', 'remi', 'mika', 'alex'][index],
 }));
 const status = { connected: true, playing: true, paused: false, voiceChannelId: 'voice-1', voiceChannelName: 'listening room',
-  currentTrack: tracks[0], queueLength: tracks.length - 1, repeatMode: 'off', volume: 60, filters: null, autoplay: true, autoplayRateable: true, autoplayFeedback: 'like', autoplayNext: null,
+  currentTrack: tracks[0], queueLength: tracks.length - 1, repeatMode: 'off', volume: 60, filters: null, likeable: true, liked: true, autoplay: true, autoplayRateable: true, autoplayFeedback: 'like', autoplayNext: null,
   sound: { preset: 'bassboost', eq: [4, 3, 1, 0, 0, 0], speed: 1, pitch: 1 }, voteSkip: null, sessionHistory: [], };
 // Made-up lines timed around the sample position so karaoke has something to follow.
 const syncedLyrics = ['[01:12.00] Turn the room into a chorus', '[01:20.00] Bread keeps everyone in sync', '[01:29.00] Let the next track find us', '[01:37.00] Pass the aux around the circle', '[01:45.00] Every voice gets a line'].join('\n');
@@ -131,8 +131,7 @@ try {
   await activity.locator('.activity-compact-player').screenshot({ path: path.join(assets, 'activity-compact.png') });
   await page.setViewportSize({ width: 1000, height: 560 });
   await page.waitForTimeout(400);
-  await activity.getByRole('button', { name: 'Lyrics', exact: true }).click();
-  await activity.getByRole('button', { name: 'Karaoke', exact: true }).click();
+  await activity.getByRole('button', { name: 'Open karaoke', exact: true }).click();
   await activity.getByText('Bread keeps everyone in sync').first().waitFor();
   await page.waitForTimeout(800);
   if (!activityMobileOnly) await page.screenshot({ path: path.join(assets, 'lyrics.png') });
