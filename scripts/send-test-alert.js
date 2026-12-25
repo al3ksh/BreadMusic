@@ -1,58 +1,36 @@
+// Sends the owner one sample alert, to see that the messages arrive and how they look.
+require('dotenv').config();
+
+const { incidentCard } = require('../src/monitoring/cards');
 
 async function main() {
   const token = process.env.DISCORD_TOKEN;
   if (!token) throw new Error('DISCORD_TOKEN missing');
 
-  const api = 'https://discord.com/api/v10';
-  const headers = {
-    Authorization: `Bot ${token}`,
-    'Content-Type': 'application/json',
-  };
+  const headers = { Authorization: `Bot ${token}`, 'Content-Type': 'application/json' };
+  async function discord(path, body) {
+    const response = await fetch(`https://discord.com/api/v10${path}`, {
+      headers,
+      ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
+    });
+    if (!response.ok) throw new Error(`${path} answered ${response.status}`);
+    return response.json();
+  }
 
   let recipientId = String(process.env.DISCORD_ALERT_DM_USER_ID || '').trim();
   if (!/^\d{17,20}$/.test(recipientId)) {
-    const appRes = await fetch(`${api}/oauth2/applications/@me`, { headers });
-    if (!appRes.ok) throw new Error(`application fetch failed: ${appRes.status}`);
-    const app = await appRes.json();
-    recipientId = app?.team ? String(app.team.owner_user_id ?? app.team.owner?.id ?? '') : String(app?.owner?.id ?? '');
+    const app = await discord('/oauth2/applications/@me');
+    recipientId = String(app?.team ? app.team.owner_user_id : app?.owner?.id ?? '');
   }
-  if (!/^\d{17,20}$/.test(recipientId)) {
-    throw new Error('could not resolve alert DM recipient');
-  }
+  if (!/^\d{17,20}$/.test(recipientId)) throw new Error('could not find out who to write to');
 
-  const channelRes = await fetch(`${api}/users/@me/channels`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ recipient_id: recipientId }),
+  const now = Date.now();
+  const { components, flags } = incidentCard({
+    key: 'lavalink', startedAt: now - 4 * 60_000, endedAt: now, detail: 'This is a test. Nothing broke.', sent: null, times: 1,
   });
-  if (!channelRes.ok) throw new Error(`dm channel failed: ${channelRes.status}`);
-  const channel = await channelRes.json();
-
-  const embed = {
-    title: '\u{1F9EA} Test: Bread monitoring',
-    description: [
-      '**To jest wiadomość testowa systemu alertów.**',
-      '',
-      'Gdy coś będzie trwale niedziałające, dostanisz taki sam embed:',
-      '- \u{1F534} czerwony – awaria (Discord WS / Lavalink / dysk)',
-      '- \u{1F7E0} pomarańczowy – ostrzeżenie (Gemini, autoplay classic działa dalej)',
-      '- \u{1F7E2} zielony – „Resolved" po powrocie usługi',
-      '',
-      'Alerty lecą dopiero po kilku kolejnych błędach i raz na epizod – bez spamu.',
-    ].join('\n'),
-    color: 0xf59e0b,
-    footer: { text: 'Bread monitoring' },
-    timestamp: new Date().toISOString(),
-  };
-
-  const messageRes = await fetch(`${api}/channels/${channel.id}/messages`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ embeds: [embed] }),
-  });
-  if (!messageRes.ok) throw new Error(`message failed: ${messageRes.status}`);
-
-  console.log(`Test alert DM sent to user ${recipientId}.`);
+  const channel = await discord('/users/@me/channels', { recipient_id: recipientId });
+  await discord(`/channels/${channel.id}/messages`, { components, flags });
+  console.log('Test alert sent.');
 }
 
 main().catch((error) => {

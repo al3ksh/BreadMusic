@@ -71,6 +71,7 @@ test('createDmPersona sends structured JSON Gemini request with header, safetySe
   assert.deepEqual(reply, {
     text: 'Run /help in a server, I am just a loaf.',
     picks: [{ title: 'Harder, Better, Faster, Stronger', artist: 'Daft Punk' }],
+    wantsHelp: false,
   });
   assert.equal(
     capturedUrl,
@@ -96,6 +97,26 @@ test('createDmPersona sends structured JSON Gemini request with header, safetySe
   assert.equal(userPayload.message, longMessage.slice(0, 500));
   assert.deepEqual(userPayload.recentRequests, ['Numb - Linkin Park', 'One More Time - Daft Punk']);
   assert.deepEqual(userPayload.nowPlaying, nowPlaying);
+});
+
+test('Gemini gets the last four exchanges, cut short, before the new message', async () => {
+  let body;
+  const persona = createDmPersona({
+    apiKey: 'test-key',
+    fetchImpl: async (_, request) => {
+      body = JSON.parse(request.body);
+      return geminiJsonResponse({ reply: 'Right.', picks: [], wantsHelp: true });
+    },
+  });
+  const history = Array.from({ length: 6 }, (_, index) => ({ message: `${index} ${'x'.repeat(900)}`, reply: `reply ${index} ${'y'.repeat(900)}` }));
+  assert.deepEqual(await persona.reply({ text: 'and now?', history }), { text: 'Right.', picks: [], wantsHelp: true });
+
+  assert.deepEqual(body.contents.map(({ role }) => role), ['user', 'model', 'user', 'model', 'user', 'model', 'user', 'model', 'user']);
+  const said = body.contents.map(({ parts }) => JSON.parse(parts[0].text));
+  assert.match(said[0].message, /^2 x/);
+  assert.match(said[1].reply, /^reply 2/);
+  assert.ok(said.slice(0, -1).every((one) => (one.message ?? one.reply).length <= 300));
+  assert.equal(said.at(-1).message, 'and now?');
 });
 
 test('sanitizePersonaOutput strips mentions, replaces em dashes, rejects URLs, and caps at a word boundary', () => {
@@ -284,6 +305,7 @@ test('createDmPersona opens its own circuit breaker on 429 without affecting aut
   assert.deepEqual(await persona.reply({ text: 'after breaker delay' }), {
     text: 'Back online.',
     picks: [],
+    wantsHelp: false,
   });
   assert.equal(calls, 2);
   assert.equal(getDmPersonaStatus(now).circuitOpen, false);
@@ -304,13 +326,13 @@ test('createDmPersona enforces the per-UTC-day call cap and resets on the next U
     },
   });
 
-  assert.deepEqual(await persona.reply({ text: 'one' }), { text: 'Reply 1', picks: [] });
-  assert.deepEqual(await persona.reply({ text: 'two' }), { text: 'Reply 2', picks: [] });
+  assert.deepEqual(await persona.reply({ text: 'one' }), { text: 'Reply 1', picks: [], wantsHelp: false });
+  assert.deepEqual(await persona.reply({ text: 'two' }), { text: 'Reply 2', picks: [], wantsHelp: false });
   assert.equal(await persona.reply({ text: 'three (capped)' }), null);
   assert.equal(calls, 2);
 
   now = Date.UTC(2026, 9, 17, 0, 0, 1);
-  assert.deepEqual(await persona.reply({ text: 'next UTC day' }), { text: 'Reply 3', picks: [] });
+  assert.deepEqual(await persona.reply({ text: 'next UTC day' }), { text: 'Reply 3', picks: [], wantsHelp: false });
   assert.equal(calls, 3);
 });
 

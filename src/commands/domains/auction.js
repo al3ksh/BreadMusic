@@ -46,8 +46,7 @@ const createAuctionCommands = (context) => {
     {
       data: new SlashCommandBuilder()
         .setName('auction')
-        .setDescription('What is under the hammer this weekend, or when the next lot goes up.')
-        .setDMPermission(false),
+        .setDescription('What is under the hammer this weekend, or when the next lot goes up.'),
       componentPrefix: PREFIX,
       async execute(interaction) {
         const { guildId } = interaction;

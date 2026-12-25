@@ -90,7 +90,6 @@ const createRobberyCommands = (context) => {
       data: new SlashCommandBuilder()
         .setName('rob')
         .setDescription('Light theft. Get away with their BREAD, or get caught and pay them.')
-        .setDMPermission(false)
         .addSubcommand((sub) => sub
           .setName('user')
           .setDescription('Try to rob somebody. If they catch you, you pay them.')

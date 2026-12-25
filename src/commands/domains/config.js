@@ -122,8 +122,7 @@ const createConfigCommands = (context) => {
               ),
           ),
       )
-      .addSubcommand((sub) => sub.setName('reset').setDescription('Restore default settings (dashboard available).'))
-      .setDMPermission(false),
+      .addSubcommand((sub) => sub.setName('reset').setDescription('Restore default settings (dashboard available).')),
     async execute(interaction) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const sub = interaction.options.getSubcommand();

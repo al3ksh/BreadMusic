@@ -12,7 +12,7 @@ process.env.WEB_URL = 'http://localhost:3000';
 
 const { createApiServer } = require('../src/server');
 
-function makeClient({ ready = true, connectedNodes = 1 } = {}) {
+function makeClient({ ready = true, connectedNodes = 1, shard = 0 } = {}) {
   const nodes = new Map();
   for (let index = 0; index < connectedNodes; index += 1) {
     nodes.set(`node-${index}`, { connected: true });
@@ -25,7 +25,7 @@ function makeClient({ ready = true, connectedNodes = 1 } = {}) {
     isReady() {
       return ready;
     },
-    ws: { status: ready ? 0 : 6, ping: 42 },
+    ws: { status: ready ? 0 : 6, ping: 42, shards: new Map([[0, { status: shard }]]) },
     guilds: { cache: new Map() },
     lavalink: {
       nodeManager: { nodes },
@@ -56,6 +56,14 @@ test('healthz reports ready dependencies and security headers', async () => {
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(response.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  });
+});
+
+test('healthz notices a dropped Discord connection, although the client still calls itself ready', async () => {
+  await withServer(makeClient({ shard: 5 }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/healthz`);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).discord.ok, false);
   });
 });
 

@@ -26,6 +26,16 @@ function resolveSearchPrefix(candidate) {
   return YOUTUBE_PREFIX;
 }
 
+/** For a search that no player is waiting for. */
+function findUsableNode(client) {
+  const nodes = client.lavalink?.nodeManager?.nodes;
+  if (!nodes) return null;
+  for (const node of nodes.values()) {
+    if (node.connected) return node;
+  }
+  return nodes.values().next().value ?? null;
+}
+
 function isSpotifyUrl(url) {
   try {
     const { hostname } = new URL(url);
@@ -60,6 +70,7 @@ function isYouTubeHost(hostname = '') {
 
 module.exports = {
   applyPreferredSource,
+  findUsableNode,
   isSpotifyUrl,
   isSupportedUrl,
   isYouTubeHost,

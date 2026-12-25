@@ -146,6 +146,7 @@ const { createMusicControlCommands } = require('./domains/musicControls');
 const { createLibraryCommands } = require('./domains/library');
 const { createConfigCommands } = require('./domains/config');
 const { createSystemCommands } = require('./domains/system');
+const { createHealthCommands } = require('./domains/health');
 const { createBlackjackCommands } = require('./domains/games');
 const { createBalanceCommands } = require('./domains/balance');
 const { createPlotCommands } = require('./domains/plot');
@@ -282,6 +283,7 @@ const commands = [
   ...createLibraryCommands(commandContext),
   ...createConfigCommands(commandContext),
   ...createSystemCommands(commandContext),
+  ...createHealthCommands(commandContext),
   ...createBlackjackCommands(commandContext),
   ...createEconomyCommands(commandContext),
   ...createBalanceCommands(commandContext),
@@ -302,6 +304,16 @@ const commands = [
   ...createArcadeCommands(commandContext),
 ];
 
+// What also works in a private chat with Bread. Everything else needs a server: a voice channel, its settings or
+// the people on it, and Discord only offers it there.
+const DM_COMMANDS = new Set([
+  'help', 'ping', 'health', 'playlist',
+  'balance', 'hourly', 'work', 'crime', 'bakery', 'bank', 'plot', 'shop', 'alley', 'market', 'lottery',
+  'blackjack', 'slots', 'roulette', 'coinflip', 'rps', '8ball', 'roll',
+]);
+for (const { data } of commands) data.setDMPermission(DM_COMMANDS.has(data.name));
+
 module.exports = {
+  DM_COMMANDS,
   commands,
 };

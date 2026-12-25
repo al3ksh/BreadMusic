@@ -83,7 +83,6 @@ const createPrankCommands = (context) => {
     data: new SlashCommandBuilder()
       .setName('prank')
       .setDescription('Harmless jokes on people here. You pay, they put up with it.')
-      .setDMPermission(false)
       .addSubcommand((sub) => sub
         .setName('goose')
         .setDescription(`A rude goose in front of their /balance card for a day. ${PRICES.goose} BREAD.`)

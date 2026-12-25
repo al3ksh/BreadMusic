@@ -316,8 +316,7 @@ const createMusicCommands = (context) => {
   {
     data: new SlashCommandBuilder()
       .setName('stop')
-      .setDescription('Stop playback and clear the queue.')
-      .setDMPermission(false),
+      .setDescription('Stop playback and clear the queue.'),
     async execute(interaction) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const { player, config } = await ensurePlayer(interaction, { requireSameChannel: true });
@@ -356,8 +355,7 @@ const createMusicCommands = (context) => {
   {
     data: new SlashCommandBuilder()
       .setName('leave')
-      .setDescription('Disconnect the bot from the voice channel.')
-      .setDMPermission(false),
+      .setDescription('Disconnect the bot from the voice channel.'),
     async execute(interaction) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       // DJs and moderators can free the bot from anywhere; everyone else has to be listening.

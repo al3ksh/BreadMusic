@@ -31,8 +31,7 @@ const createUtilityCommands = (context) => {
   {
     data: new SlashCommandBuilder()
       .setName('dashboard')
-      .setDescription('Open dashboard for this server.')
-      .setDMPermission(false),
+      .setDescription('Open dashboard for this server.'),
     async execute(interaction) {
       const dashboardUrl = buildDashboardUrl(interaction.guildId, 'settings');
       const botAvatar = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;

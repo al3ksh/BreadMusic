@@ -5,7 +5,7 @@ export default function PrivacyPage() {
     <LegalLayout active="/privacy">
       <div className="max-w-3xl mx-auto rounded-xl border border-border bg-bg-card p-6 sm:p-8">
         <h1 className="text-2xl font-bold mt-2 text-text-primary">Privacy Policy</h1>
-        <p className="text-sm text-text-secondary mt-2">Last updated: 2026-12-24</p>
+        <p className="text-sm text-text-secondary mt-2">Last updated: 2026-12-25</p>
 
         <div className="mt-6 space-y-5 text-sm text-text-secondary leading-relaxed">
           <section>
@@ -27,7 +27,7 @@ export default function PrivacyPage() {
               <li>Leaderboard entries from the game in the Activity, described below.</li>
               <li>Uploaded audio files, original filenames, and technical metadata.</li>
               <li>Messages and attachments briefly fetched for live chat, plus Remote Control content sent to Discord.</li>
-              <li>Direct messages sent to Bread, used only to return the automated help response.</li>
+              <li>Direct messages sent to Bread, used only to answer them, described below.</li>
               <li>Request, error, and security logs that may include timestamps, routes, and IP addresses.</li>
             </ul>
           </section>
@@ -80,6 +80,21 @@ export default function PrivacyPage() {
           </section>
 
           <section>
+            <h2 className="text-base font-semibold text-text-primary">Direct messages to Bread</h2>
+            <p className="mt-2">
+              Bread answers direct messages with the help of Google Gemini. Your message goes there, up to 500
+              characters of it, together with the last few messages of the same conversation and your display
+              name. If you are in a voice channel where Bread is playing, the server and channel name, the current
+              track and the number of listeners go along, and sometimes the tracks you requested most in the last
+              week. Pictures, files and your Discord user ID are not sent.
+            </p>
+            <p className="mt-2">
+              Bread keeps the conversation only in memory and forgets it 15 minutes after your last message.
+              It does not store it. Slash commands you use in a direct message are not sent to Gemini.
+            </p>
+          </section>
+
+          <section>
             <h2 className="text-base font-semibold text-text-primary">Why we process it</h2>
             <p className="mt-2">
               We process data to authenticate users, enforce permissions, provide the requested bot and dashboard
@@ -112,10 +127,10 @@ export default function PrivacyPage() {
             <h2 className="text-base font-semibold text-text-primary">Third-party services</h2>
             <p className="mt-2">
               Bread communicates with Discord for authentication and bot functionality, LRCLIB for lyrics,
-              Deezer for similar music in autoplay, Google Gemini for optional autoplay discovery and ranking, and configured providers such as YouTube,
+              Deezer for similar music in autoplay, Google Gemini for optional autoplay discovery and ranking and for answers to direct messages, and configured providers such as YouTube,
               Spotify, SoundCloud, and Bandcamp for search and playback.
               Deezer receives only an artist and a title. For Gemini autoplay, Bread sends music metadata such as
-              the title, artist and source context. Neither receives Discord IDs or usernames. These providers receive the requests and connection data needed to answer
+              the title, artist and source context. Autoplay sends neither of them Discord IDs or usernames. These providers receive the requests and connection data needed to answer
               them and process data under their own privacy terms. Hosting and reverse-proxy providers may also
               process network and operational data.
             </p>
@@ -126,7 +141,7 @@ export default function PrivacyPage() {
             <p className="mt-2">
               We do not sell personal data or use it for advertising. Data is shared only with providers needed
               to operate Bread, when an authorized server user invokes a feature, or when required by law. Gemini
-              produces music suggestions and rankings only; it does not make decisions about users or access.
+              produces music suggestions, rankings and answers to direct messages; it does not make decisions about users or access.
               Bread does not make decisions that produce legal or similarly significant effects.
             </p>
           </section>

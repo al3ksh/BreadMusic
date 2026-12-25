@@ -11,7 +11,6 @@ const {
 const { Agent } = require('undici');
 // @ts-expect-error lavalink-client publishes ESM-only types for its CommonJS build.
 const { LavalinkManager } = require('lavalink-client');
-const path = require('node:path');
 const { loadConfig } = require('./config');
 const { CommandError } = require('./music/utils');
 const { commands } = require('./commands');
@@ -28,7 +27,7 @@ const { getConfig, listConfigs } = require('./state/guildConfig');
 const { createSelection } = require('./state/searchCache');
 const { deleteInteractionReply } = require('./utils/interactions');
 const { createDmResponder } = require('./utils/dmResponder');
-const { collectTasteHints, createDmPersona, getVoiceContext } = require('./utils/dmPersona');
+const { collectTasteHints, createDmPersona, getDmPersonaStatus, getVoiceContext } = require('./utils/dmPersona');
 const { DM_RECOMMEND_PREFIX, handleDmRecommendButton } = require('./utils/dmRecommendQueue');
 const { createPresenceRotation } = require('./utils/presenceRotation');
 const { QUEUE_BUTTON_PREFIX } = require('./music/queueFormatter');
@@ -65,7 +64,7 @@ const { createNodeRecovery } = require('./music/nodeRecovery');
 const { createPlaybackRecovery } = require('./music/playbackRecovery');
 const { createPlaybackFallback } = require('./music/playbackFallback');
 const { getGeminiStatus } = require('./music/autoplayAi');
-const { createAlertManager, createDmTransport, startMonitoring } = require('./utils/alerts');
+const { createMonitor, setMonitor } = require('./monitoring');
 const {
   CLOSE_LYRICS_BUTTON_PREFIX,
   LyricsUI,
@@ -345,27 +344,10 @@ client.on(Events.MessageCreate, safeEventHandler('DirectMessage', async (message
   await processDirectMessage(message);
 }));
 
-let alertMonitor = null;
-
-function startAlertMonitoring() {
-  if (alertMonitor || !config.alerts?.enabled) return;
-
-  const alerter = createAlertManager({
-    transports: [createDmTransport(client, config.alerts.dmUserId, {
-      logger: (message) => console.log(message),
-    })],
-  });
-
-  alertMonitor = startMonitoring({
-    client,
-    alerter,
-    dataDir: path.join(process.cwd(), 'data'),
-    diskMinBytes: config.alerts.diskMinBytes,
-    rssMaxBytes: config.alerts.rssMaxBytes,
-    getGeminiStatus: () => getGeminiStatus(),
-  });
-  console.log('Alert monitoring started (DM recipient:', config.alerts.dmUserId ? 'configured' : 'application owner', ').');
-}
+const monitor = createMonitor(client, config.alerts, {
+  geminiStatuses: () => [getGeminiStatus(), getDmPersonaStatus()],
+});
+setMonitor(monitor);
 
 client.once(Events.ClientReady, safeEventHandler('ClientReady', async (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
@@ -407,7 +389,7 @@ client.once(Events.ClientReady, safeEventHandler('ClientReady', async (readyClie
     .catch((error) => console.warn('Could not upload emojis:', error.message));
 
   startActivityRotation();
-  startAlertMonitoring();
+  monitor.start().catch((error) => console.warn('[Alerts] Could not start:', error?.message ?? error));
   // On a cold start Lavalink can take longer to come up than the bot does.
   await nodeRecovery.whenReady();
   await restoreTwentyFourSevenPlayers();
@@ -630,6 +612,7 @@ client.lavalink.on('trackStart', safeEventHandler('trackStart', async (player, t
   recordTrackPlayed(player.guildId, track);
   scheduleAutoplayPrefetch(player, track, client);
   listening.start(player, track);
+  monitor.playback.started(player.guildId, track);
   await savePlayerState(player).catch((error) =>
     console.error('Failed to save queue:', error),
   );
@@ -642,6 +625,7 @@ client.lavalink.on('trackStart', safeEventHandler('trackStart', async (player, t
 
 client.lavalink.on('trackEnd', safeEventHandler('trackEnd', async (player, track, payload) => {
   listening.end(player);
+  monitor.playback.ended(player.guildId);
   await savePlayerState(player).catch(() => {});
   broadcastPlayerUpdate(player.guildId);
 }));
@@ -651,6 +635,7 @@ client.lavalink.on('trackError', safeEventHandler('trackError', async (player, t
   console.error(
     `[TrackError] Guild=${player.guildId} track=${track?.info?.title ?? 'unknown'} severity=${exception?.severity ?? 'unknown'} reason=${exception?.message ?? payload?.error ?? 'unknown'}`,
   );
+  monitor.playback.failed(player.guildId, track, exception?.message ?? payload?.error);
   await recoverPlaybackFailure({ player, track, payload, label: 'TrackError' });
 }));
 
@@ -658,6 +643,7 @@ client.lavalink.on('trackStuck', safeEventHandler('trackStuck', async (player, t
   console.warn(
     `[TrackStuck] Guild=${player.guildId} track=${track?.info?.title ?? 'unknown'} threshold=${payload?.thresholdMs ?? 'unknown'}`,
   );
+  monitor.playback.failed(player.guildId, track, 'the song got stuck');
   await recoverPlaybackFailure({
     player,
     track,
@@ -760,8 +746,10 @@ const recoverPlaybackFailure = createPlaybackRecovery({
   isPlayerStopping,
   sendPlaybackError: (player, track, payload) => client.musicUI.sendPlaybackError(player, track, payload),
   findReplacement: ({ player, track }) => playbackFallback.findReplacementTrack({ player, track }),
-  notifyReplacement: (player, track, replacement) =>
-    client.musicUI.sendReplacementNotice(player, track, replacement),
+  notifyReplacement: (player, track, replacement) => {
+    monitor.playback.replaced(player.guildId);
+    return client.musicUI.sendReplacementNotice(player, track, replacement);
+  },
   handleAutoplay: (player, track) => handleAutoplay(player, track, client),
   clearVoiceTrackStatus: (player) => clearVoiceTrackStatus(client, player),
   refreshPlayer: (player) => client.musicUI.refresh(player),
@@ -945,8 +933,7 @@ async function gracefulShutdown(signal) {
   recaps.stop();
   townPapers.stop();
   auctions.stop();
-  alertMonitor?.stop();
-  alertMonitor = null;
+  monitor.stop();
 
   // Docker kills the process 10 seconds after SIGTERM, so everything people saved is written
   // before the slower network teardown, and that teardown gets a deadline of its own.
@@ -995,5 +982,6 @@ process.on('uncaughtException', (error) => {
   console.error('Uncaught Exception:', error);
   const { code } = /** @type {NodeJS.ErrnoException} */ (error);
   if (code === 'ECONNRESET' || code === 'ETIMEDOUT' || code === 'ECONNREFUSED') return;
+  monitor.crashed(error);
   gracefulShutdown('uncaughtException');
 });

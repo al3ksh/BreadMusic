@@ -496,8 +496,7 @@ const createHeistCommands = (context) => {
         .addStringOption((option) => option
           .setName('job')
           .setDescription('The bigger the job, the more it costs to join and the more there is to take.')
-          .addChoices(...Object.entries(JOBS).map(([value, { label, stake }]) => ({ name: `${label}, ${stake.toLocaleString('en-US')} BREAD to join`, value }))))
-        .setDMPermission(false),
+          .addChoices(...Object.entries(JOBS).map(([value, { label, stake }]) => ({ name: `${label}, ${stake.toLocaleString('en-US')} BREAD to join`, value })))),
       componentPrefix: PREFIX,
       async execute(interaction) {
         if (!interaction.guildId) {

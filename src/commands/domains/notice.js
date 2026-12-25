@@ -29,7 +29,6 @@ const createNoticeCommands = (context) => {
     data: new SlashCommandBuilder()
       .setName('notice')
       .setDescription(`Pay ${NOTICE_PRICE} BREAD to put a notice in the next paper.`)
-      .setDMPermission(false)
       .addStringOption((option) => option.setName('template').setDescription('What kind of notice.').setRequired(true)
         .addChoices(...Object.entries(NOTICES).map(([value, { label }]) => ({ name: label, value }))))
       .addUserOption((option) => option.setName('about').setDescription('Yourself, or somebody here who uses Bread. Empty means you.')),

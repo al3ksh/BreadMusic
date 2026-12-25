@@ -2,6 +2,7 @@
 const { tagOrigin } = require('../../music/trackOrigin');
 const { queueRequestedTracks, fitQueueLimit } = require('../../music/queueInsert');
 const library = require('../../music/library');
+const { findUsableNode } = require('../../music/searchUtils');
 const { buildPlaylistCard } = require('../../music/trackCards');
 
 const CREATE_FAILURES = {
@@ -16,15 +17,6 @@ const SHARE_FAILURES = {
   unknown: 'No shared playlist has that code.',
   own: 'That is your own playlist.',
 };
-
-function findUsableNode(client) {
-  const nodes = client.lavalink?.nodeManager?.nodes;
-  if (!nodes) return null;
-  for (const node of nodes.values()) {
-    if (node.connected) return node;
-  }
-  return nodes.values().next().value ?? null;
-}
 
 const createLibraryCommands = (context) => {
   const {

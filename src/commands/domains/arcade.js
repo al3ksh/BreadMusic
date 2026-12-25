@@ -293,6 +293,10 @@ const createArcadeCommands = (context) => {
       }
 
       const opponent = interaction.options.getUser('opponent');
+      if (!interaction.guildId) {
+        await interaction.reply({ content: '⚠️ A duel needs two people, so it only works on a server. `/rps solo` is right here.', flags: MessageFlags.Ephemeral });
+        return;
+      }
       if (!opponent) {
         await interaction.reply({
           content: '⚠️ Pick an opponent in `/rps duel`.',

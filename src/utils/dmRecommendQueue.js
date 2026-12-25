@@ -1,137 +1,165 @@
 // @ts-check
-const {
-  ActionRowBuilder,
-  ButtonBuilder,
-} = require('discord.js');
-const { getSelection: defaultGetSelection, deleteSelection: defaultDeleteSelection } = require('../state/searchCache');
+// The buttons under songs Bread suggests in a private message: queue one, queue all, or keep them in a playlist.
+const { ComponentType, escapeMarkdown } = require('discord.js');
+const { getSelection: defaultGetSelection } = require('../state/searchCache');
 const { getConfig: defaultGetConfig } = require('../state/guildConfig');
-const { applyPreferredSource: defaultApplyPreferredSource } = require('../music/searchUtils');
-const {
-  queueRequestedTracks: defaultQueueRequestedTracks,
-  fitQueueLimit: defaultFitQueueLimit,
-  findQueuedCopy: defaultFindQueuedCopy,
-  describeQueuedCopy: defaultDescribeQueuedCopy,
-} = require('../music/queueInsert');
-const { tagOrigin: defaultTagOrigin } = require('../music/trackOrigin');
+const defaultLibrary = require('../music/library');
+const { applyPreferredSource, findUsableNode } = require('../music/searchUtils');
+const { describeQueuedCopy, findQueuedCopy, fitQueueLimit, queueRequestedTracks } = require('../music/queueInsert');
+const { tagOrigin } = require('../music/trackOrigin');
 const { addManualSeed: defaultAddManualSeed } = require('../music/autoplay');
 const { savePlayerState } = require('../state/queueStore');
-const { findSharedVoiceSession: defaultFindVoiceSession } = require('./dmPersona');
+const { CommandError } = require('./commandError');
+const { findSharedVoiceSession } = require('./dmPersona');
 
 const DM_RECOMMEND_PREFIX = 'dmrec:';
-const DM_RECOMMEND_TTL_MS = 10 * 60 * 1000;
-const MAX_BUTTON_LABEL_LENGTH = 80;
-const QUEUE_FULL = 'Your queue limit is full right now. Let a track finish first.';
+const DM_RECOMMEND_TTL_MS = 30 * 60 * 1000;
+const PLAYLIST_NAME = 'Bread picks';
 
-function formatPickButtonLabel(pick) {
-  const title = String(pick?.title || '').replace(/\s+/g, ' ').trim();
-  const artist = String(pick?.artist || '').replace(/\s+/g, ' ').trim();
-  const raw = artist ? `${title} - ${artist}` : title;
-  if (raw.length <= MAX_BUTTON_LABEL_LENGTH) return raw || 'Recommended track';
-  return `${raw.slice(0, MAX_BUTTON_LABEL_LENGTH - 3).trimEnd()}...`;
+const songs = (count) => `${count} ${count === 1 ? 'song' : 'songs'}`;
+const titles = (picks) => picks.map(({ title }) => `**${escapeMarkdown(title)}**`).join(', ');
+
+/** The card with the used buttons greyed out. */
+function disableUsed(components, isUsed) {
+  return components.map((component) => {
+    const plain = component.toJSON?.() ?? component;
+    const next = { ...plain };
+    if (plain.type === ComponentType.Button) next.disabled = Boolean(plain.disabled) || isUsed(plain.custom_id);
+    if (plain.accessory) [next.accessory] = disableUsed([plain.accessory], isUsed);
+    if (plain.components) next.components = disableUsed(plain.components, isUsed);
+    return next;
+  });
 }
 
-// Rebuilds the DM's button rows with the clicked pick disabled.
-function disableClickedButtonRows(message, clickedCustomId) {
-  return (message?.components ?? []).map((row) => new ActionRowBuilder().addComponents(
-    row.components.map((component) => {
-      const button = ButtonBuilder.from(component);
-      const data = /** @type {{ custom_id?: string, disabled?: boolean }} */ (button.toJSON());
-      return button.setDisabled(Boolean(data.disabled) || data.custom_id === clickedCustomId);
-    }),
-  ));
-}
+/** @param {Record<string, any>} [deps] */
+function createDmRecommendHandler({
+  getSelection = defaultGetSelection,
+  getConfig = defaultGetConfig,
+  library = defaultLibrary,
+  addManualSeed = defaultAddManualSeed,
+  queuePersist = savePlayerState,
+} = {}) {
+  const search = async (source, pick, user, config, fallback) => {
+    const query = applyPreferredSource(`${pick.title} ${pick.artist || ''}`.trim(), config, fallback);
+    const result = await source.search({ query }, user).catch(() => null);
+    return result?.tracks?.[0] ?? null;
+  };
 
-function createDmRecommendHandler(baseDeps = {}) {
-  return async function handleDmRecommendButton(interaction, callDeps = {}) {
-    /** @type {Record<string, any>} */
-    const deps = { ...baseDeps, ...callDeps };
-    const getSelection = deps.getSelection ?? defaultGetSelection;
-    const deleteSelection = deps.deleteSelection ?? defaultDeleteSelection;
-    const findVoiceSession = deps.findVoiceSession ?? defaultFindVoiceSession;
-    const getConfig = deps.getConfig ?? defaultGetConfig;
-    const applyPreferredSource = deps.applyPreferredSource ?? defaultApplyPreferredSource;
-    const fitQueueLimit = deps.fitQueueLimit ?? defaultFitQueueLimit;
-    const queueRequestedTracks = deps.queueRequestedTracks ?? defaultQueueRequestedTracks;
-    const findQueuedCopy = deps.findQueuedCopy ?? defaultFindQueuedCopy;
-    const describeQueuedCopy = deps.describeQueuedCopy ?? defaultDescribeQueuedCopy;
-    const tagOrigin = deps.tagOrigin ?? defaultTagOrigin;
-    const addManualSeed = deps.addManualSeed ?? defaultAddManualSeed;
-    const queuePersist = deps.queuePersist ?? savePlayerState;
-    const client = deps.client ?? interaction.client;
-    const customId = interaction.customId;
+  async function find(source, picks, user, config, client) {
+    const fallback = client.lavalink?.options?.playerOptions?.defaultSearchPlatform;
+    const found = await Promise.all(picks.map((pick) => search(source, pick, user, config, fallback)));
+    const missing = picks.filter((_, index) => !found[index]);
+    if (missing.length === picks.length) throw new CommandError(`Could not find a playable match for ${titles(missing)}.`);
+    return { tracks: found.filter(Boolean), missing };
+  }
 
-    const say = (content) => interaction.reply({ content, allowedMentions: { parse: [] } }).catch(() => {});
-    // Success: grey out the used button, then confirm underneath.
-    const done = async (content) => {
-      await interaction.update({ components: disableClickedButtonRows(interaction.message, customId) }).catch(() => {});
-      await interaction.followUp({ content, allowedMentions: { parse: [] } }).catch(() => {});
-    };
+  async function queue(client, user, picks, broadcast) {
+    // Never joins voice from a DM: only a player already running in the person's own channel counts.
+    const session = findSharedVoiceSession(client, user.id);
+    if (!session?.player) throw new CommandError('Join a voice channel where I am already playing first.');
+    const { player, member } = session;
+    const { guildId } = player;
+    const config = getConfig(guildId);
+    const limits = { userId: user.id, member, config };
+    // Refuses before the search when there is no room at all.
+    fitQueueLimit(player, [{}], limits);
 
-    try {
-      const selectionId = customId.slice(DM_RECOMMEND_PREFIX.length);
-      const selection = getSelection(selectionId);
-      const pick = selection?.tracks?.[0];
-      if (!pick?.title) return say('That suggestion went stale. Ask me for fresh picks.').then(() => false);
+    const { tracks, missing } = await find(player, picks, user, config, client);
+    const copies = tracks.map((track) => ({ track, position: findQueuedCopy(player, track) })).filter(({ position }) => position !== null);
+    const fresh = tracks.filter((track) => !copies.some((copy) => copy.track === track));
+    const notes = copies.map(({ track, position }) => describeQueuedCopy(track, position));
+    if (missing.length) notes.push(`Could not find ${titles(missing)}.`);
+    if (!fresh.length) return notes.join('\n');
 
-      const userId = interaction.user.id;
-      if (selection.userId !== userId) return say('Those picks were baked for someone else.').then(() => false);
-
-      // Never joins voice from a DM: only an existing player in the user's own channel counts.
-      const session = findVoiceSession(client, userId);
-      if (!session?.player) return say('Join a voice channel where I am already playing first.').then(() => false);
-
-      const { player, member } = session;
-      const guildId = player.guildId;
-      const config = getConfig(guildId);
-
-      try {
-        fitQueueLimit(player, [{}], { userId, member, config });
-      } catch (error) {
-        return say(error?.message || QUEUE_FULL).then(() => false);
-      }
-
-      const query = applyPreferredSource(`${pick.title} ${pick.artist || ''}`.trim(), config, client?.lavalink?.options?.playerOptions?.defaultSearchPlatform);
-      const searchResult = await player.search(query, interaction.user).catch(() => null);
-      const track = searchResult?.tracks?.[0];
-      if (!track) return say(`Could not find a playable match for **${pick.title}**.`).then(() => false);
-
-      track.requester ??= interaction.user;
+    const { tracks: fitting, skipped } = fitQueueLimit(player, fresh, limits);
+    for (const track of fitting) {
+      track.requester ??= user;
       tagOrigin(track, 'search');
+      addManualSeed(guildId, track);
+    }
+    await queueRequestedTracks(player, fitting, { fair: config.fairQueue, next: false });
+    if (!player.playing && !player.paused) await player.play();
+    await queuePersist(player);
+    await client.musicUI?.refresh?.(player)?.catch?.(() => {});
+    broadcast?.(guildId);
 
-      const copyPosition = findQueuedCopy(player, track);
-      if (copyPosition !== null) {
-        deleteSelection(selectionId);
-        await done(describeQueuedCopy(track, copyPosition));
-        return true;
-      }
+    const position = player.queue.tracks.indexOf(fitting[0]) + 1;
+    const place = position > 0 ? ` at #${position}` : '';
+    if (skipped) notes.push(`${songs(skipped)} did not fit in your queue limit.`);
+    return [fitting.length === 1
+      ? `Queued **${escapeMarkdown(fitting[0].info?.title || picks[0].title)}**${place}.`
+      : `Queued ${songs(fitting.length)}, the first one${place}.`, ...notes].join('\n');
+  }
 
-      const [toQueue] = fitQueueLimit(player, [track], { userId, member, config }).tracks;
-      if (!toQueue) return say(QUEUE_FULL).then(() => false);
+  async function save(client, user, picks) {
+    const node = findUsableNode(client);
+    if (!node) throw new CommandError('The music server is not reachable right now. Try again in a minute.');
+    const { tracks, missing } = await find(node, picks, user, {}, client);
+    const result = library.getPlaylist(user.id, PLAYLIST_NAME)
+      ? library.addToPlaylist(user.id, PLAYLIST_NAME, tracks)
+      : library.createPlaylist(user.id, PLAYLIST_NAME, tracks);
+    if (!result.ok) {
+      throw new CommandError(result.reason === 'full'
+        ? `**${PLAYLIST_NAME}** is full. Rename it, and the next picks start a new one.`
+        : `You can keep up to ${library.LIBRARY_LIMITS.playlists} playlists, and you have them all.`);
+    }
+    return [
+      result.added
+        ? `Saved ${songs(result.added)} to **${PLAYLIST_NAME}**. Play it on a server with \`/playlist play\`.`
+        : `**${PLAYLIST_NAME}** already has ${picks.length === 1 ? 'it' : 'them'}.`,
+      missing.length && `Could not find ${titles(missing)}.`,
+    ].filter(Boolean).join('\n');
+  }
 
-      addManualSeed(guildId, toQueue);
-      await queueRequestedTracks(player, toQueue, { fair: config.fairQueue, next: false });
-      if (!player.playing && !player.paused) await player.play();
-      await queuePersist(player);
-      await client?.musicUI?.refresh?.(player)?.catch?.(() => {});
-      deps.broadcastPlayerUpdate?.(guildId);
-      deleteSelection(selectionId);
-
-      await done(`Queued **${toQueue.info?.title || pick.title}** at #${player.queue.tracks.indexOf(toQueue) + 1}.`);
-      return true;
-    } catch {
-      await say('Could not queue that pick right now. Try again in a moment.');
+  /** @param {any} interaction @param {{ client?: any, broadcastPlayerUpdate?: (guildId: string) => void }} [context] */
+  return async function handleDmRecommendButton(interaction, { client = interaction.client, broadcastPlayerUpdate } = {}) {
+    await interaction.deferUpdate();
+    const say = (content) => interaction.followUp({ content, allowedMentions: { parse: [] } }).catch(() => {});
+    const [selectionId, what] = interaction.customId.slice(DM_RECOMMEND_PREFIX.length).split(':');
+    const selection = getSelection(selectionId);
+    const { user } = interaction;
+    if (!selection) {
+      await say('Those suggestions went stale. Ask me for fresh ones.');
       return false;
     }
+    if (selection.userId !== user.id) {
+      await say('Those picks were baked for someone else.');
+      return false;
+    }
+
+    /** @type {Set<string>} What was already done with these picks. Two quick clicks both look here. */
+    const used = selection.used ??= new Set();
+    const all = selection.tracks.map((_, index) => String(index));
+    const wanted = what === 'all' ? all.filter((index) => !used.has(index)) : [what];
+    if (wanted.every((one) => used.has(one)) || (what !== 'save' && !wanted.every((one) => selection.tracks[Number(one)]))) return false;
+    wanted.forEach((one) => used.add(one));
+
+    let answer;
+    try {
+      answer = what === 'save'
+        ? await save(client, user, selection.tracks)
+        : await queue(client, user, wanted.map((index) => selection.tracks[Number(index)]), broadcastPlayerUpdate);
+    } catch (error) {
+      wanted.forEach((one) => used.delete(one));
+      const known = error instanceof CommandError;
+      if (!known) console.warn('[DM] Could not use the suggested songs:', error?.message ?? error);
+      await say(known ? error.message : 'That did not work right now. Try again in a moment.');
+      return false;
+    }
+
+    const isUsed = (customId) => {
+      const [, id, one] = String(customId ?? '').split(':');
+      return id === selectionId && (one === 'all' ? all.every((index) => used.has(index)) : used.has(one));
+    };
+    await interaction.editReply({ components: disableUsed(interaction.message.components, isUsed) }).catch(() => {});
+    await say(answer);
+    return true;
   };
 }
-
-const handleDmRecommendButton = createDmRecommendHandler();
 
 module.exports = {
   DM_RECOMMEND_PREFIX,
   DM_RECOMMEND_TTL_MS,
   createDmRecommendHandler,
-  disableClickedButtonRows,
-  formatPickButtonLabel,
+  handleDmRecommendButton: createDmRecommendHandler(),
 };
-module.exports.handleDmRecommendButton = handleDmRecommendButton;
