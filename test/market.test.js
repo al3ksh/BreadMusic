@@ -10,7 +10,7 @@ const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bread-market-'));
 process.chdir(tempDir);
 const market = require('../src/games/market');
 const { createMarketCommands } = require('../src/commands/domains/market');
-const { renderMarketImage } = require('../src/games/marketRenderer');
+const { buildMarketSvg, renderMarketImage } = require('../src/games/marketRenderer');
 const { closeDatabases } = require('../src/state/sqliteStore');
 
 after(() => {
@@ -214,4 +214,13 @@ test('the card renders with headlines and holdings', async () => {
   const image = await renderMarketImage(exchange.view('a'), 'Bread <Enjoyer> & Friends the Third');
   assert.equal(image.subarray(1, 4).toString(), 'PNG');
   if (process.env.ECON_SAMPLES) fs.writeFileSync(path.join(originalCwd, '.shots', 'econ-market-card.png'), image);
+});
+
+test('the card escapes names and puts the trader in their own bread', () => {
+  const { exchange } = setup();
+  const board = exchange.view('a');
+  const svg = buildMarketSvg(board, '<b>Al</b>');
+  assert.match(svg, /&lt;b&gt;Al&lt;\/b&gt;/);
+  assert.doesNotMatch(svg, /undefined|NaN/);
+  assert.notEqual(buildMarketSvg(board, 'Al', 'king'), buildMarketSvg(board, 'Al', 'toast'));
 });

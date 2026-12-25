@@ -1,6 +1,7 @@
 // @ts-check
 const { COMPANIES, SHARE_LIMIT, SELL_FEE, getMarket } = require('../../games/market');
 const defaultRenderer = require('../../games/marketRenderer');
+const { defaultShop } = require('../../games/shop');
 const { withNotice } = require('../../utils/notice');
 
 const IMAGE_NAME = 'bread-market.png';
@@ -13,6 +14,7 @@ const createMarketCommands = (context) => {
     BRAND_COLORS,
     market,
     marketRenderer = defaultRenderer,
+    outfitOf = defaultShop.outfit,
   } = context;
   const exchange = () => market ?? getMarket();
   const choices = COMPANIES.map((company) => ({ name: company.name, value: company.id }));
@@ -59,7 +61,7 @@ const createMarketCommands = (context) => {
     const board = exchange().view(interaction.user.id);
     const content = `📊 Trade with \`/market buy:\` or \`/market sell:\` plus \`shares:\`. New prices <t:${Math.floor(board.nextAt / 1000)}:R>.`;
     try {
-      const image = await marketRenderer.renderMarketImage(board, interaction.user.username);
+      const image = await marketRenderer.renderMarketImage(board, interaction.user.username, outfitOf(interaction.user.id));
       await interaction.editReply({ content, files: [{ attachment: image, name: IMAGE_NAME }], allowedMentions: { parse: [] } });
     } catch (error) {
       console.warn('Market card failed:', error?.message ?? error);

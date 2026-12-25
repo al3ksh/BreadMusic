@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { isSafeArtworkUrl, fetchArtwork } = require('../src/stats/artwork');
+const { ambientOf, isSafeArtworkUrl, fetchArtwork } = require('../src/stats/artwork');
 const { buildCustomId, loadModel, parseCustomId, VIEW_KEYS } = require('../src/stats/panel');
 const { buildView } = require('../src/stats/views');
 
@@ -85,7 +85,7 @@ test('top view shows tracks, artists and resolved requester names', async () => 
   const { svg } = buildView('top', model);
   assert.match(svg, /Song &lt;One&gt;/);
   assert.match(svg, /Live name/);
-  assert.match(svg, /TOP REQUESTERS/);
+  assert.match(svg, /Top requesters/);
 });
 
 test('rhythm view highlights the peak hour and names the time zone', async () => {
@@ -105,7 +105,7 @@ test('rhythm view highlights the peak hour and names the time zone', async () =>
   const { svg, text } = buildView('rhythm', await loadModel({ guild, guildId: 'g', target: null, view: 'rhythm', range: '7d', data }));
   assert.match(svg, /21:00/);
   assert.match(svg, />Fri</);
-  assert.match(svg, /EUROPE\/WARSAW/);
+  assert.match(svg, /Europe\/Warsaw/);
   assert.match(text, /Europe\/Warsaw/);
 });
 
@@ -155,4 +155,19 @@ test('only the member who ran /stats can switch its views', async () => {
   assert.equal(calls[0][0], 'reply');
   assert.match(calls[0][1].content, /yourself/);
   assert.equal(calls[0][1].flags, discord.MessageFlags.Ephemeral);
+});
+
+test('a cover becomes a wash that is neither glaring nor black, and a broken one becomes nothing', async () => {
+  const sharp = require('sharp');
+  const lightOf = async (background) => {
+    const cover = await sharp({ create: { width: 64, height: 64, channels: 3, background } }).jpeg().toBuffer();
+    const wash = await ambientOf(`data:image/jpeg;base64,${cover.toString('base64')}`);
+    assert.match(String(wash), /^data:image\/jpeg;base64,/);
+    const { channels } = await sharp(Buffer.from(String(wash).split(',')[1], 'base64')).stats();
+    return channels.reduce((sum, { mean }) => sum + mean, 0) / channels.length;
+  };
+  assert.ok(await lightOf('#ffffff') < 160);
+  assert.ok(await lightOf('#303030') > 60);
+  assert.equal(await ambientOf(null), null);
+  assert.equal(await ambientOf('data:image/png;base64,bm90IGFuIGltYWdl'), null);
 });

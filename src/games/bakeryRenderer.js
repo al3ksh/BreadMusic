@@ -2,6 +2,7 @@
 const { toPng } = require('./toPng');
 const { UPGRADES } = require('./bakery');
 const { createCanvas, breadRows, mix } = require('./pixelArt');
+const { panel } = require('./pixelPanel');
 
 const WIDTH = 1200;
 const HEIGHT = 720;
@@ -291,12 +292,6 @@ const EFFECT = {
 };
 const NAMES = { oven: 'Oven', shelf: 'Shelf', radio: 'Radio' };
 const BOARD = { y: ROOM.height * CELL, x: 24, gap: 16 };
-
-/** A panel with stepped corners, the way a pixel would round them. */
-function panel(x, y, w, h, fill, stroke) {
-  const shape = (inset) => `M${x + 6 + inset} ${y + inset}H${x + w - 6 - inset}V${y + 6 + inset}H${x + w - inset}V${y + h - 6 - inset}H${x + w - 6 - inset}V${y + h - inset}H${x + 6 + inset}V${y + h - 6 - inset}H${x + inset}V${y + 6 + inset}H${x + 6 + inset}Z`;
-  return `<path d="${shape(0)}" fill="${stroke}"/><path d="${shape(4)}" fill="${fill}"/>`;
-}
 
 function upgradeCard(kind, level, next, x, y, width) {
   const max = UPGRADES[kind].length;

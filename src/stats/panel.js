@@ -2,7 +2,7 @@
 const { AttachmentBuilder } = require('discord.js');
 const { currentMonthKey, getGuildInsights, getMonthInsights, getOriginInsights, getUserInsights } = require('../state/analyticsStore');
 const { getArcadeStats, getGuildArcadeStats } = require('../games/arcadeStats');
-const { attachArtwork } = require('./artwork');
+const { ambientOf, attachArtwork } = require('./artwork');
 const { renderSvg } = require('./card');
 const { VIEWS, buildView, monthLabel } = require('./views');
 
@@ -142,13 +142,15 @@ async function loadModel({ guild, guildId, target, view, range, getBalance, mont
       name: await resolveName(guild, entry.userId, entry.displayName),
       count: entry.count,
     })));
+    const tracks = await data.attachArtwork(insights.topTracks.slice(0, 4));
     return {
       ...base,
       ...playsModel({ ...insights, totalRequests: insights.summary.totalPlays }, isMember),
       monthLabel: monthLabel(monthKey),
       busiestDay: insights.busiestDay,
       busiestDayPlays: insights.busiestDayPlays,
-      tracks: await data.attachArtwork(insights.topTracks.slice(0, 4)),
+      tracks,
+      ambient: await ambientOf(tracks[0]?.art),
       artists: insights.details.topArtists.slice(0, 5),
       requesters,
     };
@@ -174,9 +176,11 @@ async function loadModel({ guild, guildId, target, view, range, getBalance, mont
     const footer = isMember && range === 'all'
       ? `Rankings use the last ${insights.detailedHistoryDays} days of detailed history.`
       : model.historyScoped ? 'Tracks, artists and requesters are all-time.' : `${model.plays} plays in this period.`;
-    return { ...model, tracks, artists: insights.details.topArtists.slice(0, 5), requesters, footer };
+    return { ...model, tracks, ambient: await ambientOf(tracks[0]?.art), artists: insights.details.topArtists.slice(0, 5), requesters, footer };
   }
-  return model;
+  // The other two show no list, but the song on repeat still gives the card its colours.
+  const tracks = await data.attachArtwork(insights.topTracks.slice(0, 1));
+  return { ...model, tracks, ambient: await ambientOf(tracks[0]?.art) };
 }
 
 // Builds the whole reply: image when sharp works, otherwise the same numbers as an embed.

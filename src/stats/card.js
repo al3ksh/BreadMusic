@@ -1,42 +1,27 @@
 // @ts-check
 const { toPng } = require('../games/toPng');
 const { renderBrandMark } = require('../games/brandAssets');
+const { emsOf, escapeXml, fit } = require('../games/plotRenderer');
 
-// Shared frame and drawing helpers for the /stats images (1200x700, Arcade look).
+// Shared frame and drawing helpers for the /stats images: glass panels over a blurred cover, like the Activity.
 const WIDTH = 1200;
 const HEIGHT = 700;
-const LEFT = 46;
-const RIGHT = 1154;
+const LEFT = 40;
+const RIGHT = 1160;
+const TOP = 116;
+const BOTTOM = 644;
+const GAP = 16;
 
 const COLORS = {
-  text: '#f4f2f8',
-  muted: '#8f899e',
-  soft: '#a9a4bb',
-  line: '#302c3f',
-  track: '#1d1b27',
-  tile: '#17151f',
-  tileStroke: '#2a2638',
-  accent: '#8f82eb',
-  good: '#61d59b',
-  bad: '#ff6b6b',
-  gold: '#e9bb63',
+  text: '#fbf9ff',
+  soft: '#d6d0e4',
+  muted: '#aaa3bd',
+  accent: '#a99cff',
+  good: '#6fe0a8',
+  bad: '#ff8080',
+  gold: '#ffc96b',
+  ground: '#0f0d17',
 };
-
-const PALETTE = ['#8f82eb', '#61d59b', '#5fa8ff', '#f06fb0', '#e9bb63', '#ff7a1a', '#3fb4c8', '#ff4e45'];
-
-function escapeXml(value) {
-  return String(value ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&apos;');
-}
-
-function truncate(value, maxLength) {
-  const text = String(value ?? '');
-  return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text;
-}
 
 function percent(share) {
   const value = share * 100;
@@ -47,8 +32,8 @@ function percent(share) {
 function formatCount(value) {
   const number = Number(value) || 0;
   if (Math.abs(number) >= 1_000_000) return `${(number / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
-  if (Math.abs(number) >= 10_000) return `${(number / 1000).toFixed(1).replace(/\.0$/, '')}k`;
-  return String(Math.round(number));
+  if (Math.abs(number) >= 100_000) return `${(number / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+  return new Intl.NumberFormat('en-US').format(Math.round(number));
 }
 
 function formatListened(ms) {
@@ -56,90 +41,120 @@ function formatListened(ms) {
   if (minutes < 60) return `${minutes}m`;
   const hours = Math.floor(minutes / 60);
   if (hours < 48) return `${hours}h ${minutes % 60}m`;
-  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+  const days = Math.floor(hours / 24);
+  return days < 100 ? `${days}d ${hours % 24}h` : `${formatCount(days)}d`;
 }
 
-function tile({ x, y, width, height = 104, label, value, color = COLORS.text }) {
-  return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="18" fill="${COLORS.tile}" stroke="${COLORS.tileStroke}" stroke-width="2"/>
-    <text x="${x + 22}" y="${y + 34}" class="tile-label">${escapeXml(String(label).toUpperCase())}</text>
-    <text x="${x + 22}" y="${y + 82}" class="tile-value" fill="${color}">${escapeXml(value)}</text>`;
+/**
+ * One line of text, cut to `width` pixels in the widest font it can end up in.
+ * @param {number} x
+ * @param {number} y
+ * @param {unknown} value
+ * @param {{ size?: number, weight?: number, color?: string, align?: 'start' | 'middle' | 'end', width?: number }} [options]
+ */
+function words(x, y, value, { size = 20, weight = 600, color = COLORS.text, align = 'start', width = 0 } = {}) {
+  const shown = width ? fit(value, width / size) : String(value ?? '');
+  return `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${color}" text-anchor="${align}">${escapeXml(shown)}</text>`;
 }
 
-// Four tiles spread across the full content width.
-function tileRow(tiles, y = 128) {
-  const gap = 20;
-  const width = (RIGHT - LEFT - gap * (tiles.length - 1)) / tiles.length;
-  return tiles.map((entry, index) => tile({ ...entry, x: LEFT + index * (width + gap), y, width })).join('');
+/** The same, at the largest of the sizes down to `least` at which nothing has to be cut. */
+function wordsThatFit(x, y, value, { size, least, width, ...rest }) {
+  const fitting = Math.floor(width / Math.max(0.1, emsOf(String(value ?? ''))));
+  return words(x, y, value, { ...rest, width, size: Math.max(least, Math.min(size, fitting)) });
 }
 
-function sectionLabel(x, y, text, anchor = 'start') {
-  return `<text x="${x}" y="${y}" text-anchor="${anchor}" class="section">${escapeXml(String(text).toUpperCase())}</text>`;
+/** Up to `most` lines, the last one cut if there is more to say. Returns the drawing and how many lines it took. */
+function paragraph(x, y, value, { size, width, most = 2, step = size * 1.2, ...rest }) {
+  const lines = [''];
+  for (const word of String(value ?? '').split(/\s+/)) {
+    const longer = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${word}` : word;
+    if (lines[lines.length - 1] && lines.length < most && emsOf(longer) > width / size) lines.push(word);
+    else lines[lines.length - 1] = longer;
+  }
+  return { svg: lines.map((line, index) => words(x, y + index * step, line, { size, width, ...rest })).join(''), lines: lines.length };
 }
 
-function bar({ x, y, width, share, color, height = 8 }) {
-  const filled = share > 0 ? Math.max(height, Math.round(width * Math.min(1, share))) : 0;
-  return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${height / 2}" fill="${COLORS.track}"/>
-    ${filled ? `<rect x="${x}" y="${y}" width="${filled}" height="${height}" rx="${height / 2}" fill="${color}"/>` : ''}`;
+/** A sheet of glass. What is behind it is blurred already, so a little white is all it takes. */
+function glass(x, y, width, height, radius = 26) {
+  return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${radius}" fill="#1a1626" fill-opacity="0.42"/>
+    <rect x="${x + 0.75}" y="${y + 0.75}" width="${width - 1.5}" height="${height - 1.5}" rx="${radius - 0.75}" fill="url(#pane)" stroke="url(#edge)" stroke-width="1.5"/>`;
 }
 
-// Vertical bars with labels underneath; the highlighted index gets the accent colour.
-function columnChart({ x, y, width, height, values, labels, highlight = -1, color = COLORS.accent, showValues = true, labelEvery = 1 }) {
-  const max = Math.max(1, ...values);
-  const slot = width / values.length;
-  const barWidth = Math.max(6, Math.min(56, slot * 0.66));
-  const baseline = y + height;
-  return values.map((value, index) => {
-    const barHeight = value > 0 ? Math.max(6, Math.round((value / max) * (height - 28))) : 3;
-    const cx = x + slot * index + slot / 2;
-    const fill = index === highlight ? COLORS.gold : value > 0 ? color : COLORS.track;
-    const label = index % labelEvery === 0 && labels[index]
-      ? `<text x="${cx.toFixed(1)}" y="${baseline + 28}" text-anchor="middle" class="axis">${escapeXml(labels[index])}</text>`
-      : '';
-    const count = showValues && value > 0
-      ? `<text x="${cx.toFixed(1)}" y="${baseline - barHeight - 8}" text-anchor="middle" class="axis-value">${escapeXml(formatCount(value))}</text>`
-      : '';
-    return `<rect x="${(cx - barWidth / 2).toFixed(1)}" y="${baseline - barHeight}" width="${barWidth.toFixed(1)}" height="${barHeight}" rx="${Math.min(8, barWidth / 3).toFixed(1)}" fill="${fill}"/>${count}${label}`;
+/** A number with what it counts under it. */
+function figure(x, y, label, value, { size = 40, width = 200, color = COLORS.text } = {}) {
+  return `${wordsThatFit(x, y, value, { size, least: 20, width, weight: 800, color })}${words(x, y + 30, label, { size: 17, color: COLORS.muted, width })}`;
+}
+
+/** Panes side by side, one figure in each. */
+function figureRow(figures, { x = LEFT, y = TOP, width = RIGHT - LEFT, height = 112 } = {}) {
+  const each = (width - GAP * (figures.length - 1)) / figures.length;
+  // One size for the whole row, set by whoever needs the most room.
+  const size = Math.min(40, ...figures.map((entry) => Math.floor((each - 40) / Math.max(1, emsOf(entry.value)))));
+  return figures.map((entry, index) => {
+    const left = x + index * (each + GAP);
+    return glass(left, y, each, height) + figure(left + 22, y + 56, entry.label, entry.value, { size, width: each - 36, color: entry.color });
   }).join('');
 }
 
-function frame({ eyebrow, title, scope, subject, body, footer, defs = '' }) {
+/** A cover with round corners, or a quiet stand-in with a note on it. */
+function cover(id, x, y, size, art, radius = Math.round(size * 0.12)) {
+  const clip = `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${radius}"/></clipPath>`;
+  if (art) return `${clip}<image x="${x}" y="${y}" width="${size}" height="${size}" href="${art}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/>`;
+  const unit = size / 24;
+  return `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${radius}" fill="#ffffff" fill-opacity="0.1"/>
+    <path transform="translate(${x} ${y}) scale(${unit})" d="M9.5 16.2V7.6l7-1.6v8.6" fill="none" stroke="${COLORS.soft}" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${x + 7.9 * unit}" cy="${y + 16.2 * unit}" r="${1.9 * unit}" fill="${COLORS.soft}"/><circle cx="${x + 14.9 * unit}" cy="${y + 14.6 * unit}" r="${1.9 * unit}" fill="${COLORS.soft}"/>`;
+}
+
+function bar({ x, y, width, share, color = COLORS.accent, height = 6 }) {
+  const filled = share > 0 ? Math.max(height, Math.round(width * Math.min(1, share))) : 0;
+  return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${height / 2}" fill="#ffffff" fill-opacity="0.1"/>
+    ${filled ? `<rect x="${x}" y="${y}" width="${filled}" height="${height}" rx="${height / 2}" fill="${color}"/>` : ''}`;
+}
+
+/** Round-ended columns with labels underneath; the best one is gold. */
+function columnChart({ x, y, width, height, values, labels, highlight = -1, most = 34 }) {
+  const max = Math.max(1, ...values);
+  const slot = width / values.length;
+  const wide = Math.min(most, slot * 0.6);
+  const base = y + height - 32;
+  return values.map((value, index) => {
+    const middle = Math.round(x + slot * index + slot / 2);
+    const tall = value > 0 ? Math.max(wide, Math.round((value / max) * (height - 66))) : 6;
+    const best = index === highlight;
+    return `<rect x="${(middle - wide / 2).toFixed(1)}" y="${base - tall}" width="${wide.toFixed(1)}" height="${tall}" rx="${Math.min(wide, tall) / 2}" fill="${best ? COLORS.gold : value > 0 ? COLORS.accent : '#ffffff'}"${value > 0 ? '' : ' fill-opacity="0.14"'}/>
+      ${value > 0 ? words(middle, base - tall - 11, formatCount(value), { size: 17, weight: 700, align: 'middle', color: best ? COLORS.gold : COLORS.soft }) : ''}
+      ${words(middle, base + 30, labels[index], { size: 17, align: 'middle', color: best ? COLORS.text : COLORS.muted })}`;
+  }).join('');
+}
+
+/**
+ * @param {{ eyebrow: string, title: string, scope: string, subject: string, body: string, footer?: string, ambient?: string | null, tint?: string }} parts
+ * `ambient` is a small blurred cover to stretch over the whole card; without one there is a soft light of the `tint`.
+ */
+function frame({ eyebrow, title, scope, subject, body, footer = '', ambient = null, tint = '#6c5fd0' }) {
+  const behind = ambient
+    ? `<image width="${WIDTH}" height="${HEIGHT}" href="${ambient}" preserveAspectRatio="none"/><rect width="${WIDTH}" height="${HEIGHT}" fill="url(#shade)"/>`
+    : `<rect width="${WIDTH}" height="${HEIGHT}" fill="url(#lightA)"/><rect width="${WIDTH}" height="${HEIGHT}" fill="url(#lightB)"/>`;
   return `<svg width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <clipPath id="brandLogoClip"><circle cx="58" cy="54" r="24"/></clipPath>
-      <linearGradient id="surface" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b1926"/><stop offset="0.55" stop-color="#111116"/><stop offset="1" stop-color="#17151f"/></linearGradient>
-      ${defs}
-      <style>
-        text { font-family: Inter, Arial, DejaVu Sans, sans-serif; }
-        .eyebrow { font-size: 18px; font-weight: 700; letter-spacing: 2px; fill: ${COLORS.soft}; }
-        .title { font-size: 34px; font-weight: 800; fill: ${COLORS.text}; }
-        .detail { font-size: 17px; font-weight: 500; fill: ${COLORS.muted}; }
-        .section { font-size: 16px; font-weight: 750; letter-spacing: 2.5px; fill: ${COLORS.soft}; }
-        .tile-label { font-size: 15px; font-weight: 750; letter-spacing: 2px; fill: ${COLORS.muted}; }
-        .tile-value { font-size: 38px; font-weight: 850; }
-        .axis { font-size: 15px; font-weight: 600; fill: ${COLORS.muted}; }
-        .axis-value { font-size: 14px; font-weight: 700; fill: ${COLORS.soft}; }
-        .row-label { font-size: 23px; font-weight: 750; fill: ${COLORS.text}; }
-        .row-small { font-size: 19px; font-weight: 700; fill: ${COLORS.text}; }
-        .row-sub { font-size: 17px; font-weight: 500; fill: ${COLORS.muted}; }
-        .row-value { font-size: 23px; font-weight: 850; fill: ${COLORS.text}; }
-        .row-count { font-size: 18px; font-weight: 600; fill: ${COLORS.muted}; }
-        .donut-value { font-size: 64px; font-weight: 850; fill: ${COLORS.text}; }
-        .donut-label { font-size: 17px; font-weight: 750; letter-spacing: 3px; fill: ${COLORS.muted}; }
-        .top { font-size: 20px; font-weight: 750; }
-        .empty { font-size: 24px; font-weight: 700; fill: ${COLORS.muted}; }
-      </style>
+      <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${COLORS.ground}" stop-opacity="0.5"/><stop offset="1" stop-color="${COLORS.ground}" stop-opacity="0.74"/></linearGradient>
+      <linearGradient id="pane" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.13"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.04"/></linearGradient>
+      <linearGradient id="edge" x1="0" y1="0" x2="0.7" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.3"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0.08"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.16"/></linearGradient>
+      <radialGradient id="lightA" cx="0.12" cy="0" r="0.95"><stop offset="0" stop-color="${tint}" stop-opacity="0.48"/><stop offset="1" stop-color="${tint}" stop-opacity="0"/></radialGradient>
+      <radialGradient id="lightB" cx="1" cy="1" r="0.75"><stop offset="0" stop-color="#c06a8c" stop-opacity="0.36"/><stop offset="1" stop-color="#c06a8c" stop-opacity="0"/></radialGradient>
     </defs>
-    <rect width="${WIDTH}" height="${HEIGHT}" rx="28" fill="#0c0c10"/>
-    <rect x="2" y="2" width="1196" height="696" rx="26" fill="url(#surface)" stroke="${COLORS.line}" stroke-width="2"/>
+    <style>text { font-family: Inter, Arial, DejaVu Sans, sans-serif; }</style>
+    <rect width="${WIDTH}" height="${HEIGHT}" fill="${COLORS.ground}"/>
+    ${behind}
     ${renderBrandMark()}
-    <text x="96" y="47" class="eyebrow">${escapeXml(String(eyebrow).toUpperCase())}</text>
-    <text x="96" y="76" class="title">${escapeXml(title)}</text>
-    <text x="${RIGHT}" y="49" text-anchor="end" class="eyebrow">${escapeXml(scope)}</text>
-    <text x="${RIGHT}" y="78" text-anchor="end" class="title">${escapeXml(truncate(subject, 24))}</text>
-    <line x1="${LEFT}" y1="102" x2="${RIGHT}" y2="102" stroke="${COLORS.line}" stroke-width="2"/>
+    ${words(98, 44, eyebrow, { size: 19, color: COLORS.soft })}
+    ${words(98, 80, title, { size: 36, weight: 800, width: 620 })}
+    ${words(RIGHT, 44, scope, { size: 19, color: COLORS.soft, align: 'end' })}
+    ${wordsThatFit(RIGHT, 80, subject, { size: 30, least: 22, weight: 800, width: 440, align: 'end' })}
     ${body}
-    <line x1="${LEFT}" y1="626" x2="${RIGHT}" y2="626" stroke="${COLORS.line}" stroke-width="2"/>
-    <text x="600" y="662" text-anchor="middle" class="detail">${escapeXml(truncate(footer, 110))}</text>
+    ${footer ? words(WIDTH / 2, 679, footer, { size: 18, weight: 500, color: COLORS.soft, align: 'middle', width: 1100 }) : ''}
   </svg>`;
 }
 
@@ -148,21 +163,6 @@ async function renderSvg(svg) {
 }
 
 module.exports = {
-  COLORS,
-  HEIGHT,
-  LEFT,
-  PALETTE,
-  RIGHT,
-  WIDTH,
-  bar,
-  columnChart,
-  escapeXml,
-  formatCount,
-  formatListened,
-  frame,
-  percent,
-  renderSvg,
-  sectionLabel,
-  tileRow,
-  truncate,
+  BOTTOM, COLORS, GAP, HEIGHT, LEFT, RIGHT, TOP, WIDTH,
+  bar, columnChart, cover, escapeXml, figure, figureRow, formatCount, formatListened, frame, glass, paragraph, percent, renderSvg, words, wordsThatFit,
 };

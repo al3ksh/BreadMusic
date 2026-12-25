@@ -1,96 +1,136 @@
 // @ts-check
-// The shop's image cards, in the same look as the arcade ones. Breads are drawn square by square.
+// The shop's pictures: a shop front with three breads behind glass, and one bread on its own.
 const { toPng } = require('./toPng');
-const { renderBrandMark } = require('./brandAssets');
-const { PALETTE } = require('./breadArt');
+const { createCanvas, mix } = require('./pixelArt');
+const { canSpell, textWidth, write } = require('./pixelText');
+const { panel } = require('./pixelPanel');
+const { amount, emsOf, escapeXml, fit } = require('./plotRenderer');
 
-const WIDTH = 1200;
-const HEIGHT = 700;
-const OUTLINE = '#0b0a12';
+const CELL = 6;
+const ROOM = { width: 200, height: 117 };
+const WIDTH = ROOM.width * CELL;
+const HEIGHT = ROOM.height * CELL;
+const INK = '#1c1220';
+const WOOD = { dark: '#5a3423', mid: '#7d4b30', light: '#a56a42', edge: '#c98a57' };
+const GOLD = '#ffd84d';
+/** What the light in a case says about the price before anybody reads it. */
+const RARITY = { common: '#c9b8a8', uncommon: '#7be0a5', rare: '#8fd0ff', legendary: '#ffd84d' };
+const glowOf = (bread) => RARITY[bread.rarity] || RARITY.common;
 
-function escapeXml(value) {
-  return String(value ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&apos;');
+const STYLE = `<style>
+      text { font-family: Inter, Arial, DejaVu Sans, sans-serif; }
+      .name { font-weight: 800; fill: #fff8e8; }
+      .rarity { font-size: 18px; font-weight: 700; letter-spacing: 2px; }
+      .price { font-weight: 800; fill: #ffd84d; }
+      .was { font-size: 19px; font-weight: 600; fill: #a99bb5; text-decoration: line-through; }
+      .line { font-weight: 600; fill: #f0e4d8; }
+      .small { font-size: 19px; font-weight: 600; fill: #d8c4c0; }
+      .sign { font-size: 34px; font-weight: 800; fill: #ffe9b8; }
+    </style>`;
+
+/** The wall, a striped awning over it, the sign, and the counter along the bottom. */
+function drawShop(c, title) {
+  const { width, height } = ROOM;
+  c.rect(0, 0, width, height, '#4a3050');
+  for (let x = 0; x < width; x += 12) c.rect(x, 0, 6, height, '#50355a');
+  for (let y = 21; y < 96; y += 12) for (let x = (y % 24 === 21 ? 3 : 9); x < width; x += 12) c.rect(x, y, 1, 2, '#6b4a74');
+  for (let x = 0; x < width; x += 10) {
+    const [top, low] = x % 20 ? ['#fff6ea', '#e0ccc8'] : ['#e0574f', '#a83a44'];
+    c.rect(x, 0, 10, 14, top);
+    c.rect(x, 11, 10, 3, low);
+    c.rect(x + 1, 14, 8, 2, low);
+    c.rect(x + 1, 16, 8, 1, INK);
+    c.rect(x, 14, 1, 2, INK);
+    c.rect(x + 9, 14, 1, 2, INK);
+  }
+  c.rect(0, 17, width, 2, '#33203a');
+  // The sign hangs in front of the awning.
+  const spelled = canSpell(title) && textWidth(title) <= 150;
+  const wide = Math.max(76, (spelled ? textWidth(title) : Math.ceil((emsOf(title) * 34) / CELL)) + 16);
+  const left = Math.round((width - wide) / 2);
+  c.box(left, 2, wide, 13, WOOD.dark, INK);
+  c.rect(left + 1, 3, wide - 2, 1, WOOD.edge);
+  for (const x of [left + 3, left + wide - 5]) c.rect(x, 8, 2, 2, GOLD);
+  if (spelled) write(c, title, 100, 5, { align: 'middle', color: '#ffe9b8', shade: INK });
+  c.rect(0, 105, width, 12, WOOD.mid);
+  c.rect(0, 104, width, 1, INK);
+  c.rect(0, 105, width, 1, WOOD.edge);
+  return spelled ? '' : `<text x="600" y="66" text-anchor="middle" class="sign">${escapeXml(title)}</text>`;
 }
 
-// Cuts by rough width in ems, not by letters: a name made of W's is twice as wide as most.
-function fit(value, maxEm) {
-  const letters = [...String(value ?? '')];
-  const widthOf = (letter) => {
-    if (/[ilIjtf.,:;'!| ]/.test(letter)) return 0.35;
-    if (/[a-z0-9]/.test(letter) && !/[mw]/.test(letter)) return 0.58;
-    return /[A-LN-VX-Z]/.test(letter) ? 0.72 : 1;
-  };
-  let used = 0;
-  const end = letters.findIndex((letter) => (used += widthOf(letter)) > maxEm);
-  return end === -1 ? letters.join('') : `${letters.slice(0, Math.max(0, end - 1)).join('')}...`;
+/** A glass case with a light of its own. */
+function drawCase(c, x, y, w, h) {
+  c.box(x, y, w, h, WOOD.light, INK);
+  c.rect(x + 1, y + 1, w - 2, 1, WOOD.edge);
+  c.box(x + 2, y + 2, w - 4, h - 4, '#2a1b38', INK);
+  c.fade(x + 3, y + 3, w - 6, h - 6, ['#3d2750', '#2a1b38']);
 }
 
-const amount = (value) => new Intl.NumberFormat('en-US').format(value);
+/** A bread with a dark line round it, standing on a cushion the colour of its rarity. */
+function drawBread(c, bread, middle, floor, scale) {
+  const wide = 12 * scale;
+  const x = Math.round(middle - wide / 2);
+  const y = floor - bread.rows.length * scale;
+  const light = glowOf(bread);
+  c.glow(middle, y + 6 * scale, 9 * scale, light, 0.5);
+  c.box(x - 2, floor, wide + 4, 4, mix(light, '#5a2a55', 0.45), INK);
+  c.rect(x - 1, floor + 1, wide + 2, 1, mix(light, '#ffffff', 0.25));
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) c.sprite(x + dx, y + dy, bread.rows, { scale, tint: () => INK });
+  c.sprite(x, y, bread.rows, { scale });
+}
 
-/** A bread with the dark line round it that the runner gives it. */
-function breadSvg(bread, x, y, scale) {
-  const solid = (column, row) => (bread.rows[row]?.[column] ?? '.') !== '.';
-  let squares = '';
-  for (let row = -1; row <= bread.rows.length; row += 1) {
-    for (let column = -1; column <= bread.rows[0].length; column += 1) {
-      let fill = null;
-      if (solid(column, row)) fill = PALETTE[bread.rows[row][column]];
-      else if (solid(column - 1, row) || solid(column + 1, row) || solid(column, row - 1) || solid(column, row + 1)) fill = OUTLINE;
-      if (fill) squares += `<rect x="${x + column * scale}" y="${y + row * scale}" width="${scale}" height="${scale}" fill="${fill}"/>`;
+/** Two streaks across the pane. */
+function drawShine(c, x, y) {
+  for (let step = 0; step < 9; step += 1) {
+    for (const [offset, wide] of [[0, 2], [5, 1]]) {
+      for (let cell = 0; cell < wide; cell += 1) {
+        const at = [x + 9 - step + offset + cell, y + step];
+        c.dot(at[0], at[1], mix(c.at(at[0], at[1]) || '#2a1b38', '#ffffff', 0.35));
+      }
     }
   }
-  return `<g shape-rendering="crispEdges">${squares}</g>`;
 }
 
-function frame(title, detail, body, footer) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">
-    <defs>
-      <clipPath id="brandLogoClip"><circle cx="58" cy="54" r="24"/></clipPath>
-      <linearGradient id="surface" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#1b1926"/><stop offset="0.55" stop-color="#111116"/><stop offset="1" stop-color="#17151f"/>
-      </linearGradient>
-    </defs>
-    <style>
-      text { font-family: Inter, Arial, DejaVu Sans, sans-serif; fill: #f4f2f8; }
-      .eyebrow { font-size: 18px; font-weight: 700; letter-spacing: 2px; fill: #a9a4bb; }
-      .title { font-size: 34px; font-weight: 800; }
-      .detail { font-size: 20px; fill: #aaa5b6; }
-      .name { font-size: 28px; font-weight: 800; }
-      .price { font-size: 30px; font-weight: 800; fill: #e9bb63; }
-      .was { font-size: 20px; fill: #7f7a8e; text-decoration: line-through; }
-    </style>
-    <rect width="${WIDTH}" height="${HEIGHT}" fill="#0c0c10"/>
-    <rect x="10" y="10" width="${WIDTH - 20}" height="${HEIGHT - 20}" rx="28" fill="url(#surface)" stroke="#302c3f" stroke-width="2"/>
-    ${renderBrandMark()}
-    <text x="100" y="47" class="eyebrow">BREAD SHOP</text>
-    <text x="100" y="82" class="title">${escapeXml(title)}</text>
-    <text x="${WIDTH - 40}" y="66" text-anchor="end" class="detail">${escapeXml(detail)}</text>
-    ${body}
-    <text x="40" y="662" class="detail">${escapeXml(footer)}</text>
+function drawBadge(c, x, y, text, fill, ink) {
+  const wide = textWidth(text, { font: 'small' }) + 6;
+  c.box(x - wide, y, wide, 9, fill, INK);
+  write(c, text, x - wide + 3, y + 2, { font: 'small', color: ink });
+}
+
+const svgOf = (c, words) => `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">
+    ${STYLE}
+    ${c.svg({ size: CELL })}
+    ${words}
+    <text x="600" y="674" text-anchor="middle" class="small">Runner breads. They change the look, not the game.</text>
   </svg>`;
-}
 
-/** @param {{ items: Array<{ bread: any, price: number, owned: boolean }>, title?: string }} view */
-function renderShelf({ items, title = "Today's shelf" }) {
-  const cards = items.map(({ bread, price, owned }, index) => {
-    const left = 40 + index * 380;
-    const middle = left + 180;
+/** The largest size, up to `most`, at which a text fits. */
+const sizeFor = (text, width, most) => Math.min(most, Math.floor(width / emsOf(text)));
+
+/** @param {{ items: Array<{ bread: any, price: number, owned: boolean }>, title?: string, gift?: boolean }} view */
+function renderShelf({ items, title = "Today's shelf", gift = false }) {
+  const c = createCanvas(ROOM.width, ROOM.height);
+  let words = drawShop(c, title);
+  items.forEach(({ bread, price, owned }, index) => {
+    const left = 7 + index * 63;
+    const middle = left + 30;
+    const light = glowOf(bread);
+    drawCase(c, left, 21, 60, 53);
+    drawBread(c, bread, middle, 67, 3);
+    drawShine(c, left + 5, 26);
+    if (owned) drawBadge(c, left + 61, 20, gift ? 'Taken' : 'Yours', '#5fc49a', INK);
+    else if (price < bread.price) drawBadge(c, left + 61, 20, 'Sale', GOLD, INK);
+    const x = middle * CELL;
     const tag = owned
-      ? `<text x="${middle}" y="578" text-anchor="middle" class="price" style="fill:#5fc49a">Yours already</text>`
-      : `<text x="${middle}" y="578" text-anchor="middle" class="price">${amount(price)} BREAD</text>
-         <text x="${middle}" y="608" text-anchor="middle" class="was">${amount(bread.price)}</text>`;
-    return `<rect x="${left}" y="120" width="360" height="505" rx="22" fill="#15131d" stroke="#302c3f" stroke-width="2"/>
-      ${breadSvg(bread, middle - 132, 165, 22)}
-      <text x="${middle}" y="500" text-anchor="middle" class="name">${escapeXml(bread.name)}</text>
-      <text x="${middle}" y="532" text-anchor="middle" class="eyebrow">${escapeXml(bread.rarity.toUpperCase())}</text>
+      ? `<text x="${x}" y="580" text-anchor="middle" class="price" font-size="28" style="fill:#7be0a5">${gift ? 'They have it' : 'Yours already'}</text>`
+      : `<text x="${x}" y="${price < bread.price ? 572 : 580}" text-anchor="middle" class="price" font-size="30">${amount(price)} BREAD</text>
+        ${price < bread.price ? `<text x="${x}" y="598" text-anchor="middle" class="was">${amount(bread.price)}</text>` : ''}`;
+    words += `${panel(left * CELL, 452, 360, 164, '#2b1f33', '#7d5a4a')}
+      <text x="${x}" y="496" text-anchor="middle" class="name" font-size="${sizeFor(bread.name, 330, 30)}">${escapeXml(bread.name)}</text>
+      <text x="${x}" y="528" text-anchor="middle" class="rarity" fill="${light}">${escapeXml(bread.rarity.toUpperCase())}</text>
       ${tag}`;
-  }).join('');
-  return toPng(frame(title, '15% off until midnight UTC', cards, 'Runner breads. They change the look, not the game.'));
+  });
+  return toPng(svgOf(c, words));
 }
 
 /**
@@ -98,14 +138,21 @@ function renderShelf({ items, title = "Today's shelf" }) {
  * @param {{ bread: any, title: string, price?: number, lines: string[] }} view
  */
 function renderBread({ bread, title, price, lines }) {
-  const tag = price === undefined ? '' : `<text x="640" y="300" class="price" style="font-size:44px">${amount(price)} BREAD</text>`;
-  const text = lines.map((line, index) => `<text x="640" y="${380 + index * 46}" class="detail" style="font-size:26px">${escapeXml(fit(line, 20))}</text>`).join('');
-  const body = `<rect x="40" y="120" width="540" height="505" rx="22" fill="#15131d" stroke="#302c3f" stroke-width="2"/>
-    ${breadSvg(bread, 130, 165, 30)}
-    <text x="640" y="175" class="eyebrow">${escapeXml(bread.rarity.toUpperCase())}</text>
-    <text x="640" y="230" class="name" style="font-size:44px">${escapeXml(bread.name)}</text>
-    ${tag}${text}`;
-  return toPng(frame(fit(title, 26), 'Looks only', body, 'Runner breads. They change the look, not the game.'));
+  const c = createCanvas(ROOM.width, ROOM.height);
+  const light = glowOf(bread);
+  let words = drawShop(c, title === bread.name ? 'Bread shop' : fit(title, 24));
+  drawCase(c, 7, 21, 82, 80);
+  drawBread(c, bread, 48, 92, 5);
+  drawShine(c, 13, 27);
+  const x = 602;
+  const first = price === undefined ? 330 : 390;
+  words += `${panel(564, 126, 594, 480, '#2b1f33', '#7d5a4a')}
+    <text x="${x}" y="184" class="rarity" fill="${light}">${escapeXml(bread.rarity.toUpperCase())}</text>
+    <text x="${x}" y="240" class="name" font-size="${sizeFor(bread.name, 520, 48)}">${escapeXml(bread.name)}</text>
+    ${price === undefined ? '' : `<text x="${x}" y="308" class="price" font-size="42">${amount(price)} BREAD</text>`}
+    <rect x="${x}" y="${first - 50}" width="518" height="6" fill="#4d3a58"/>
+    ${lines.map((line, index) => `<text x="${x}" y="${first + 8 + index * 46}" class="line" font-size="25">${escapeXml(fit(line, 20.5))}</text>`).join('')}`;
+  return toPng(svgOf(c, words));
 }
 
-module.exports = { renderShelf, renderBread, breadSvg };
+module.exports = { renderShelf, renderBread };

@@ -1,20 +1,8 @@
 // @ts-check
 const { ORIGINS, originLabel } = require('../music/trackOrigin');
 const {
-  COLORS,
-  LEFT,
-  PALETTE,
-  RIGHT,
-  bar,
-  columnChart,
-  escapeXml,
-  formatCount,
-  formatListened,
-  frame,
-  percent,
-  sectionLabel,
-  tileRow,
-  truncate,
+  BOTTOM, COLORS, GAP, LEFT, RIGHT, TOP,
+  bar, columnChart, cover, figure, figureRow, formatCount, formatListened, frame, glass, paragraph, percent, words, wordsThatFit,
 } = require('./card');
 
 // Each view turns a plain model into { svg, text }; text is the embed fallback.
@@ -30,6 +18,7 @@ const VIEWS = {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const FULL_WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const OTHER_COLOR = '#6b6880';
 const MAX_ORIGIN_ROWS = 7;
 
@@ -64,16 +53,17 @@ function hourLabel(hour) {
   return hour === null || hour === undefined ? '-' : `${String(hour).padStart(2, '0')}:00`;
 }
 
-function scopeOf(model) {
-  return model.isMember ? 'MEMBER' : 'SERVER';
-}
+const scopeOf = (model) => (model.isMember ? 'Member' : 'Server');
+const eyebrow = (model) => `Bread stats · ${model.rangeLabel}`;
+const plural = (count, one) => `${formatCount(count)} ${one}${count === 1 ? '' : 's'}`;
+const heading = (x, y, text) => words(x, y, text, { size: 20, weight: 700, color: COLORS.soft });
+const aside = (x, y, text, width = 0) => words(x, y, text, { size: 18, color: COLORS.muted, align: 'end', width });
 
-function eyebrow(model) {
-  return `Bread stats · ${model.rangeLabel}`;
-}
-
-function emptyState(text, y = 380) {
-  return `<text x="600" y="${y}" text-anchor="middle" class="empty">${escapeXml(text)}</text>`;
+/** One pane with one sentence, for when there is nothing to draw. */
+function emptyPane(x, y, width, height, text, hint = 'Play something with /play and it will show up here.') {
+  return `${glass(x, y, width, height)}
+    ${words(x + width / 2, y + height / 2, text, { size: 26, weight: 700, align: 'middle', width: width - 60 })}
+    ${words(x + width / 2, y + height / 2 + 36, hint, { size: 19, weight: 500, color: COLORS.muted, align: 'middle', width: width - 60 })}`;
 }
 
 function maxIndex(values) {
@@ -84,112 +74,127 @@ function maxIndex(values) {
   return best;
 }
 
+/** Names with a count and a bar. Only the first one is in full colour, so the eye knows where to start. */
+function ranking(items, { x, y, width, step }) {
+  const max = Math.max(1, ...items.map((item) => item.count));
+  return items.map((item, index) => {
+    const line = y + index * step;
+    return `${words(x, line, item.name, { size: 21, weight: 700, width: width - 100 })}
+      ${words(x + width, line, `${formatCount(item.count)}×`, { size: 19, weight: 700, color: index ? COLORS.muted : COLORS.gold, align: 'end' })}
+      ${bar({ x, y: line + (step < 50 ? 9 : 12), width, share: item.count / max, color: index ? COLORS.accent : COLORS.gold })}`;
+  }).join('');
+}
+
+function rankingPane(title, items, { x, y, width, height, step }) {
+  return `${glass(x, y, width, height)}${heading(x + 24, y + 38, title)}
+    ${items.length ? ranking(items, { x: x + 24, y: y + 36 + (step < 50 ? 36 : 46), width: width - 48, step }) : words(x + 24, y + 78, 'Nobody yet.', { size: 19, color: COLORS.muted })}`;
+}
+
+function trackRow(track, index, { x, y, width, size }) {
+  const middle = y + size / 2;
+  return `${cover(`art${index}`, x, y, size, track.art)}
+    ${words(x + size + 18, middle - 4, track.title, { size: 22, weight: 700, width: width - size - 100 })}
+    ${words(x + size + 18, middle + 22, track.author, { size: 18, weight: 500, color: COLORS.muted, width: width - size - 100 })}
+    ${words(x + width, middle + 8, `${formatCount(track.count)}×`, { size: 21, weight: 700, color: COLORS.soft, align: 'end' })}`;
+}
+
+/** For a narrow column: the title may take two lines, and the count goes under it. */
+function trackCard(track, index, { x, y, width, size }) {
+  const left = x + size + 16;
+  const room = width - size - 16;
+  const title = paragraph(left, y + 20, track.title, { size: 20, weight: 700, width: room, step: 23 });
+  return `${cover(`art${index}`, x, y, size, track.art)}${title.svg}
+    ${words(left, y + 20 + title.lines * 23, track.author, { size: 17, weight: 500, color: COLORS.muted, width: room })}
+    ${words(left, y + 21 + title.lines * 23 + 22, plural(track.count, 'play'), { size: 17, weight: 700, color: COLORS.soft })}`;
+}
+
 function overviewView(model) {
-  const tiles = model.isMember
-    ? [
-      { label: 'Requests', value: formatCount(model.plays), color: COLORS.accent },
-      { label: 'Listened', value: formatListened(model.listenedMs) },
-      { label: 'Active days', value: formatCount(model.activeDays) },
-      { label: 'Best streak', value: `${model.streak}d`, color: COLORS.gold },
-    ]
-    : [
-      { label: 'Plays', value: formatCount(model.plays), color: COLORS.accent },
-      { label: 'Listened', value: formatListened(model.listenedMs) },
-      { label: 'Tracks', value: formatCount(model.uniqueTracks) },
-      { label: 'Requesters', value: formatCount(model.uniqueUsers), color: COLORS.good },
-    ];
+  const [track] = model.tracks ?? [];
+  const small = model.isMember
+    ? [{ label: 'Listened', value: formatListened(model.listenedMs) }, { label: 'Active days', value: formatCount(model.activeDays) }, { label: 'Best streak', value: `${model.streak}d` }]
+    : [{ label: 'Listened', value: formatListened(model.listenedMs) }, { label: 'Tracks', value: formatCount(model.uniqueTracks) }, { label: 'Requesters', value: formatCount(model.uniqueUsers) }];
+  const main = model.isMember ? 'Requests' : 'Plays';
   const counts = model.trend.map((day) => day.count);
-  const chart = counts.some((count) => count > 0)
-    ? columnChart({
-      x: LEFT,
-      y: 300,
-      width: RIGHT - LEFT,
-      height: 262,
-      values: counts,
-      labels: model.trend.map((day) => dayLabel(day.dateKey)),
-      highlight: counts.length - 1,
-    })
-    : emptyState('Nothing played in the last 14 days.', 440);
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  const best = maxIndex(counts);
   const autoplayShare = model.plays ? model.autoplayPlays / Math.max(1, model.retainedPlays || model.plays) : 0;
   const footer = model.historyScoped && model.isMember
     ? `Requests are all-time · listened, active days and streak use the last ${model.retentionDays} days.`
     : model.historyScoped
-    ? `Totals are all-time · autoplay ${percent(autoplayShare)} and streaks use the last ${model.retentionDays} days.`
+    ? `Totals are all-time · autoplay picked ${percent(autoplayShare)} in the last ${model.retentionDays} days.`
     : `${model.avgPerDay.toFixed(1)} plays per active day · ${model.autoplayPlays} picked by autoplay.`;
+
+  const low = 366;
+  const height = low - GAP - TOP;
+  const right = 640;
+  const wide = RIGHT - right;
+  const size = height - 48;
+  const title = track ? paragraph(right + size + 48, TOP + 98, track.title, { size: 30, weight: 800, width: wide - size - 72 }) : null;
+  const song = track && title
+    ? `${glass(right, TOP, wide, height)}${cover('hero', right + 24, TOP + 24, size, track.art)}
+      ${heading(right + size + 48, TOP + 52, 'Most played')}${title.svg}
+      ${words(right + size + 48, TOP + 98 + (title.lines - 1) * 36 + 32, track.author, { size: 20, color: COLORS.soft, width: wide - size - 72 })}
+      ${words(right + size + 48, TOP + height - 30, plural(track.count, 'play'), { size: 21, weight: 800, color: COLORS.gold })}`
+    : emptyPane(right, TOP, wide, height, 'No favourite yet.', 'It takes one song.');
+  const chart = total > 0
+    ? `${glass(LEFT, low, RIGHT - LEFT, BOTTOM - low)}${heading(LEFT + 24, low + 38, 'Last 14 days')}
+      ${aside(RIGHT - 24, low + 38, `${plural(total, 'play')}, best on ${dayLabel(model.trend[best].dateKey)}`)}
+      ${columnChart({
+      x: LEFT + 14, y: low + 40, width: RIGHT - LEFT - 28, height: BOTTOM - low - 46, values: counts, highlight: best,
+      // The month is only worth saying once, and again when it changes.
+      labels: model.trend.map((day, index) => (index === 0 || String(day.dateKey).endsWith('-01') ? dayLabel(day.dateKey) : String(Number(String(day.dateKey).slice(-2))))),
+    })}`
+    : emptyPane(LEFT, low, RIGHT - LEFT, BOTTOM - low, 'Nothing played in the last 14 days.');
 
   const svg = frame({
     eyebrow: eyebrow(model),
     title: model.isMember ? 'Listening overview' : 'Server overview',
     scope: scopeOf(model),
     subject: model.subject,
-    body: `${tileRow(tiles)}
-      ${sectionLabel(LEFT, 278, 'Last 14 days')}
-      ${sectionLabel(RIGHT, 278, `${formatCount(counts.reduce((sum, count) => sum + count, 0))} plays`, 'end')}
-      ${chart}`,
+    ambient: model.ambient,
+    body: `${glass(LEFT, TOP, right - GAP - LEFT, height)}
+      ${heading(LEFT + 28, TOP + 44, main)}
+      ${wordsThatFit(LEFT + 24, TOP + 134, formatCount(model.plays), { size: 92, least: 40, width: 500, weight: 800 })}
+      ${small.map((entry, index) => figure(LEFT + 28 + index * 188, TOP + 186, entry.label, entry.value, { size: 30, width: 170 })).join('')}
+      ${song}${chart}`,
     footer,
   });
   const text = [
-    ...tiles.map((entry) => `**${entry.label}:** ${entry.value}`),
-    `**Last 14 days:** ${counts.reduce((sum, count) => sum + count, 0)} plays`,
+    ...[{ label: main, value: formatCount(model.plays) }, ...small].map((entry) => `**${entry.label}:** ${entry.value}`),
+    `**Last 14 days:** ${total} plays`,
   ].join('\n');
   return { svg, text };
 }
 
-function trackRows(tracks, { top = 160, step = 88 } = {}) {
-  const defs = [];
-  const rows = tracks.map((track, index) => {
-    const y = top + index * step;
-    const color = PALETTE[index % PALETTE.length];
-    defs.push(`<clipPath id="art${index}"><rect x="${LEFT}" y="${y}" width="68" height="68" rx="12"/></clipPath>`);
-    const art = track.art
-      ? `<image x="${LEFT}" y="${y}" width="68" height="68" href="${track.art}" preserveAspectRatio="xMidYMid slice" clip-path="url(#art${index})"/>`
-      : `<rect x="${LEFT}" y="${y}" width="68" height="68" rx="12" fill="${color}" opacity="0.85"/>
-        <text x="${LEFT + 34}" y="${y + 45}" text-anchor="middle" class="row-value" fill="#0c0c10">${index + 1}</text>`;
-    return `${art}
-      <text x="${LEFT + 88}" y="${y + 28}" class="row-label">${escapeXml(truncate(track.title, 36))}</text>
-      <text x="${LEFT + 88}" y="${y + 56}" class="row-sub">${escapeXml(truncate(track.author, 46))}</text>
-      <text x="690" y="${y + 44}" text-anchor="end" class="row-value">${escapeXml(formatCount(track.count))}×</text>`;
-  });
-  return { defs: defs.join(''), rows: rows.join('') };
-}
-
-function rankedBars(items, { x, y, width, step, max, nameLength = 26 }) {
-  return items.map((item, index) => {
-    const rowY = y + index * step;
-    return `<text x="${x}" y="${rowY}" class="row-small">${escapeXml(truncate(item.name, nameLength))}</text>
-      <text x="${x + width}" y="${rowY}" text-anchor="end" class="row-count">${escapeXml(formatCount(item.count))}×</text>
-      ${bar({ x, y: rowY + 10, width, share: item.count / max, color: PALETTE[index % PALETTE.length], height: 6 })}`;
-  }).join('');
-}
-
 function topView(model) {
-  const { defs, rows } = trackRows(model.tracks);
-  const right = 744;
-  const rightWidth = RIGHT - right;
-  const artistMax = Math.max(1, ...model.artists.map((item) => item.count));
-  let side;
-  if (model.isMember) {
-    side = `${sectionLabel(right, 140, 'Top artists')}
-      ${model.artists.length ? rankedBars(model.artists, { x: right, y: 190, width: rightWidth, step: 88, max: artistMax }) : ''}`;
-  } else {
-    const requesterMax = Math.max(1, ...model.requesters.map((item) => item.count));
-    side = `${sectionLabel(right, 140, 'Top artists')}
-      ${rankedBars(model.artists, { x: right, y: 178, width: rightWidth, step: 44, max: artistMax })}
-      ${sectionLabel(right, 404, 'Top requesters')}
-      ${rankedBars(model.requesters, { x: right, y: 442, width: rightWidth, step: 38, max: requesterMax })}`;
+  const [first, ...rest] = model.tracks;
+  const right = 704;
+  const wide = RIGHT - right;
+  const inner = right - GAP - LEFT - 48;
+  const x = LEFT + 24;
+  const tall = BOTTOM - TOP;
+  let body = emptyPane(LEFT, TOP, RIGHT - LEFT, tall, 'No plays recorded in this period.');
+  if (first) {
+    const size = 184;
+    const title = paragraph(x + size + 26, TOP + 96, first.title, { size: 32, weight: 800, width: inner - size - 30 });
+    const half = (tall - GAP) / 2;
+    const side = model.isMember
+      ? rankingPane('Top artists', model.artists, { x: right, y: TOP, width: wide, height: tall, step: 84 })
+      : `${rankingPane('Top artists', model.artists, { x: right, y: TOP, width: wide, height: half, step: 38 })}
+        ${rankingPane('Top requesters', model.requesters, { x: right, y: TOP + half + GAP, width: wide, height: half, step: 38 })}`;
+    body = `${glass(LEFT, TOP, right - GAP - LEFT, tall)}${cover('hero', x, TOP + 24, size, first.art)}
+      ${heading(x + size + 26, TOP + 52, 'Most played')}${title.svg}
+      ${words(x + size + 26, TOP + 96 + (title.lines - 1) * 38 + 34, first.author, { size: 21, color: COLORS.soft, width: inner - size - 30 })}
+      ${words(x + size + 26, TOP + 24 + size - 6, plural(first.count, 'play'), { size: 22, weight: 800, color: COLORS.gold })}
+      ${rest.map((track, index) => trackRow(track, index, { x, y: TOP + 232 + index * 72, width: inner, size: 56 })).join('')}${side}`;
   }
-  const body = model.tracks.length
-    ? `${sectionLabel(LEFT, 140, 'Top tracks')}${rows}
-      <line x1="716" y1="128" x2="716" y2="604" stroke="${COLORS.line}" stroke-width="2"/>${side}`
-    : emptyState('No plays recorded in this period.');
-
   const svg = frame({
     eyebrow: eyebrow(model),
     title: 'Top tracks & artists',
     scope: scopeOf(model),
     subject: model.subject,
+    ambient: model.ambient,
     body,
-    defs,
     footer: model.footer,
   });
   const text = [
@@ -204,44 +209,47 @@ function topView(model) {
 }
 
 function monthView(model) {
-  const tiles = [
-    { label: model.isMember ? 'Requests' : 'Plays', value: formatCount(model.plays), color: COLORS.accent },
+  const figures = [
+    { label: model.isMember ? 'Requests' : 'Plays', value: formatCount(model.plays) },
     { label: 'Listened', value: formatListened(model.listenedMs) },
     { label: 'Tracks', value: formatCount(model.uniqueTracks) },
     model.isMember
-      ? { label: 'Best streak', value: `${model.streak}d`, color: COLORS.gold }
-      : { label: 'Requesters', value: formatCount(model.uniqueUsers), color: COLORS.good },
+      ? { label: 'Best streak', value: `${model.streak}d` }
+      : { label: 'Requesters', value: formatCount(model.uniqueUsers) },
   ];
-  const right = 744;
-  const width = RIGHT - right;
-  const { defs, rows } = trackRows(model.tracks, { top: 294, step: 79 });
-  const maxOf = (items) => Math.max(1, ...items.map((item) => item.count));
-  const side = model.isMember
-    ? `${sectionLabel(right, 274, 'Top artists')}
-      ${rankedBars(model.artists, { x: right, y: 318, width, step: 64, max: maxOf(model.artists) })}`
-    : `${sectionLabel(right, 274, 'Top artists')}
-      ${rankedBars(model.artists.slice(0, 3), { x: right, y: 312, width, step: 46, max: maxOf(model.artists) })}
-      ${sectionLabel(right, 456, 'Top requesters')}
-      ${rankedBars(model.requesters.slice(0, 3), { x: right, y: 494, width, step: 46, max: maxOf(model.requesters) })}`;
-  const body = model.tracks.length
-    ? `${tileRow(tiles)}
-      ${sectionLabel(LEFT, 274, 'Most played')}${rows}
-      <line x1="716" y1="256" x2="716" y2="604" stroke="${COLORS.line}" stroke-width="2"/>${side}`
-    : `${tileRow(tiles)}${emptyState('Nothing played this month yet.', 440)}`;
+  const [first, ...rest] = model.tracks;
   const footer = model.busiestDay
-    ? `Best day ${dayLabel(model.busiestDay)} with ${model.busiestDayPlays} ${model.busiestDayPlays === 1 ? 'play' : 'plays'} · busiest around ${hourLabel(model.mostActiveHour)} · ${model.activeDays} active ${model.activeDays === 1 ? 'day' : 'days'}.`
+    ? `Best day ${dayLabel(model.busiestDay)} with ${plural(model.busiestDayPlays, 'play')} · busiest around ${hourLabel(model.mostActiveHour)} · ${plural(model.activeDays, 'active day')}.`
     : 'Play something with /play and it will show up here.';
-  const svg = frame({
-    eyebrow: 'Bread recap',
-    title: model.monthLabel,
-    scope: scopeOf(model),
-    subject: model.subject,
-    body,
-    defs,
-    footer,
-  });
+  let body = `${figureRow(figures)}${emptyPane(LEFT, TOP + 128, RIGHT - LEFT, BOTTOM - TOP - 128, 'Nothing played this month yet.')}`;
+  if (first) {
+    // The song of the month gets a poster, everything else stands beside it.
+    const poster = 368;
+    const size = poster - 48;
+    const title = paragraph(LEFT + 24, TOP + size + 98, first.title, { size: 28, weight: 800, width: size, most: 1 });
+    const x = LEFT + poster + GAP;
+    const width = RIGHT - x;
+    const y = TOP + 112 + GAP;
+    const tall = BOTTOM - y;
+    const column = (width - GAP) / 2;
+    const half = (tall - GAP) / 2;
+    const names = model.isMember
+      ? rankingPane('Top artists', model.artists, { x: x + column + GAP, y, width: column, height: tall, step: 64 })
+      : `${rankingPane('Top artists', model.artists.slice(0, 3), { x: x + column + GAP, y, width: column, height: half, step: 41 })}
+        ${rankingPane('Top requesters', model.requesters.slice(0, 3), { x: x + column + GAP, y: y + half + GAP, width: column, height: half, step: 41 })}`;
+    body = `${glass(LEFT, TOP, poster, BOTTOM - TOP)}${cover('hero', LEFT + 24, TOP + 24, size, first.art, 22)}
+      ${heading(LEFT + 24, TOP + size + 60, 'Song of the month')}${title.svg}
+      ${words(LEFT + 24, TOP + size + 130, first.author, { size: 20, color: COLORS.soft, width: size })}
+      ${words(LEFT + 24, TOP + size + 172, plural(first.count, 'play'), { size: 21, weight: 800, color: COLORS.gold })}
+      ${figureRow(figures, { x, width })}
+      ${glass(x, y, column, tall)}${heading(x + 24, y + 38, 'Also on repeat')}
+      ${rest.length
+    ? rest.map((track, index) => trackCard(track, index, { x: x + 24, y: y + 62 + index * 110, width: column - 44, size: 88 })).join('')
+    : words(x + 24, y + 78, 'Just the one song.', { size: 19, color: COLORS.muted })}${names}`;
+  }
+  const svg = frame({ eyebrow: 'Bread recap', title: model.monthLabel, scope: scopeOf(model), subject: model.subject, ambient: model.ambient, body, footer });
   const text = [
-    ...tiles.map((entry) => `**${entry.label}:** ${entry.value}`),
+    ...figures.map((entry) => `**${entry.label}:** ${entry.value}`),
     '',
     '**Most played**',
     ...model.tracks.map((track, index) => `${index + 1}. ${track.title} by ${track.author} (${track.count}×)`),
@@ -273,84 +281,81 @@ function toOriginRows(origins) {
   return rows;
 }
 
-function donut(rows, total) {
-  const cx = 300;
-  const cy = 372;
-  const radius = 150;
-  const circumference = 2 * Math.PI * radius;
-  const ring = `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="none" stroke="${COLORS.track}" stroke-width="58"/>`;
+function donut(rows, total, { cx, cy, radius }) {
+  const thick = 36;
+  const around = 2 * Math.PI * radius;
   // A small gap between slices reads better than touching arcs, unless one slice is the whole ring.
-  const gap = rows.length > 1 ? 4 : 0;
+  const gap = rows.length > 1 ? 5 : 0;
   let offset = 0;
   const slices = rows.map((row) => {
-    const length = row.share * circumference;
-    const visible = Math.max(0, length - gap);
-    const slice = `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="none" stroke="${row.color}" stroke-width="58"
-      stroke-dasharray="${visible.toFixed(2)} ${(circumference - visible).toFixed(2)}"
-      stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"/>`;
+    const length = row.share * around;
+    const visible = Math.max(1, length - gap);
+    const slice = `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="none" stroke="${row.color}" stroke-width="${thick}"
+      stroke-dasharray="${visible.toFixed(2)} ${(around - visible).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"/>`;
     offset += length;
     return slice;
   });
-  return `${ring}${slices.join('')}
-    <text x="${cx}" y="${cy + 6}" text-anchor="middle" class="donut-value">${escapeXml(formatCount(total))}</text>
-    <text x="${cx}" y="${cy + 40}" text-anchor="middle" class="donut-label">PLAYS</text>`;
+  return `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="${thick}"/>${slices.join('')}
+    ${wordsThatFit(cx, cy + 14, formatCount(total), { size: 66, least: 30, width: radius * 1.5, weight: 800, align: 'middle' })}
+    ${words(cx, cy + 46, 'plays', { size: 20, color: COLORS.muted, align: 'middle' })}`;
 }
 
-function originLegend(rows) {
-  const step = rows.length > 6 ? 56 : 64;
-  return rows.map((row, index) => {
-    const y = 168 + index * step;
-    return `<g transform="translate(560 ${y})">
-      <circle cx="9" cy="-7" r="9" fill="${row.color}"/>
-      <text x="30" y="0" class="row-label">${escapeXml(row.label)}</text>
-      <text x="580" y="0" text-anchor="end" class="row-value">${escapeXml(percent(row.share))}</text>
-      <text x="500" y="0" text-anchor="end" class="row-count">${escapeXml(formatCount(row.count))}×</text>
-      ${bar({ x: 30, y: 14, width: 550, share: row.share, color: row.color })}
-    </g>`;
-  }).join('');
-}
-
-// One stacked bar for the platform the audio actually came from.
-function platformStrip(platforms) {
+/** One stacked bar for the platform the audio actually came from. */
+function platformPane(platforms, { x, y, width, height }) {
   if (!platforms.length) return '';
-  const x = 590;
-  const width = 550;
+  const inner = width - 48;
   let offset = 0;
   const segments = platforms.map((entry) => {
-    const info = platformInfo(entry.source);
-    const segmentWidth = entry.share * width;
-    const rect = `<rect x="${(x + offset).toFixed(1)}" y="574" width="${Math.max(0, segmentWidth - 2).toFixed(1)}" height="12" fill="${info.color}"/>`;
-    offset += segmentWidth;
+    const long = entry.share * inner;
+    const rect = `<rect x="${(x + 24 + offset).toFixed(1)}" y="${y + 56}" width="${Math.max(0, long - 2).toFixed(1)}" height="14" fill="${platformInfo(entry.source).color}"/>`;
+    offset += long;
     return rect;
   }).join('');
-  const legend = platforms.slice(0, 4)
-    .map((entry) => `${platformInfo(entry.source).label} ${percent(entry.share)}`)
-    .join('  ·  ');
-  return `${sectionLabel(x, 562, 'Audio streamed from')}
-    <clipPath id="platformClip"><rect x="${x}" y="574" width="${width}" height="12" rx="6"/></clipPath>
-    <g clip-path="url(#platformClip)"><rect x="${x}" y="574" width="${width}" height="12" fill="${COLORS.track}"/>${segments}</g>
-    <text x="${x}" y="610" class="row-sub">${escapeXml(legend)}</text>`;
+  const legend = platforms.slice(0, 4).map((entry) => `${platformInfo(entry.source).label} ${percent(entry.share)}`).join('  ·  ');
+  return `${glass(x, y, width, height)}${heading(x + 24, y + 38, 'Audio streamed from')}
+    <clipPath id="platformClip"><rect x="${x + 24}" y="${y + 56}" width="${inner}" height="14" rx="7"/></clipPath>
+    <g clip-path="url(#platformClip)">${segments}</g>
+    ${wordsThatFit(x + 24, y + 100, legend, { size: 18, least: 15, color: COLORS.soft, width: inner })}`;
 }
 
 function sourcesView(model) {
   const { insights } = model;
   const rows = toOriginRows(insights.origins);
-  const top = rows[0];
+  const [first] = rows;
+  const platforms = insights.platforms || [];
   const footer = insights.untracked > 0
     ? `${insights.untracked} older plays were recorded before Bread tracked how songs were requested.`
     : `Counts the last ${insights.detailedHistoryDays} days at most. Radio streams are not counted.`;
-  const body = rows.length
-    ? `${donut(rows, insights.tracked)}
-      ${top ? `<text x="300" y="590" text-anchor="middle" class="top" fill="${top.color}">Top input: ${escapeXml(top.label)}</text>` : ''}
-      ${originLegend(rows)}
-      ${platformStrip(insights.platforms || [])}`
-    : `${emptyState('Nothing recorded yet.', 360)}
-      <text x="600" y="400" text-anchor="middle" class="detail">Play something with /play, a link or the dashboard.</text>`;
+  let body = emptyPane(LEFT, TOP, RIGHT - LEFT, BOTTOM - TOP, 'Nothing recorded yet.', 'Play something with /play, a link or the dashboard.');
+  if (first) {
+    const poster = 416;
+    const x = LEFT + poster + GAP;
+    const width = RIGHT - x;
+    const foot = 124;
+    const height = BOTTOM - TOP - (platforms.length ? foot + GAP : 0);
+    const step = Math.min(66, (height - 40) / rows.length);
+    const start = TOP + (height - step * rows.length) / 2 + step / 2 + 8;
+    const most = Math.max(...rows.map((row) => row.share));
+    body = `${glass(LEFT, TOP, poster, BOTTOM - TOP)}${donut(rows, insights.tracked, { cx: LEFT + poster / 2, cy: TOP + 222, radius: 148 })}
+      ${words(LEFT + poster / 2, BOTTOM - 74, 'Mostly', { size: 19, color: COLORS.muted, align: 'middle' })}
+      ${wordsThatFit(LEFT + poster / 2, BOTTOM - 38, first.label, { size: 30, least: 20, width: poster - 60, weight: 800, align: 'middle' })}
+      ${glass(x, TOP, width, height)}
+      ${rows.map((row, index) => {
+    const y = Math.round(start + index * step);
+    return `<circle cx="${x + 33}" cy="${y - 7}" r="8" fill="${row.color}"/>
+        ${words(x + 54, y, row.label, { size: 21, weight: 700, width: 256 })}
+        ${bar({ x: x + 316, y: y - 11, width: 176, share: row.share / most, color: row.color, height: 8 })}
+        ${words(x + width - 104, y, `${formatCount(row.count)}×`, { size: 19, color: COLORS.muted, align: 'end' })}
+        ${words(x + width - 26, y, percent(row.share), { size: 22, weight: 800, align: 'end' })}`;
+  }).join('')}
+      ${platformPane(platforms, { x, y: BOTTOM - foot, width, height: foot })}`;
+  }
   const svg = frame({
     eyebrow: eyebrow(model),
     title: model.isMember ? 'How they request music' : 'Where the music came from',
     scope: scopeOf(model),
     subject: model.subject,
+    tint: first?.color,
     body,
     footer,
   });
@@ -363,52 +368,63 @@ function sourcesView(model) {
   return { svg, text };
 }
 
+/** The day as a clock face with midnight on top: the longer the ray, the more was played in that hour. */
+function dayClock(counts, peak, { cx, cy }) {
+  const near = 122;
+  const far = 218;
+  const max = Math.max(1, ...counts);
+  const at = (hour, distance) => {
+    const angle = (hour / 24) * 2 * Math.PI - Math.PI / 2;
+    return [(cx + Math.cos(angle) * distance).toFixed(1), (cy + Math.sin(angle) * distance).toFixed(1)];
+  };
+  const rays = counts.map((count, hour) => {
+    const [ax, ay] = at(hour + 0.5, near);
+    const [bx, by] = at(hour + 0.5, near + (count ? Math.max(3, (count / max) * (far - near)) : 0.1));
+    const color = hour === peak ? COLORS.gold : count ? COLORS.accent : '#ffffff';
+    return `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${color}" stroke-width="${count ? 18 : 8}"${count ? '' : ' stroke-opacity="0.16"'} stroke-linecap="round"/>`;
+  }).join('');
+  const marks = [0, 6, 12, 18].map((hour) => {
+    const [x, y] = at(hour, near - 27);
+    return words(Number(x), Number(y) + 7, String(hour).padStart(2, '0'), { size: 18, weight: 700, color: COLORS.muted, align: 'middle' });
+  }).join('');
+  return `${rays}${marks}
+    ${words(cx, cy + 6, hourLabel(peak), { size: 38, weight: 800, align: 'middle' })}
+    ${words(cx, cy + 36, 'peak hour', { size: 18, color: COLORS.muted, align: 'middle' })}`;
+}
+
 function rhythmView(model) {
-  const busiestDay = maxIndex(model.weekdayCounts);
-  const tiles = [
-    { label: 'Peak hour', value: hourLabel(model.mostActiveHour), color: COLORS.gold },
-    { label: 'Busiest day', value: busiestDay === -1 ? '-' : WEEKDAYS[busiestDay], color: COLORS.accent },
+  const busiest = maxIndex(model.weekdayCounts);
+  const day = busiest === -1 ? '-' : WEEKDAYS[busiest];
+  const perDay = model.avgPerDay.toFixed(1);
+  const x = 560;
+  let body = emptyPane(LEFT, TOP, RIGHT - LEFT, BOTTOM - TOP, 'No plays recorded in this period.');
+  if (model.hourCounts.some((count) => count > 0)) {
+    const y = TOP + 112 + GAP;
+    body = `${glass(LEFT, TOP, x - GAP - LEFT, BOTTOM - TOP)}
+      ${words(LEFT + 24, TOP + 38, 'By hour', { size: 20, weight: 700, color: COLORS.soft })}${aside(x - GAP - 24, TOP + 38, model.timeZone, 250)}
+      ${dayClock(model.hourCounts, model.mostActiveHour ?? -1, { cx: (LEFT + x - GAP) / 2, cy: TOP + 288 })}
+      ${figureRow([
     { label: 'Active days', value: formatCount(model.activeDays) },
-    { label: 'Per active day', value: model.avgPerDay.toFixed(1), color: COLORS.good },
-  ];
-  const hasData = model.hourCounts.some((count) => count > 0);
-  const charts = hasData
-    ? `${sectionLabel(LEFT, 278, `By hour · ${model.timeZone}`)}
-      ${columnChart({
-        x: LEFT,
-        y: 300,
-        width: 714,
-        height: 252,
-        values: model.hourCounts,
-        labels: model.hourCounts.map((_, hour) => String(hour).padStart(2, '0')),
-        highlight: model.mostActiveHour ?? -1,
-        showValues: false,
-        labelEvery: 3,
-      })}
-      ${sectionLabel(800, 278, 'By weekday')}
-      ${columnChart({
-        x: 800,
-        y: 300,
-        width: RIGHT - 800,
-        height: 252,
-        values: model.weekdayCounts,
-        labels: WEEKDAYS,
-        highlight: busiestDay,
-        color: COLORS.good,
-      })}`
-    : emptyState('No plays recorded in this period.', 440);
+    { label: 'Plays a day', value: perDay },
+    { label: 'Best streak', value: `${model.streak}d` },
+  ], { x, width: RIGHT - x })}
+      ${glass(x, y, RIGHT - x, BOTTOM - y)}${heading(x + 24, y + 38, 'By weekday')}${aside(RIGHT - 24, y + 38, `${FULL_WEEKDAYS[busiest] ?? 'No day'} is the loudest`)}
+      ${columnChart({ x: x + 14, y: y + 44, width: RIGHT - x - 28, height: BOTTOM - y - 52, values: model.weekdayCounts, labels: WEEKDAYS, highlight: busiest, most: 44 })}`;
+  }
   const svg = frame({
     eyebrow: eyebrow(model),
     title: 'When the music plays',
     scope: scopeOf(model),
     subject: model.subject,
-    body: `${tileRow(tiles)}${charts}`,
-    footer: model.historyScoped
-      ? `Patterns use the last ${model.retentionDays} days · best streak ${model.streak} days in a row.`
-      : `${formatCount(model.plays)} plays in this period · best streak ${model.streak} days in a row.`,
+    ambient: model.ambient,
+    body,
+    footer: model.historyScoped ? `Patterns use the last ${model.retentionDays} days.` : `${plural(model.plays, 'play')} in this period.`,
   });
   const text = [
-    ...tiles.map((entry) => `**${entry.label}:** ${entry.value}`),
+    `**Peak hour:** ${hourLabel(model.mostActiveHour)}`,
+    `**Busiest day:** ${day}`,
+    `**Active days:** ${formatCount(model.activeDays)}`,
+    `**Per active day:** ${perDay}`,
     `**Best streak:** ${model.streak} days`,
     `Hours are shown in ${model.timeZone}.`,
   ].join('\n');
@@ -428,80 +444,71 @@ function arcadeView(model) {
   const { stats } = model;
   const net = stats.totalPayout - stats.totalWagered;
   const winRate = stats.games ? stats.wins / stats.games : 0;
-  const tiles = [
-    { label: 'Games', value: formatCount(stats.games), color: COLORS.accent },
+  const figures = [
+    { label: 'Games', value: formatCount(stats.games) },
     model.isMember
-      ? { label: 'Win rate', value: percent(winRate), color: COLORS.good }
+      ? { label: 'Win rate', value: percent(winRate) }
       : { label: 'Players', value: formatCount(model.playerCount) },
     { label: 'Net BREAD', value: signed(net), color: net >= 0 ? COLORS.good : COLORS.bad },
     { label: 'Biggest payout', value: formatCount(stats.biggestPayout), color: COLORS.gold },
   ];
-
-  const total = Math.max(1, stats.games);
-  const record = [
-    { share: stats.wins / total, color: COLORS.good },
-    { share: stats.losses / total, color: COLORS.bad },
-    { share: stats.draws / total, color: COLORS.muted },
-  ];
-  let offset = 0;
-  const recordBar = record.map((part) => {
-    const width = part.share * 644;
-    const rect = width > 0 ? `<rect x="${(LEFT + offset).toFixed(1)}" y="300" width="${Math.max(0, width - 2).toFixed(1)}" height="18" fill="${part.color}"/>` : '';
-    offset += width;
-    return rect;
-  }).join('');
-
   const games = Object.entries(stats.byGame)
     .sort((left, right) => right[1].games - left[1].games)
     .slice(0, 5);
-  const gameMax = Math.max(1, ...games.map(([, value]) => value.games));
-  const gameRows = games.map(([name, value], index) => {
-    const y = 432 + index * 42;
-    return `<text x="${LEFT}" y="${y}" class="row-small">${escapeXml(truncate(capitalize(name), 18))}</text>
-      <text x="690" y="${y}" text-anchor="end" class="row-count">${escapeXml(`${value.games} games · ${value.wins || 0} wins`)}</text>
-      ${bar({ x: LEFT, y: y + 10, width: 644, share: value.games / gameMax, color: PALETTE[index % PALETTE.length], height: 6 })}`;
-  }).join('');
 
-  const right = 744;
-  let side;
-  if (model.isMember) {
-    const lines = [
-      ['Wagered', formatCount(stats.totalWagered)],
-      ['Paid out', formatCount(stats.totalPayout)],
-      ['Balance now', model.balance === null ? '-' : formatCount(model.balance)],
-      ['Favourite', games[0] ? capitalize(games[0][0]) : '-'],
-    ];
-    side = `${sectionLabel(right, 278, 'Economy')}
-      ${lines.map(([label, value], index) => `<text x="${right}" y="${330 + index * 66}" class="row-sub">${escapeXml(label)}</text>
-        <text x="${RIGHT}" y="${330 + index * 66}" text-anchor="end" class="row-value">${escapeXml(truncate(value, 14))}</text>`).join('')}`;
-  } else {
-    side = `${sectionLabel(right, 278, 'Top players')}
-      ${model.players.map((player, index) => {
-        const playerNet = player.totalPayout - player.totalWagered;
-        const y = 326 + index * 56;
-        return `<text x="${right}" y="${y}" class="row-small">${escapeXml(`${index + 1}. ${truncate(player.name, 18)}`)}</text>
-          <text x="${RIGHT}" y="${y}" text-anchor="end" class="row-value" fill="${playerNet >= 0 ? COLORS.good : COLORS.bad}">${escapeXml(signed(playerNet))}</text>
-          <text x="${right}" y="${y + 24}" class="row-sub">${escapeXml(`${player.games} games · ${player.wins} wins`)}</text>`;
+  const y = TOP + 112 + GAP;
+  const tall = BOTTOM - y;
+  const right = 704;
+  const wide = right - GAP - LEFT;
+  const inner = wide - 48;
+  const x = LEFT + 24;
+  let body = `${figureRow(figures)}${emptyPane(LEFT, y, RIGHT - LEFT, tall, 'No Arcade games played yet.', 'Try /slots or /blackjack.')}`;
+  if (stats.games) {
+    let offset = 0;
+    const record = /** @type {[number, string][]} */ ([[stats.wins, COLORS.good], [stats.losses, COLORS.bad], [stats.draws, COLORS.muted]]).map(([count, color]) => {
+      const long = (count / stats.games) * inner;
+      const rect = count ? `<rect x="${(x + offset).toFixed(1)}" y="${y + 54}" width="${Math.max(0, long - 2).toFixed(1)}" height="14" fill="${color}"/>` : '';
+      offset += long;
+      return rect;
+    }).join('');
+    const most = Math.max(1, ...games.map(([, value]) => value.games));
+    const rows = games.map(([name, value], index) => {
+      const line = y + 154 + index * 50;
+      return `${words(x, line, capitalize(name), { size: 21, weight: 700, width: 240 })}
+        ${words(x + inner, line, `${plural(value.games, 'game')}, ${plural(value.wins || 0, 'win')}`, { size: 18, color: COLORS.muted, align: 'end' })}
+        ${bar({ x, y: line + 11, width: inner, share: value.games / most, color: index ? COLORS.accent : COLORS.gold })}`;
+    }).join('');
+    const sideWidth = RIGHT - right;
+    const side = model.isMember
+      ? `${heading(right + 24, y + 38, 'Economy')}${[
+        ['Wagered', formatCount(stats.totalWagered)],
+        ['Paid out', formatCount(stats.totalPayout)],
+        ['Balance now', model.balance === null ? '-' : formatCount(model.balance)],
+        ['Favourite', games[0] ? capitalize(games[0][0]) : '-'],
+      ].map(([label, value], index) => `${words(right + 24, y + 104 + index * 74, label, { size: 20, color: COLORS.muted })}
+        ${words(RIGHT - 24, y + 106 + index * 74, value, { size: 27, weight: 800, align: 'end', width: 240 })}`).join('')}`
+      : `${heading(right + 24, y + 38, 'Top players')}${model.players.map((player, index) => {
+        const won = player.totalPayout - player.totalWagered;
+        const line = y + 84 + index * 64;
+        return `${words(right + 24, line, `${index + 1}. ${player.name}`, { size: 21, weight: 700, width: sideWidth - 170 })}
+          ${words(right + 24, line + 25, `${plural(player.games, 'game')}, ${plural(player.wins, 'win')}`, { size: 17, color: COLORS.muted })}
+          ${words(RIGHT - 24, line + 12, signed(won), { size: 23, weight: 800, color: won >= 0 ? COLORS.good : COLORS.bad, align: 'end' })}`;
       }).join('')}`;
+    body = `${figureRow(figures)}
+      ${glass(LEFT, y, wide, tall)}${heading(x, y + 38, 'Record')}
+      ${aside(x + inner, y + 38, `${plural(stats.wins, 'win')} · ${stats.losses} lost · ${plural(stats.draws, 'draw')}`)}
+      <clipPath id="recordClip"><rect x="${x}" y="${y + 54}" width="${inner}" height="14" rx="7"/></clipPath>
+      <g clip-path="url(#recordClip)">${record}</g>
+      ${heading(x, y + 110, 'Games')}${rows}
+      ${glass(right, y, sideWidth, tall)}${side}`;
   }
-
-  const body = stats.games
-    ? `${tileRow(tiles)}
-      ${sectionLabel(LEFT, 278, 'Record')}
-      <clipPath id="recordClip"><rect x="${LEFT}" y="300" width="644" height="18" rx="9"/></clipPath>
-      <g clip-path="url(#recordClip)"><rect x="${LEFT}" y="300" width="644" height="18" fill="${COLORS.track}"/>${recordBar}</g>
-      <text x="${LEFT}" y="348" class="row-sub">${escapeXml(`${stats.wins} wins · ${stats.losses} losses · ${stats.draws} draws`)}</text>
-      ${sectionLabel(LEFT, 396, 'Games')}
-      ${gameRows}
-      <line x1="716" y1="256" x2="716" y2="604" stroke="${COLORS.line}" stroke-width="2"/>
-      ${side}`
-    : `${tileRow(tiles)}${emptyState('No Arcade games played yet. Try /slots or /blackjack.', 420)}`;
 
   const svg = frame({
     eyebrow: 'Bread stats · All time',
     title: 'Arcade record',
     scope: scopeOf(model),
     subject: model.subject,
+    tint: '#b07a2e',
     body,
     footer: 'Arcade records are all-time for this server.',
   });

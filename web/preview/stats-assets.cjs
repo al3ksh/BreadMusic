@@ -41,8 +41,8 @@ const share = (rows, total) => rows.map(([key, count]) => ({ key, count, share: 
 
 async function main() {
   const art = Object.fromEntries(await Promise.all(covers.map(async ([id]) => {
-    const png = await sharp(path.join(assets, `${id}.jpg`)).resize(128, 128).png().toBuffer();
-    return [id, `data:image/png;base64,${png.toString('base64')}`];
+    const jpeg = await sharp(path.join(assets, `${id}.jpg`)).resize(256, 256).jpeg({ quality: 86 }).toBuffer();
+    return [id, `data:image/jpeg;base64,${jpeg.toString('base64')}`];
   })));
   const tracks = (scale) => covers.map(([id, title, author, count]) => ({ title, author, count: Math.round(count * scale), artwork: id }));
   const users = (scale) => people.map(([userId, displayName, count]) => ({ userId, displayName, count: Math.round(count * scale) }));

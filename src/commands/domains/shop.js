@@ -67,7 +67,7 @@ const createShopCommands = (context) => {
     // A gift is never discounted, so the shelf shows full prices and says why.
     const title = isGift ? 'A gift, at full price' : "Today's shelf";
     return {
-      ...await card(() => renderer.renderShelf({ items, title }), title, listed),
+      ...await card(() => renderer.renderShelf({ items, title, gift: isGift }), title, listed),
       content: `🍞 You have ${amount(shop.balance(userId))} BREAD. The shelf changes ${relative(shop.endsAt())}.`,
       components: [menuRow(userId, target)],
     };
