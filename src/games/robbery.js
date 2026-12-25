@@ -2,6 +2,7 @@
 // Robbing each other's BREAD. Everybody who uses Bread is fair game until they ask for peace with `/rob peace`,
 // and a robber who gets caught pays as much as they were reaching for, into debt if need be.
 const { FileStore } = require('../state/fileStore');
+const { secureRandom } = require('../utils/secureRandom');
 const defaultEconomy = require('./economy');
 const defaultBank = require('./bank');
 const { getAlley } = require('./alley');
@@ -95,7 +96,7 @@ function createRobbery({
   economy = defaultEconomy,
   bank = defaultBank,
   now = Date.now,
-  random = Math.random,
+  random = secureRandom,
   alley,
 } = {}) {
   const read = (userId) => store.get(userId) || {};
@@ -192,11 +193,16 @@ function createRobbery({
     return { outcome: 'success', amount, cut };
   }
 
-  /** Caught: the robber pays what they were reaching for, and what they do not have becomes a debt. */
+  /**
+   * Caught: the robber pays what they were reaching for, and what they do not have becomes a debt. The victim
+   * only gets BREAD that was really there, or a penniless second account could be robbing its owner rich.
+   */
   function fail(robberId, victimId) {
+    const inHand = Math.max(0, economy.getBalance(robberId));
     const amount = economy.charge(robberId, Math.max(RULES.fineMin, reach(victimId, random())));
-    economy.addBalance(victimId, amount);
-    return { outcome: 'fail', amount };
+    const received = Math.min(amount, inHand);
+    if (received) economy.addBalance(victimId, received);
+    return { outcome: 'fail', amount, received };
   }
 
   function rob(guildId, robberId, victimId) {
@@ -211,7 +217,8 @@ function createRobbery({
     const line = pick(result.outcome, values);
     const cutting = result.cut ? `${values.victim} had a padlock. ${values.robber} had bolt cutters. ` : '';
     const debt = result.outcome === 'fail' ? Math.max(0, 0 - economy.getBalance(robberId)) : 0;
-    const owing = debt ? ` That leaves ${values.robber} ${debt} BREAD in debt.` : '';
+    const paid = debt ? (result.received ? ` Only ${result.received} of it was there to hand over.` : ' None of it was there to hand over.') : '';
+    const owing = debt ? `${paid} That leaves ${values.robber} ${debt} BREAD in debt.` : '';
     return { ...allowed, ...result, debt, line: `${cutting}${line}${owing}` };
   }
 

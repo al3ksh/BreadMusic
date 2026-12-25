@@ -1,5 +1,6 @@
 // @ts-check
 const { clearing, divider, row, text } = require('../../cards');
+const { secureRandom } = require('../../utils/secureRandom');
 const { sceneCard } = require('../../games/sceneCard');
 const { getAlley } = require('../../games/alley');
 const { withNotice } = require('../../utils/notice');
@@ -31,7 +32,7 @@ const REFUSALS = {
 const createAlleyCommands = (context) => {
   const {
     SlashCommandBuilder, MessageFlags, ButtonBuilder, ButtonStyle,
-    economy = require('../../games/economy'), random = Math.random,
+    economy = require('../../games/economy'), random = secureRandom,
   } = context;
   const alley = () => context.alley || getAlley();
 

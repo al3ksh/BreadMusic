@@ -11,7 +11,6 @@ const createArcadeCommands = (context) => {
     SlashCommandBuilder,
     MessageFlags,
     getBalance,
-    addBalance,
     hasBalance,
     playSlots,
     playRoulette,
@@ -51,6 +50,16 @@ const createArcadeCommands = (context) => {
         return;
       }
 
+      // The game is over here, whatever happens to the message: a reply that fails gives nothing back.
+      recordArcadeGame({
+        guildId: interaction.guildId,
+        userId: interaction.user.id,
+        name: interaction.member?.displayName || interaction.user.username,
+        game: 'slots',
+        outcome: result.isWin ? 'win' : 'loss',
+        bet,
+        payout: result.winnings,
+      });
       await interaction.deferReply();
       try {
         const message = await buildSlotsMessage(
@@ -65,19 +74,7 @@ const createArcadeCommands = (context) => {
           ...message,
           components: buildReplayComponents({ game: 'slots', userId: interaction.user.id, bet }),
         });
-        recordArcadeGame({
-          guildId: interaction.guildId,
-          userId: interaction.user.id,
-          name: interaction.member?.displayName || interaction.user.username,
-          game: 'slots',
-          outcome: result.isWin ? 'win' : 'loss',
-          bet,
-          payout: result.winnings,
-        });
       } catch (error) {
-        if (!result.isWin) {
-          addBalance(interaction.user.id, bet);
-        }
         console.error('Failed to send slots result:', error.message);
       }
     },
@@ -116,6 +113,16 @@ const createArcadeCommands = (context) => {
         return;
       }
 
+      // The game is over here, whatever happens to the message: a reply that fails gives nothing back.
+      recordArcadeGame({
+        guildId: interaction.guildId,
+        userId: interaction.user.id,
+        name: interaction.member?.displayName || interaction.user.username,
+        game: 'roulette',
+        outcome: result.isWin ? 'win' : 'loss',
+        bet,
+        payout: result.winnings,
+      });
       await interaction.deferReply();
       try {
         const message = await buildRouletteMessage(
@@ -137,19 +144,7 @@ const createArcadeCommands = (context) => {
             option: betType,
           }),
         });
-        recordArcadeGame({
-          guildId: interaction.guildId,
-          userId: interaction.user.id,
-          name: interaction.member?.displayName || interaction.user.username,
-          game: 'roulette',
-          outcome: result.isWin ? 'win' : 'loss',
-          bet,
-          payout: result.winnings,
-        });
       } catch (error) {
-        if (!result.isWin) {
-          addBalance(interaction.user.id, bet);
-        }
         console.error('Failed to send roulette result:', error.message);
       }
     },
@@ -185,6 +180,16 @@ const createArcadeCommands = (context) => {
         return;
       }
 
+      // The game is over here, whatever happens to the message: a reply that fails gives nothing back.
+      recordArcadeGame({
+        guildId: interaction.guildId,
+        userId: interaction.user.id,
+        name: interaction.member?.displayName || interaction.user.username,
+        game: 'coinflip',
+        outcome: result.isWin ? 'win' : 'loss',
+        bet,
+        payout: result.winnings,
+      });
       await interaction.deferReply();
       try {
         const message = await buildCoinflipMessage(
@@ -205,19 +210,7 @@ const createArcadeCommands = (context) => {
             option: choice,
           }),
         });
-        recordArcadeGame({
-          guildId: interaction.guildId,
-          userId: interaction.user.id,
-          name: interaction.member?.displayName || interaction.user.username,
-          game: 'coinflip',
-          outcome: result.isWin ? 'win' : 'loss',
-          bet,
-          payout: result.winnings,
-        });
       } catch (error) {
-        if (!result.isWin) {
-          addBalance(interaction.user.id, bet);
-        }
         console.error('Failed to send coinflip result:', error.message);
       }
     },

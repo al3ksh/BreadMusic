@@ -190,13 +190,22 @@ function createRunnerBoard({ database, now = Date.now } = {}) {
     db().prepare('UPDATE runner_players SET hidden = ? WHERE user_id = ?').run(hidden ? 1 : 0, player.id);
   }
 
+  /** Takes a player off every board. */
+  function forget(userId) {
+    transaction(() => {
+      for (const table of ['runner_scores', 'runner_tickets', 'runner_players']) {
+        db().prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
+      }
+    });
+  }
+
   /** Whose picture a key stands for, for the bot's own use only. */
   function findAvatar(key) {
     const row = db().prepare('SELECT user_id, avatar FROM runner_players WHERE avatar_key = ?').get(key);
     return row ? { userId: String(row.user_id), avatar: String(row.avatar) } : null;
   }
 
-  return { openTicket, takeTicket, returnTicket, addScore, readBoard, setHidden, findAvatar };
+  return { openTicket, takeTicket, returnTicket, addScore, readBoard, setHidden, findAvatar, forget };
 }
 
 module.exports = { createRunnerBoard, TICKET_TTL_MS, MAX_OPEN_TICKETS, BOARD_ROWS };

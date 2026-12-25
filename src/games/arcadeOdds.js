@@ -1,4 +1,6 @@
 // @ts-check
+const { secureRandom } = require('../utils/secureRandom');
+
 const SLOTS_SYMBOLS = ['🍞', '🍒', '🔔', '💎', '7️⃣'];
 const SLOTS_MULTIPLIERS = {
   '🍞🍞🍞': 2,
@@ -26,7 +28,7 @@ function readSlots([left, middle, right]) {
   return { multiplier: 0, reels: [] };
 }
 
-function roundExpectedPayout(value, random = Math.random) {
+function roundExpectedPayout(value, random = secureRandom) {
   const base = Math.floor(value);
   const fraction = value - base;
   return base + (fraction > 0 && random() < fraction ? 1 : 0);

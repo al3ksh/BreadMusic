@@ -4,7 +4,7 @@ const { FileStore } = require('../state/fileStore');
 const { flushPendingSaves } = require('../state/sqliteStore');
 const defaultEconomy = require('./economy');
 const { draws, gaussian } = require('./marketDice');
-const { newcomerAt, settledCompany } = require('./marketNewcomers');
+const { newcomerAt, settledCompany, weekOf, weekOfKey } = require('./marketNewcomers');
 
 const HOUR = 60 * 60 * 1000;
 const SHARE_LIMIT = 200;
@@ -180,19 +180,34 @@ function drawHour(base, seed, hour) {
 const buyCost = (price, shares) => Math.ceil(price * shares);
 const sellValue = (price, shares) => Math.floor(price * shares * (1 - SELL_FEE));
 
-const secureRandom = () => crypto.randomInt(2 ** 47) / 2 ** 47;
+// Prices follow from this alone, so it has to be too long to guess from the chart.
+const freshSecret = () => crypto.randomBytes(32).toString('hex');
 
-function createMarket({ store = new FileStore('market.json', {}), economy = defaultEconomy, now = Date.now, random = secureRandom } = {}) {
+function createMarket({ store = new FileStore('market.json', {}), economy = defaultEconomy, now = Date.now, secret = freshSecret } = {}) {
   const currentHour = () => Math.floor(now() / HOUR);
 
   function open() {
     const hour = currentHour() - HISTORY_HOURS;
-    return { seed: Math.floor(random() * 2 ** 47), hour, base: {}, history: {}, news: [] };
+    return { seed: secret(), hour, base: {}, history: {}, news: [] };
   }
+
+  /**
+   * The first markets drew from a number short enough to be worked out from the prices. Regular companies move on
+   * from where they are; the company of the running week, and shares of older ones, keep the number they opened with.
+   */
+  function strengthen(state) {
+    if (typeof state.seed !== 'number') return state;
+    const next = { ...state, seed: secret(), before: { seed: state.seed, week: weekOf(currentHour()) } };
+    store.set('state', next);
+    return next;
+  }
+
+  const seedOfWeek = (state, week) => (state.before && week <= state.before.week ? state.before.seed : state.seed);
+  const newcomer = (state, hour = state.hour) => newcomerAt(seedOfWeek(state, weekOf(hour)), hour);
 
   /** Brings the market up to the present hour. An hour that was drawn once is never drawn again. */
   function advance() {
-    const state = store.get('state') ?? open();
+    const state = strengthen(store.get('state') ?? open());
     const target = currentHour();
     if (state.hour >= target) return state;
     state.base ??= {};
@@ -217,7 +232,7 @@ function createMarket({ store = new FileStore('market.json', {}), economy = defa
   /** Where an id leads right now: whose name, what price, and under which key shares of it are kept. */
   function lookUp(state, id) {
     if (id !== NEWCOMER) return byId.has(id) ? { key: id, name: byId.get(id).name, price: state.history[id].at(-1), closed: null } : null;
-    const { key, name, price, ending, nextHour } = newcomerAt(state.seed, state.hour);
+    const { key, name, price, ending, nextHour } = newcomer(state);
     return { key, name, price, closed: ending ? { name, nextAt: nextHour * HOUR } : null };
   }
 
@@ -225,7 +240,7 @@ function createMarket({ store = new FileStore('market.json', {}), economy = defa
   function loudNews(state) {
     const kept = (state.loud ?? []).filter((item) => item.hour > state.hour - LOUD_HOURS);
     // Yesterday evening's end belongs to the week before, once a new company has opened.
-    const ends = [newcomerAt(state.seed, state.hour), newcomerAt(state.seed, state.hour - LOUD_HOURS + 1)].flatMap(({ news }) => news)
+    const ends = [newcomer(state), newcomer(state, state.hour - LOUD_HOURS + 1)].flatMap(({ news }) => news)
       .filter((item, index, all) => item.loud && item.hour > state.hour - LOUD_HOURS && all.findIndex((one) => one.text === item.text) === index);
     return [...kept, ...ends].sort((one, two) => two.hour - one.hour);
   }
@@ -245,16 +260,16 @@ function createMarket({ store = new FileStore('market.json', {}), economy = defa
       const value = sellValue(price, shares);
       return { id, name, blurb, price, change: price / before - 1, history: [...history], shares, cost, value, profit: value - cost };
     };
-    const newcomer = newcomerAt(state.seed, state.hour);
+    const fresh = newcomer(state);
     const companies = [
       ...COMPANIES.map((company) => row(company, state.history[company.id])),
-      row({ ...newcomer, id: NEWCOMER }, newcomer.history, newcomer.key),
+      row({ ...fresh, id: NEWCOMER }, fresh.history, fresh.key),
     ];
     const loud = loudNews(state);
-    const quiet = [...state.news, ...newcomer.news].sort((one, two) => two.hour - one.hour).filter((item) => !loud.some((one) => one.text === item.text));
+    const quiet = [...state.news, ...fresh.news].sort((one, two) => two.hour - one.hour).filter((item) => !loud.some((one) => one.text === item.text));
     return {
       companies,
-      newcomer: { name: newcomer.name, ending: newcomer.ending, closesAt: newcomer.closesHour * HOUR, nextAt: newcomer.nextHour * HOUR },
+      newcomer: { name: fresh.name, ending: fresh.ending, closesAt: fresh.closesHour * HOUR, nextAt: fresh.nextHour * HOUR },
       // When half a company went missing today, or null.
       blackAt: loud.filter((item) => item.black).map((item) => item.hour * HOUR)[0] ?? null,
       news: [...loud, ...quiet].slice(0, NEWS_KEPT).map((item) => ({ ...item, at: item.hour * HOUR, company: byId.get(item.id)?.name ?? item.company ?? item.id })),
@@ -281,7 +296,7 @@ function createMarket({ store = new FileStore('market.json', {}), economy = defa
     const record = player(userId);
     const paid = [];
     for (const [key, { shares, cost }] of Object.entries(record.holdings)) {
-      const company = key.startsWith('new:') ? settledCompany(state.seed, state.hour, key) : null;
+      const company = key.startsWith('new:') ? settledCompany(seedOfWeek(state, weekOfKey(key)), state.hour, key) : null;
       if (!company) continue;
       const total = sellValue(company.price, shares);
       delete record.holdings[key];

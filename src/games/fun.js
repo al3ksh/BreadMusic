@@ -1,5 +1,6 @@
 // @ts-check
 const { EmbedBuilder, AttachmentBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { secureRandom } = require('../utils/secureRandom');
 const { BRAND_COLORS } = require('../theme');
 const { renderArcadeImage } = require('./arcadeRenderer');
 const { renderDiceAnimation } = require('./arcadeAnimation');
@@ -149,7 +150,7 @@ function answerColor(answer) {
 }
 
 function playRPS(playerChoice) {
-  const botChoice = RPS_CHOICES[Math.floor(Math.random() * RPS_CHOICES.length)];
+  const botChoice = RPS_CHOICES[Math.floor(secureRandom() * RPS_CHOICES.length)];
 
   let result;
   if (playerChoice === botChoice) {
@@ -164,7 +165,7 @@ function playRPS(playerChoice) {
 }
 
 function magic8Ball() {
-  return MAGIC_8BALL_RESPONSES[Math.floor(Math.random() * MAGIC_8BALL_RESPONSES.length)];
+  return MAGIC_8BALL_RESPONSES[Math.floor(secureRandom() * MAGIC_8BALL_RESPONSES.length)];
 }
 
 function rollDice(notation = '1d6') {
@@ -178,7 +179,7 @@ function rollDice(notation = '1d6') {
 
   const rolls = [];
   for (let i = 0; i < count; i++) {
-    rolls.push(Math.floor(Math.random() * sides) + 1);
+    rolls.push(Math.floor(secureRandom() * sides) + 1);
   }
 
   const total = rolls.reduce((a, b) => a + b, 0);

@@ -127,7 +127,7 @@ test('formatStationChoice fits Discord autocomplete limits', () => {
   assert.equal(formatStationChoice(normalizeBrowserStation(RMF)).name, 'RMF FM · Poland · pop, fm · 128 kbps');
 });
 
-function setupCommand({ current = null, playing = false } = {}) {
+function setupCommand({ current = null, playing = false, assertDJ = () => {} } = {}) {
   const station = normalizeBrowserStation(RMF);
   const calls = [];
   const queue = {
@@ -168,6 +168,7 @@ function setupCommand({ current = null, playing = false } = {}) {
   const [command] = createRadioCommands({
     ...discord,
     ensureVoice: async () => ({ player, voiceChannelId: 'voice-1' }),
+    assertDJ,
     classifyPlaybackError: () => ({ title: 'x', description: 'y' }),
     describeSearchFailure: () => ({ title: 'x', description: 'y' }),
     queuePersist: async () => calls.push(['persist']),
@@ -207,6 +208,16 @@ test('/radio switches straight away when radio is already playing', async () => 
   const reply = await run();
   assert.deepEqual(calls.slice(0, 3), [['search', RMF.url_resolved], ['add', 0], ['skip']]);
   assert.match(textOf(reply), /^-# 📻 Switched station\n/);
+});
+
+test('/radio takes a station off the air only for a DJ, and starts one for anybody', async () => {
+  const assertDJ = () => { throw new Error('A DJ is listening'); };
+  const busy = setupCommand({ current: { info: { isStream: true } }, playing: true, assertDJ });
+  await assert.rejects(busy.run(), /A DJ is listening/);
+  assert.deepEqual(busy.calls, []);
+  const idle = setupCommand({ assertDJ });
+  await idle.run();
+  assert.ok(idle.calls.some(([name]) => name === 'play'));
 });
 
 test('/radio autocomplete lists stations and echoes pasted links', async () => {

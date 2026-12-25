@@ -1,6 +1,6 @@
 // @ts-check
 const express = require('express');
-const { sendRemoteImage } = require('../api/remoteImage');
+const { createThumbnails, sendRemoteImage } = require('../api/remoteImage');
 const { getRequestUser, resolveRequestAuth } = require('../api/requestAuth');
 const { createFixedWindowRateLimiter } = require('../utils/rateLimit');
 
@@ -19,6 +19,7 @@ function createActivityRouter({
   resolveAuth = resolveRequestAuth,
 }) {
   const router = express.Router();
+  const thumbnails = createThumbnails();
   const buyLimit = createFixedWindowRateLimiter({ windowMs: 60_000, max: 10 });
 
   /** What the game's shelf needs to sell a bread: today's prices and what the player can pay. */
@@ -69,12 +70,6 @@ function createActivityRouter({
   });
 
   router.get('/api/activity/artwork', async (req, res) => {
-    const artworkLimit = artworkRateLimit.check(req.ip || req.socket.remoteAddress);
-    if (!artworkLimit.allowed) {
-      res.setHeader('Retry-After', Math.ceil(artworkLimit.retryAfterMs / 1000));
-      return res.status(429).json({ error: 'Too many artwork requests' });
-    }
-
     const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
     let artworkUrl;
 
@@ -88,7 +83,15 @@ function createActivityRouter({
       return res.status(403).json({ error: 'Artwork host is not allowed' });
     }
 
-    return sendRemoteImage(res, artworkUrl, { maxBytes: artworkMaxBytes, label: 'artwork' });
+    const small = req.query.size === 'small';
+    if (small && thumbnails.send(res, artworkUrl)) return undefined;
+
+    const artworkLimit = artworkRateLimit.check(req.ip || req.socket.remoteAddress);
+    if (!artworkLimit.allowed) {
+      res.setHeader('Retry-After', Math.ceil(artworkLimit.retryAfterMs / 1000));
+      return res.status(429).json({ error: 'Too many artwork requests' });
+    }
+    return sendRemoteImage(res, artworkUrl, { maxBytes: artworkMaxBytes, label: 'artwork', thumbnails: small ? thumbnails : null });
   });
 
   router.post('/api/activity/token', async (req, res) => {

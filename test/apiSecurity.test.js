@@ -107,10 +107,16 @@ test('an invalid Activity bearer token never falls back to a dashboard session',
 
 test('rejected Activity tokens are remembered and a flood of them pauses Discord lookups', async (t) => {
   const calls = [];
-  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+  const clientId = process.env.DISCORD_CLIENT_ID;
+  process.env.DISCORD_CLIENT_ID = 'bread-app';
+  t.after(() => { if (clientId === undefined) delete process.env.DISCORD_CLIENT_ID; else process.env.DISCORD_CLIENT_ID = clientId; });
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.match(String(url), /\/oauth2\/@me$/);
     const token = options.headers.Authorization.slice('Bearer '.length);
     calls.push(token);
-    if (token === 'good-token') return new Response(JSON.stringify({ id: 'listener', username: 'listener' }), { status: 200 });
+    const user = { id: 'listener', username: 'listener' };
+    if (token === 'good-token' || token === 'neighbour-token') return Response.json({ application: { id: 'bread-app' }, user });
+    if (token === 'foreign-token') return Response.json({ application: { id: 'some-other-app' }, user });
     return new Response('{}', { status: 401 });
   });
 
@@ -119,10 +125,17 @@ test('rejected Activity tokens are remembered and a flood of them pauses Discord
   assert.deepEqual(calls, ['bad-token']);
 
   assert.equal((await __testing.resolveActivityUser('good-token')).id, 'listener');
-  for (let i = 0; i < 100; i++) await __testing.resolveActivityUser(`flood-${i}`);
-  const before = calls.length;
-  assert.equal(await __testing.resolveActivityUser('another-unknown-token'), null);
+  assert.equal(await __testing.resolveActivityUser('foreign-token'), null, 'a token for another app signs nobody in');
+  assert.equal(await __testing.resolveActivityUser('foreign-token'), null);
+  assert.equal(calls.filter((token) => token === 'foreign-token').length, 1);
+
+  for (let i = 0; i < 100; i++) await __testing.resolveActivityUser(`flood-${i}`, '203.0.113.9');
+  assert.ok(calls.length < 60, `the flood stopped after ${calls.length} lookups`);
+  let before = calls.length;
+  assert.equal(await __testing.resolveActivityUser('another-unknown-token', '203.0.113.9'), null);
   assert.equal(calls.length, before);
+  assert.equal((await __testing.resolveActivityUser('neighbour-token', '198.51.100.4')).id, 'listener', 'other people can still sign in');
+  before = calls.length;
   assert.equal((await __testing.resolveActivityUser('good-token')).id, 'listener');
   assert.equal(calls.length, before);
 });

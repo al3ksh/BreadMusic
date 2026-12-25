@@ -1,10 +1,10 @@
 // @ts-check
-const { FileStore } = require('./fileStore');
+const { SqliteRowStore } = require('./sqliteStore');
 const { normalizeSourceName } = require('../music/sourceNames');
 const { originOf } = require('../music/trackOrigin');
 const { withoutTopic } = require('../utils/trackTitles');
 
-const analyticsStore = new FileStore('analytics.json', {});
+const analyticsStore = new SqliteRowStore('analytics.json', {});
 
 const MAX_TRACKS_PER_GUILD = 1200;
 const MAX_USERS_PER_GUILD = 1200;
@@ -193,9 +193,10 @@ function normalizeRequester(requester) {
   };
 }
 
+/** @returns {string[]} the keys that were let go */
 function pruneEntries(map, limit) {
   const entries = Object.entries(map);
-  if (entries.length <= limit) return;
+  if (entries.length <= limit) return [];
 
   entries.sort(([, a], [, b]) => {
     const byCount = (a.count || 0) - (b.count || 0);
@@ -204,10 +205,52 @@ function pruneEntries(map, limit) {
   });
 
   const removeCount = entries.length - limit;
-  for (let i = 0; i < removeCount; i += 1) {
-    delete map[entries[i][0]];
+  const removed = entries.slice(0, removeCount).map(([key]) => key);
+  for (const key of removed) delete map[key];
+  return removed;
+}
+
+// A play names its track and person by key. When one of them is let go, its plays keep a copy.
+function pruneTracks(guild) {
+  const before = guild.tracks;
+  guild.tracks = { ...before };
+  const removed = new Set(pruneEntries(guild.tracks, MAX_TRACKS_PER_GUILD));
+  if (!removed.size) return;
+  for (const event of guild.events) {
+    if (!event.track && removed.has(event.trackKey)) event.track = trackCopy(before[event.trackKey]);
   }
 }
+
+function pruneUsers(guild) {
+  const before = guild.users;
+  guild.users = { ...before };
+  const removed = new Set(pruneEntries(guild.users, MAX_USERS_PER_GUILD));
+  if (!removed.size) return;
+  for (const event of guild.events) {
+    if (!event.requester && removed.has(event.userId)) event.requester = personCopy(before[event.userId]);
+  }
+}
+
+const trackCopy = ({ title, author, uri, duration, artwork, source }) => ({ title, author, uri, duration, artwork, source });
+const personCopy = ({ userId, username, displayName, avatar }) => ({ userId, username, displayName, avatar });
+
+/** Plays used to carry both copies always, which was most of what was stored. */
+function dropCopies(guild) {
+  let dropped = false;
+  for (const event of Array.isArray(guild?.events) ? guild.events : []) {
+    if (event?.track && guild.tracks?.[event.trackKey]) {
+      delete event.track;
+      dropped = true;
+    }
+    if (event && 'requester' in event && (!event.requester || guild.users?.[event.userId])) {
+      delete event.requester;
+      dropped = true;
+    }
+  }
+  return dropped;
+}
+
+for (const [guildId, guild] of analyticsStore.entries()) if (dropCopies(guild)) analyticsStore.touch(guildId);
 
 function normalizeRange(range) {
   const value = typeof range === 'string' ? range.trim().toLowerCase() : RANGE_ALL;
@@ -424,7 +467,7 @@ function recordTrackPlay(guildId, track, options = {}) {
     lastPlayedAt: now,
   };
 
-  pruneEntries(guild.tracks, MAX_TRACKS_PER_GUILD);
+  pruneTracks(guild);
 
   const requester = normalizeRequester(track.requester);
   const botUserId = typeof options.botUserId === 'string' ? options.botUserId : null;
@@ -448,7 +491,7 @@ function recordTrackPlay(guildId, track, options = {}) {
       lastPlayedAt: now,
     };
 
-    pruneEntries(guild.users, MAX_USERS_PER_GUILD);
+    pruneUsers(guild);
   }
 
   const event = {
@@ -460,8 +503,6 @@ function recordTrackPlay(guildId, track, options = {}) {
       : null,
     autoplay: Boolean(track.isAutoplay),
     origin: originOf({ origin: track.origin, autoplay: track.isAutoplay, source: normalizedTrack.source }),
-    track: normalizedTrack,
-    requester: requester && !requester.isBot && requester.id !== botUserId ? requester : null,
   };
   guild.events.push(event);
   guild.events = pruneEvents(guild.events, now);
@@ -471,6 +512,34 @@ function recordTrackPlay(guildId, track, options = {}) {
 
   analyticsStore.set(guildId, guild);
   return event;
+}
+
+/** Once a day, so that a server where nobody plays anything any more forgets on time too. */
+function pruneHistory(now = Date.now()) {
+  for (const [guildId, guild] of analyticsStore.entries()) {
+    const kept = pruneEvents(guild?.events, now);
+    if (kept.length === (guild?.events?.length ?? 0)) continue;
+    guild.events = kept;
+    analyticsStore.touch(guildId);
+  }
+}
+
+/** Takes a person out of the history of every server. What was played stays, without who asked for it. */
+function forgetListener(userId) {
+  for (const [guildId, guild] of analyticsStore.entries()) {
+    let known = false;
+    if (guild?.users?.[userId]) {
+      delete guild.users[userId];
+      known = true;
+    }
+    for (const event of Array.isArray(guild?.events) ? guild.events : []) {
+      if (event?.userId !== userId) continue;
+      event.userId = null;
+      delete event.requester;
+      known = true;
+    }
+    if (known) analyticsStore.touch(guildId);
+  }
 }
 
 // The play a track belongs to when it continues after a bot restart.
@@ -528,7 +597,7 @@ function getGuildHistory(guildId, options = {}) {
       },
       requester: requester
         ? {
-            userId: requester.userId,
+            userId: requester.userId ?? requester.id,
             username: requester.username,
             displayName: requester.displayName,
             avatar: requester.avatar || null,
@@ -872,6 +941,8 @@ function getOriginInsights(guildId, options = {}) {
 module.exports = {
   getOriginInsights,
   recordTrackPlay,
+  pruneHistory,
+  forgetListener,
   findOpenPlay,
   addListenedTime,
   saveListenedTime,

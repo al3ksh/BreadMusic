@@ -1,6 +1,8 @@
 // @ts-check
 const { classifyQuery, isOrigin, tagOrigin } = require('../music/trackOrigin');
 const { playStation } = require('../music/radioPlayback');
+const { CommandError } = require('../utils/commandError');
+const { assertPlayableLink } = require('../music/searchGuard');
 const { withoutTopic } = require('../utils/trackTitles');
 const { queueRequestedTracks, fitQueueLimit, takeDuplicateWarning } = require('../music/queueInsert');
 
@@ -29,6 +31,24 @@ function createQueueActions({
   library,
   radio,
 }) {
+  const words = (value, fallback) => (typeof value === 'string' && value.trim() ? value.trim().slice(0, 300) : fallback);
+
+  /** A track the browser holds only as Lavalink's own blob. What it is gets read from the blob, not taken from the request. */
+  async function readEncodedTrack(encoded, metadata, requester) {
+    if (typeof encoded !== 'string' || encoded.length > 20_000) return null;
+    const node = getUsableNode(client);
+    const track = await node?.decode.singleTrack(encoded, requester).catch(() => null);
+    if (!track?.info) return null;
+    if (track.info.sourceName === 'http') {
+      await assertPlayableLink(track.info.uri);
+      // Plain files carry no names of their own, so the ones shown to the listener stay.
+      track.info.title = words(metadata?.title, track.info.title);
+      track.info.author = words(metadata?.author, track.info.author);
+    }
+    track.info.artworkUrl ??= extractArtwork(track.info);
+    return track;
+  }
+
   const actions = {
     async search({ req, res, guildId, guildConfig }) {
       const query = req.body.query;
@@ -176,7 +196,7 @@ function createQueueActions({
       return res.json({ success: true, title: track.info.title, mode });
     },
     // Plays a station picked in the Activity radio tab (a search result or a saved station).
-    async radio({ req, res, player }) {
+    async radio({ req, res, player, privileged }) {
       const stationId = typeof req.body?.stationId === 'string' ? req.body.stationId.trim() : '';
       if (!stationId) return res.status(400).json({ error: 'Pick a station' });
       let station;
@@ -187,8 +207,12 @@ function createQueueActions({
       }
       let played;
       try {
-        played = await playStation(player, station, getDashboardRequester(req, client), { radio });
+        played = await playStation(player, station, getDashboardRequester(req, client), {
+          radio,
+          onReplace: () => { if (!privileged) throw new CommandError('Switching the station requires the DJ role or Manage Guild permission'); },
+        });
       } catch (error) {
+        if (error instanceof CommandError) return res.status(403).json({ error: error.message });
         const failure = classifyPlaybackError(error);
         return res.status(502).json({ error: failure.description || failure.title });
       }
@@ -214,21 +238,9 @@ function createQueueActions({
       const checkRoom = (track) => { if (!playImmediately) fitQueueLimit(player, [track], limitOptions); };
       const duplicateWarning = (track) => (playImmediately ? null : takeDuplicateWarning(player, track, requester.id));
       if (encoded) {
-        const track = {
-          encoded,
-          info: {
-            title: typeof metadata?.title === 'string' ? metadata.title : 'Unknown title',
-            author: typeof metadata?.author === 'string' ? metadata.author : 'Unknown artist',
-            uri: typeof metadata?.uri === 'string' ? metadata.uri : null,
-            duration: Number.isFinite(metadata?.duration) ? metadata.duration : 0,
-            artworkUrl: typeof metadata?.artwork === 'string' ? metadata.artwork : null,
-            sourceName: typeof metadata?.source === 'string' ? metadata.source : normalizeSourceName(metadata),
-            isSeekable: metadata?.seekable === true,
-            isStream: metadata?.isStream === true,
-          },
-          requester,
-          origin: requestedOrigin ?? 'search',
-        };
+        const track = await readEncodedTrack(encoded, metadata, requester);
+        if (!track) return res.status(400).json({ error: 'That track could not be read. Search for it again.' });
+        track.origin = requestedOrigin ?? 'search';
         checkRoom(track);
         const warning = duplicateWarning(track);
         if (warning) return res.status(409).json({ error: warning, code: 'duplicate' });

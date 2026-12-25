@@ -2,6 +2,7 @@
 // Pranks between people who did not ask for peace (`/rob peace`): a goose on somebody's card, a sign on their plot, or an
 // invoice in the town channel. They cost the prankster BREAD, the victim nothing, and a day later they are gone.
 const { currentMonthKey, monthClock } = require('../state/analyticsStore');
+const { secureRandom } = require('../utils/secureRandom');
 const { FileStore } = require('../state/fileStore');
 const { flushPendingSaves } = require('../state/sqliteStore');
 const defaultEconomy = require('./economy');
@@ -37,7 +38,7 @@ function createPranks({
   robbery = defaultRobbery,
   town,
   now = Date.now,
-  random = Math.random,
+  random = secureRandom,
 } = {}) {
   /** What is kept about a server, with yesterday's counts and finished pranks left out. */
   function read(guildId) {

@@ -359,3 +359,39 @@ test('a command error becomes a 409 and other failures a 500, both releasing the
     console.error = originalError;
   }
 });
+
+test('a queued search result is what its blob says, whatever the request claims about it', async () => {
+  const added = [];
+  const blobs = {
+    song: { title: 'Real name', author: 'Real band', uri: 'https://youtu.be/x', identifier: 'x', sourceName: 'youtube', duration: 1000 },
+    inside: { title: 'Unknown title', author: 'Unknown artist', uri: 'http://bot:3001/api/health', sourceName: 'http' },
+  };
+  const deps = {
+    getUsableNode: () => ({ decode: { singleTrack: async (encoded, requester) => (blobs[encoded] ? { encoded, info: { ...blobs[encoded] }, requester } : Promise.reject(new Error('Invalid track'))) } }),
+    extractArtwork: () => 'https://i.ytimg.com/vi/x/mqdefault.jpg',
+    addManualSeed: () => {},
+    addRequestedTrackToQueue: async (_player, track) => added.push(track),
+  };
+  await withPlayerApp({ deps }, async ({ post }) => {
+    const claims = { title: 'Something else', uri: 'http://lavalink:2333/', isStream: true };
+    assert.equal((await post('play', { encoded: 'song', track: claims })).status, 200);
+    const refused = await post('play', { encoded: 'inside', track: claims });
+    assert.equal(refused.status, 409);
+    assert.match(refused.body.error, /cannot be played/);
+    assert.equal((await post('play', { encoded: 'garbage', track: claims })).status, 400);
+    assert.equal((await post('play', { encoded: { a: 1 }, track: claims })).status, 400);
+  });
+  assert.equal(added.length, 1);
+  assert.deepEqual([added[0].info.title, added[0].info.uri, added[0].info.artworkUrl, added[0].origin], ['Real name', 'https://youtu.be/x', 'https://i.ytimg.com/vi/x/mqdefault.jpg', 'search']);
+});
+
+test('only somebody who runs the room can take a station off the air', async () => {
+  const live = { encoded: 'enc-radio', info: { title: 'RMF', author: '', isStream: true, duration: 0 } };
+  const radio = { RadioError: class extends Error {}, resolveStation: async () => ({ id: 's', name: 'Other', url: 'https://radio.example/live', tags: [] }) };
+  await withPlayerApp({ current: live, privileged: false, canQueue: true, deps: { radio } }, async ({ post, calls }) => {
+    const answer = await post('radio', { stationId: 's' });
+    assert.equal(answer.status, 403);
+    assert.match(answer.body.error, /DJ role/);
+    assert.ok(!calls.some((call) => call === 'skip' || call[0] === 'skip'));
+  });
+});

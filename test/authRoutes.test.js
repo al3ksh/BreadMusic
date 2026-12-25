@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const session = require('express-session');
+const cookieParser = require('cookie-parser');
 
 const { createAuthRouter } = require('../src/routes/auth');
 
@@ -44,7 +45,9 @@ async function fakeDiscord({ tokenStatus = 200 } = {}) {
 
 async function withAuthApp({ discord, refreshAccessToken = async () => null }, callback) {
   const app = express();
-  app.use(session({ secret: 'test-secret', resave: false, saveUninitialized: false, name: 'bread.sid' }));
+  const store = new session.MemoryStore();
+  app.use(cookieParser('test-secret'));
+  app.use(session({ store, secret: 'test-secret', resave: false, saveUninitialized: false, name: 'bread.sid' }));
   // Lets a test plant session state the way an earlier request would have.
   app.post('/test/session', express.json(), (req, res) => {
     Object.assign(req.session, req.body);
@@ -59,20 +62,24 @@ async function withAuthApp({ discord, refreshAccessToken = async () => null }, c
   }));
   const { server, url } = await listen(app);
 
-  let cookie = '';
+  const jar = new Map();
+  const sessions = () => new Promise((resolve) => store.length((_error, count) => resolve(count)));
   const request = async (pathname, options = {}) => {
     const response = await fetch(`${url}${pathname}`, {
       redirect: 'manual',
       ...options,
-      headers: { ...(options.headers || {}), ...(cookie ? { cookie } : {}) },
+      headers: { ...(options.headers || {}), ...(jar.size ? { cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; ') } : {}) },
     });
-    const setCookie = response.headers.get('set-cookie');
-    if (setCookie) cookie = setCookie.split(';')[0];
+    for (const line of response.headers.getSetCookie()) {
+      const [, name, value] = /^([^=]+)=([^;]*)/.exec(line);
+      if (value) jar.set(name, value);
+      else jar.delete(name);
+    }
     return response;
   };
 
   try {
-    await callback({ request, cookie: () => cookie });
+    await callback({ request, sessions, cookie: () => jar.get('bread.sid') });
   } finally {
     server.close();
     discord?.server.close();
@@ -87,7 +94,7 @@ async function startLogin(request) {
 }
 
 test('login sends the user to Discord with a fresh state and the callback url', async () => {
-  await withAuthApp({}, async ({ request }) => {
+  await withAuthApp({}, async ({ request, sessions }) => {
     const { location, state } = await startLogin(request);
     assert.equal(location.origin + location.pathname, 'https://discord.com/oauth2/authorize');
     assert.equal(location.searchParams.get('client_id'), 'test-client-id');
@@ -97,6 +104,7 @@ test('login sends the user to Discord with a fresh state and the callback url', 
 
     const again = await startLogin(request);
     assert.notEqual(again.state, state);
+    assert.equal(await sessions(), 0, 'somebody who only opened the page leaves nothing on the disk');
   });
 });
 

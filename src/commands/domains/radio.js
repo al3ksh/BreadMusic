@@ -17,6 +17,7 @@ const createRadioCommands = (context) => {
     ButtonStyle,
     CommandError,
     ensureVoice,
+    assertDJ,
     classifyPlaybackError,
     describeSearchFailure,
     queuePersist,
@@ -123,12 +124,13 @@ const createRadioCommands = (context) => {
           return;
         }
 
-        const { player } = await ensureVoice(interaction, { requireSameChannel: true, createPlayer: true });
+        const { player, config } = await ensureVoice(interaction, { requireSameChannel: true, createPlayer: true });
 
         let played;
         try {
-          played = await playStation(player, station, interaction.user, { radio });
+          played = await playStation(player, station, interaction.user, { radio, onReplace: () => assertDJ(interaction, config) });
         } catch (error) {
+          if (error instanceof CommandError) throw error;
           const failure = classifyPlaybackError(error);
           await failQuietly(interaction, failure.title, failure.description);
           return;

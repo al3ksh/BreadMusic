@@ -3,6 +3,7 @@ const express = require('express');
 const session = require('express-session');
 const cookieParser = require('cookie-parser');
 const { getConfig, setConfig, deleteConfig, isDJListening } = require('./state/guildConfig');
+const { getCompleteMembers, getKnownMembers } = require('./utils/guildMembers');
 const { getGuildInsights, getGuildHistory } = require('./state/analyticsStore');
 const { getBalance, rewardRun } = require('./games/economy');
 const { getLeaderboard, getAccounts, setTotal } = require('./games/bank');
@@ -124,8 +125,9 @@ const {
 } = require('./api/requestAuth');
 
 const ACTIVITY_ARTWORK_MAX_BYTES = 6 * 1024 * 1024;
-const ACTIVITY_TOKEN_RATE_LIMIT = createFixedWindowRateLimiter({ windowMs: 60_000, max: 10 });
-const ACTIVITY_ARTWORK_RATE_LIMIT = createFixedWindowRateLimiter({ windowMs: 60_000, max: 120 });
+// Everybody inside Discord comes through its proxy, so an address there is many people.
+const ACTIVITY_TOKEN_RATE_LIMIT = createFixedWindowRateLimiter({ windowMs: 60_000, max: 60 });
+const ACTIVITY_ARTWORK_RATE_LIMIT = createFixedWindowRateLimiter({ windowMs: 60_000, max: 600 });
 // Searching while typing comes in bursts, so it is counted over a window instead of spaced out.
 const DASHBOARD_SEARCH_RATE_LIMIT = createFixedWindowRateLimiter({ windowMs: 10_000, max: 15 });
 
@@ -144,7 +146,6 @@ const PLAYER_SEARCH_CACHE_MAX_ENTRIES = 200;
 const PLAYER_PLAYLIST_CACHE_MAX_TRACKS = 5_000;
 const PLAYER_PLAYLIST_MAX_TRACKS = 500;
 // The game gives up on a request after 15 seconds, most of which counting a run may take.
-const GUILD_MEMBERS_TIMEOUT_MS = 2_500;
 
 function prunePlayerSearchCache(now = Date.now()) {
   for (const [key, entry] of playerSearchCache) {
@@ -351,6 +352,7 @@ function createApiServer(client) {
     req.guildMember = member;
     req.guildConfig = config;
     req.dashboardCapabilities = capabilities;
+    req.dashboardExtended = Boolean(extensionCapabilities);
     return { guild, member, config, capabilities };
   }
 
@@ -619,7 +621,7 @@ function createApiServer(client) {
     requireGuildAdmin,
     requireTrustedOrigin,
     requireDashboardActionRateLimit,
-    getGuildMembersSnapshot,
+    getGuildMembersSnapshot: getKnownMembers,
     getLeaderboard,
     getAccounts,
     setTotal,
@@ -636,7 +638,7 @@ function createApiServer(client) {
     requireTrustedOrigin,
     requireDashboardActionRateLimit,
     getConfig,
-    getGuildMembersSnapshot,
+    getGuildMembersSnapshot: getKnownMembers,
     resolvePlayerTextChannelId,
     clearAutoplayState,
   }));
@@ -657,25 +659,6 @@ function createApiServer(client) {
   });
 
   return app;
-}
-
-async function getGuildMembersSnapshot(guild) {
-  if (!guild) return new Map();
-  try {
-    return await guild.members.fetch();
-  } catch {
-    return guild.members.cache;
-  }
-}
-
-/**
- * Everyone in a guild, or null when the list cannot be had in full, as part of one would pass for people
- * who left. Discord allows few full lookups, but the cache keeps itself complete after the first.
- */
-async function getCompleteMembers(guild) {
-  if (!guild) return null;
-  if (guild.members.cache.size >= guild.memberCount) return guild.members.cache;
-  return guild.members.fetch({ time: GUILD_MEMBERS_TIMEOUT_MS }).catch(() => null);
 }
 
 async function addManualTrackToQueue(player, track) {

@@ -1,6 +1,9 @@
 // @ts-check
 const express = require('express');
 
+const INSIGHTS_FRESH_MS = 30_000;
+const MAX_COUNTED = 100;
+
 function createGuildStatusRouter({
   client,
   requireAuth,
@@ -10,6 +13,8 @@ function createGuildStatusRouter({
   isUsableTextChannel,
 }) {
   const router = express.Router();
+  /** Adding up a month of listening takes a while, and every open dashboard asks for the same sums. */
+  const counted = new Map();
 
   router.get('/api/guilds/:guildId/health', requireAuth, requireGuildAccess, (req, res) => {
     const guildId = req.params.guildId;
@@ -66,7 +71,16 @@ function createGuildStatusRouter({
     const requestedRange = typeof req.query.range === 'string' ? req.query.range : 'all';
     const range = ['24h', '7d', 'all'].includes(requestedRange) ? requestedRange : 'all';
 
-    res.json(getGuildInsights(guildId, { limit, range }));
+    const key = `${guildId}:${limit}:${range}`;
+    const now = Date.now();
+    let entry = counted.get(key);
+    if (!entry || now - entry.at >= INSIGHTS_FRESH_MS) {
+      entry = { at: now, insights: getGuildInsights(guildId, { limit, range }) };
+      counted.delete(key);
+      counted.set(key, entry);
+      if (counted.size > MAX_COUNTED) counted.delete(counted.keys().next().value);
+    }
+    res.json(entry.insights);
   });
 
   return router;

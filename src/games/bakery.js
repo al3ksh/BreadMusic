@@ -74,7 +74,7 @@ function bake(record, amount) {
 }
 
 /**
- * @param {{ store?: { get: (key: string) => any, set: (key: string, value: any) => any }, economy?: any, now?: () => number }} [options]
+ * @param {{ store?: { get: (key: string) => any, set: (key: string, value: any) => any, setLazily?: (key: string, value: any) => any }, economy?: any, now?: () => number }} [options]
  */
 function createBakery({ store = new FileStore('bakery.json', {}), economy = defaultEconomy, now = Date.now } = {}) {
   /**
@@ -184,7 +184,7 @@ function createBakery({ store = new FileStore('bakery.json', {}), economy = defa
     const before = record.stored;
     bake(record, (valueOf(record, 'oven') * valueOf(record, 'radio') * (time - from)) / HOUR);
     record.heardUntil = time;
-    store.set(userId, record);
+    (store.setLazily ?? store.set).call(store, userId, record);
     return record.stored - before;
   }
 

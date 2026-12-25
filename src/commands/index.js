@@ -43,7 +43,6 @@ const {
 const { showBlackjackTimeout } = require('../games/buttons');
 const {
   getBalance,
-  addBalance,
   claimHourly,
   getListeningEarned,
   getRunEarned,
@@ -147,6 +146,7 @@ const { createLibraryCommands } = require('./domains/library');
 const { createConfigCommands } = require('./domains/config');
 const { createSystemCommands } = require('./domains/system');
 const { createHealthCommands } = require('./domains/health');
+const { createPrivacyCommands } = require('./domains/privacy');
 const { createBlackjackCommands } = require('./domains/games');
 const { createBalanceCommands } = require('./domains/balance');
 const { createPlotCommands } = require('./domains/plot');
@@ -209,7 +209,6 @@ const commandContext = {
   buildBlackjackComponents,
   getBlackjackGame,
   getBalance,
-  addBalance,
   claimHourly,
   getListeningEarned,
   getRunEarned,
@@ -284,6 +283,7 @@ const commands = [
   ...createConfigCommands(commandContext),
   ...createSystemCommands(commandContext),
   ...createHealthCommands(commandContext),
+  ...createPrivacyCommands(commandContext),
   ...createBlackjackCommands(commandContext),
   ...createEconomyCommands(commandContext),
   ...createBalanceCommands(commandContext),
@@ -307,7 +307,7 @@ const commands = [
 // What also works in a private chat with Bread. Everything else needs a server: a voice channel, its settings or
 // the people on it, and Discord only offers it there.
 const DM_COMMANDS = new Set([
-  'help', 'ping', 'health', 'playlist',
+  'help', 'ping', 'health', 'privacy', 'playlist',
   'balance', 'hourly', 'work', 'crime', 'bakery', 'bank', 'plot', 'shop', 'alley', 'market', 'lottery',
   'blackjack', 'slots', 'roulette', 'coinflip', 'rps', '8ball', 'roll',
 ]);

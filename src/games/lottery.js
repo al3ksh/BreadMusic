@@ -1,12 +1,14 @@
 // @ts-check
-const crypto = require('node:crypto');
 const { FileStore } = require('../state/fileStore');
 const { flushPendingSaves } = require('../state/sqliteStore');
 const defaultEconomy = require('./economy');
+const { secureRandom } = require('../utils/secureRandom');
 
 const TICKET_PRICE = 100;
 const WEEKLY_LIMIT = 10;
-const HOUSE_STAKE = 500;
+// The house puts in this much for every player, up to the limit. A flat stake was a gift for two accounts of one person.
+const HOUSE_PER_PLAYER = 100;
+const HOUSE_LIMIT = 500;
 const WINNER_SHARE = 0.9;
 const MIN_PLAYERS = 2;
 const DRAW_WEEKDAY = 0;
@@ -22,7 +24,7 @@ function nextDraw(time) {
   return at > time ? at : at + 7 * 24 * 60 * 60 * 1000;
 }
 
-const secureRandom = () => crypto.randomInt(2 ** 47) / 2 ** 47;
+const houseFor = (players) => Math.min(HOUSE_LIMIT, HOUSE_PER_PLAYER * Math.max(1, players));
 const sum = (counts) => Object.values(counts).reduce((total, count) => total + count, 0);
 
 function pickWinner(entries, random) {
@@ -38,7 +40,7 @@ function createLottery({ store = new FileStore('lottery.json', {}), economy = de
   function currentRound() {
     const saved = store.get('round');
     if (saved) return { ...saved, entries: { ...saved.entries }, bought: { ...saved.bought } };
-    const round = { drawAt: nextDraw(now()), pot: HOUSE_STAKE, entries: {}, bought: {} };
+    const round = { drawAt: nextDraw(now()), pot: houseFor(0), house: houseFor(0), entries: {}, bought: {} };
     store.set('round', round);
     return round;
   }
@@ -55,12 +57,13 @@ function createLottery({ store = new FileStore('lottery.json', {}), economy = de
     const round = currentRound();
     if (now() < round.drawAt) return null;
     const players = Object.keys(round.entries).length;
-    const next = { drawAt: nextDraw(now()), pot: HOUSE_STAKE, entries: {}, bought: {} };
+    const next = { drawAt: nextDraw(now()), pot: houseFor(0), house: houseFor(0), entries: {}, bought: {} };
     let result = null;
 
     if (players < MIN_PLAYERS) {
       // The same pot waits another week, tickets and all. The house does not add to it twice.
       next.pot = round.pot;
+      next.house = round.house ?? HOUSE_LIMIT;
       next.entries = round.entries;
       if (players) {
         result = { drawAt: round.drawAt, winnerId: null, prize: 0, pot: round.pot };
@@ -119,7 +122,10 @@ function createLottery({ store = new FileStore('lottery.json', {}), economy = de
     economy.removeBalance(userId, cost);
     round.bought[userId] = bought + count;
     round.entries[userId] = (round.entries[userId] ?? 0) + count;
-    round.pot += cost;
+    // Rounds from before the house counted players already hold its whole stake.
+    const paidByHouse = round.house ?? HOUSE_LIMIT;
+    round.house = Math.max(paidByHouse, houseFor(Object.keys(round.entries).length));
+    round.pot += cost + round.house - paidByHouse;
     store.set('round', round);
     flushPendingSaves();
     return { ok: true, count, cost };
@@ -153,6 +159,7 @@ module.exports = {
   nextDraw,
   TICKET_PRICE,
   WEEKLY_LIMIT,
-  HOUSE_STAKE,
+  HOUSE_PER_PLAYER,
+  HOUSE_LIMIT,
   WINNER_SHARE,
 };

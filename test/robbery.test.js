@@ -127,8 +127,12 @@ test('somebody with nothing can try, and getting caught puts them in debt', () =
   const result = robbery.rob(G, robber, victim);
   assert.deepEqual([result.outcome, result.amount, result.debt], ['fail', 248, 248]);
   assert.equal(economy.getBalance(robber), -248);
-  assert.equal(economy.getBalance(victim), 1248);
-  assert.match(result.line, /248 BREAD in debt\.$/);
+  assert.equal(result.received, 0);
+  assert.equal(economy.getBalance(victim), 1000, 'a fine nobody has cannot be handed over');
+  assert.match(result.line, /None of it was there to hand over\. .*248 BREAD in debt\.$/);
+
+  const short = player(48);
+  assert.equal(robbery.rob(G, short, player(1000)).received, 48);
   assert.equal(robbery.oddsFor(robber, victim), 0.65, 'a debt does not make the odds any better');
 });
 

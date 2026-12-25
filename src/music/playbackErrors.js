@@ -1,5 +1,6 @@
 // @ts-check
 const { EmbedBuilder } = require('discord.js');
+const { CommandError } = require('../utils/commandError');
 const { formatTrackLabel, formatTrackLink } = require('./trackLabels');
 
 const ERROR_COLOR = '#ef4444';
@@ -8,6 +9,8 @@ const FALLBACK_COLOR = '#22c55e';
 const trackField = (track) => formatTrackLink(track, formatTrackLabel(track));
 
 function classifyPlaybackError(payload = {}) {
+  // Refused by us before it reached a source, so the reason is already written for people.
+  if (payload instanceof CommandError) return { code: 'refused', title: 'Cannot play that', description: payload.message };
   const raw = [
     payload?.exception?.message,
     payload?.exception?.cause,

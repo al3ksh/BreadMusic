@@ -5,10 +5,11 @@ const express = require('express');
 const { Collection, PermissionFlagsBits, PermissionsBitField } = require('discord.js');
 const { createControlRouter } = require('../src/routes/control');
 
-const seen = new PermissionsBitField([PermissionFlagsBits.ViewChannel]);
+const { ViewChannel, ReadMessageHistory, SendMessages, AttachFiles, MentionEveryone } = PermissionFlagsBits;
+const seen = new PermissionsBitField([ViewChannel, ReadMessageHistory, SendMessages, AttachFiles, MentionEveryone]);
 const pass = (_req, _res, next) => next();
 
-async function withApp(channels, callback) {
+async function withApp(channels, callback, { extended = false } = {}) {
   const client = new EventEmitter();
   const list = [channels].flat().map((channel) => ({ permissionsFor: () => seen, ...channel }));
   const guild = {
@@ -24,7 +25,7 @@ async function withApp(channels, callback) {
   app.use(createControlRouter({
     client,
     requireAuth: pass,
-    requireGuildAdmin: pass,
+    requireGuildAdmin: (req, _res, next) => { Object.assign(req, { guildMember: { id: 'admin' }, dashboardExtended: extended }); next(); },
     requireTrustedOrigin: pass,
     requireDashboardActionRateLimit: pass,
     getConfig: () => ({}),
@@ -98,6 +99,30 @@ test('channels the bot has no access to are left out and refuse messages', async
       assert.equal((await post(`${base}/say`, { channelId, message: 'hi' })).status, 403);
     }
   });
+});
+
+test('the dashboard shows and does in a channel only what its admin could on Discord', async () => {
+  const sent = [];
+  const can = (...flags) => (who) => (who.id === 'bread' ? seen : new PermissionsBitField(flags));
+  const text = { type: 0, isTextBased: () => true, isVoiceBased: () => true, send: async (payload) => sent.push(payload), messages: { fetch: async () => new Collection() } };
+  const channels = [
+    { ...text, id: 'private', name: 'private', permissionsFor: can() },
+    { ...text, id: 'read-only', name: 'news', permissionsFor: can(ViewChannel, ReadMessageHistory) },
+    { ...text, id: 'plain', name: 'chat', permissionsFor: can(ViewChannel, SendMessages) },
+  ];
+  const everyone = { message: '@everyone', allowedMentions: { users: true, roles: true, everyone: true } };
+  const list = async (base) => (await (await fetch(base.replace(/control$/, 'channels'))).json()).map((channel) => channel.name);
+  await withApp(channels, async (base) => {
+    assert.deepEqual(await list(base), ['news', 'chat']);
+    const read = async (channelId) => (await fetch(`${base}/messages?channelId=${channelId}`)).status;
+    assert.deepEqual([await read('private'), await read('read-only'), await read('plain')], [403, 200, 403]);
+    const say = async (channelId, body) => (await post(`${base}/say`, { channelId, ...body })).status;
+    assert.deepEqual([await say('private', everyone), await say('read-only', everyone), await say('plain', everyone)], [403, 403, 200]);
+    assert.equal(await say('plain', { message: 'x', attachmentBase64: 'aGk=', attachmentName: 'hi.png' }), 403);
+    assert.equal((await post(`${base}/action`, { type: 'summon', channelId: 'private' })).status, 403);
+  });
+  assert.deepEqual(sent.map((payload) => payload.allowedMentions), [{ parse: ['users'] }]);
+  await withApp(channels, async (base) => assert.deepEqual(await list(base), ['private', 'news', 'chat']), { extended: true });
 });
 
 test('a message built from components shows its text in the control room', async () => {

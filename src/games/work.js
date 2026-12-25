@@ -1,6 +1,7 @@
 // @ts-check
 // Rules of /work: shifts one after another until you are tired, a small game each time, and a career that only goes up.
 const { FileStore } = require('../state/fileStore');
+const { secureRandom } = require('../utils/secureRandom');
 const defaultEconomy = require('./economy');
 
 /** A shift takes one energy, and one comes back in this time. */
@@ -156,7 +157,7 @@ function scoreOf(game) {
 /**
  * @param {{ store?: any, economy?: any, now?: () => number, random?: () => number }} [options]
  */
-function createWork({ store = new FileStore('work.json', {}), economy = defaultEconomy, now = Date.now, random = Math.random } = {}) {
+function createWork({ store = new FileStore('work.json', {}), economy = defaultEconomy, now = Date.now, random = secureRandom } = {}) {
   const below = (count) => Math.min(count - 1, Math.floor(random() * count));
   const pick = (list) => list[below(list.length)];
   const between = (min, max) => min + below(max - min + 1);

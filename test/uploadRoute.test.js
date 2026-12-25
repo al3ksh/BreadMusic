@@ -129,7 +129,7 @@ async function withUploadPlayer(options, callback) {
     },
     requireTrustedOrigin: next,
     requireDashboardActionRateLimit: next,
-    acquireGuildMutex: async () => () => { calls.push('unlock'); },
+    acquireGuildMutex: async () => { calls.push('lock'); return () => { calls.push('unlock'); }; },
     broadcastPlayerUpdate: () => { calls.push('broadcast'); },
     getConfig: () => ({ defaultVolume: 42 }),
     resolvePlayerTextChannelId: () => 'text',
@@ -179,11 +179,14 @@ async function withUploadPlayer(options, callback) {
   }));
   const server = app.listen(0);
   try {
-    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/guilds/${guildId}/player/upload`, {
+    const send = (body = options.audio || Buffer.from('test-audio')) => fetch(`http://127.0.0.1:${server.address().port}/api/guilds/${guildId}/player/upload`, {
       method: 'POST',
       headers: { 'X-File-Name': options.fileName || 'demo.mp3', 'Content-Type': 'audio/mpeg' },
-      body: options.audio || Buffer.from('test-audio'),
+      body,
+      ...(body instanceof ReadableStream ? { duplex: 'half' } : {}),
     });
+    if (options.manual) return await callback({ send, calls, player });
+    const response = await send();
     await callback({ response, body: await response.json(), calls, player });
   } finally {
     await new Promise((resolve) => server.close(resolve));
@@ -195,9 +198,28 @@ test('Activity upload summons an absent bot and starts playback after loading au
   await withUploadPlayer({}, async ({ response, body, calls, player }) => {
     assert.equal(response.status, 200);
     assert.equal(body.started, true);
-    assert.deepEqual(calls.filter((call) => !['unlock', 'broadcast'].includes(call)),
+    assert.deepEqual(calls.filter((call) => !['lock', 'unlock', 'broadcast'].includes(call)),
       ['stream', 'resolve', 'create', 'connect', 'voiceReady', 'restore', 'queue', 'play', 'refresh', 'save']);
     assert.equal(player.queue.tracks[0].info.sourceName, 'localUpload');
+  });
+});
+
+test('a slow upload holds nobody up, and one person sends one file at a time', async () => {
+  await withUploadPlayer({ manual: true }, async ({ send, calls }) => {
+    let finish;
+    const slow = send(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('first half'));
+        finish = () => controller.close();
+      },
+    }));
+    while (!calls.includes('stream')) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.ok(!calls.includes('lock'), 'the player stays free while the file is on its way');
+    assert.equal((await send()).status, 429);
+    finish();
+    assert.equal((await slow).status, 200);
+    assert.ok(calls.indexOf('lock') > calls.indexOf('stream') && calls.indexOf('lock') < calls.indexOf('resolve'));
+    assert.equal((await send()).status, 200, 'and the next file is welcome afterwards');
   });
 });
 

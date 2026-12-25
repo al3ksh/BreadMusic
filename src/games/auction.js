@@ -4,6 +4,7 @@
 const {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, escapeMarkdown,
 } = require('discord.js');
+const { secureRandom } = require('../utils/secureRandom');
 const { currentMonthKey, monthClock } = require('../state/analyticsStore');
 const { FileStore } = require('../state/fileStore');
 const { flushPendingSaves, getDatabase } = require('../state/sqliteStore');
@@ -160,7 +161,7 @@ function createAuction({
   economy = defaultEconomy,
   town = getTown(),
   now = Date.now,
-  random = Math.random,
+  random = secureRandom,
   schedule = (run, ms) => setTimeout(run, ms),
   unschedule = clearTimeout,
 } = {}) {

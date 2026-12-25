@@ -6,6 +6,7 @@ const {
   ButtonStyle,
   AttachmentBuilder,
 } = require('discord.js');
+const { secureRandom } = require('../utils/secureRandom');
 const { getBalance, hasBalance, placeStake, settleStake } = require('./economy');
 const { shortOfBread } = require('./bets');
 const { renderBlackjackImage } = require('./blackjackRenderer');
@@ -51,7 +52,7 @@ function createDeck() {
     }
   }
   for (let i = deck.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(secureRandom() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
   return deck;

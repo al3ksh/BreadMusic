@@ -1,5 +1,6 @@
 // @ts-check
 const { EmbedBuilder, AttachmentBuilder } = require('discord.js');
+const { secureRandom } = require('../utils/secureRandom');
 const { getBalance, addBalance, removeBalance, hasBalance, checkGamblingCooldown } = require('./economy');
 const { shortOfBread } = require('./bets');
 const { renderArcadeImage, compactNumber } = require('./arcadeRenderer');
@@ -23,9 +24,9 @@ const ROULETTE_NUMBERS = {
 
 function spinSlots() {
   return [
-    SLOTS_SYMBOLS[Math.floor(Math.random() * SLOTS_SYMBOLS.length)],
-    SLOTS_SYMBOLS[Math.floor(Math.random() * SLOTS_SYMBOLS.length)],
-    SLOTS_SYMBOLS[Math.floor(Math.random() * SLOTS_SYMBOLS.length)],
+    SLOTS_SYMBOLS[Math.floor(secureRandom() * SLOTS_SYMBOLS.length)],
+    SLOTS_SYMBOLS[Math.floor(secureRandom() * SLOTS_SYMBOLS.length)],
+    SLOTS_SYMBOLS[Math.floor(secureRandom() * SLOTS_SYMBOLS.length)],
   ];
 }
 
@@ -66,7 +67,7 @@ function playRoulette(userId, bet, betType, number = null) {
   }
 
   removeBalance(userId, bet);
-  const spinResult = Math.floor(Math.random() * 37);
+  const spinResult = Math.floor(secureRandom() * 37);
 
   let isWin = false;
   let multiplier = 0;
@@ -125,7 +126,7 @@ function playCoinflip(userId, bet, choice) {
   }
 
   removeBalance(userId, bet);
-  const isWin = Math.random() < COINFLIP_WIN_CHANCE;
+  const isWin = secureRandom() < COINFLIP_WIN_CHANCE;
   const result = isWin ? choice : (choice === 'heads' ? 'tails' : 'heads');
 
   let winnings = 0;

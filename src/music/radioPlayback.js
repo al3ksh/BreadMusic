@@ -20,14 +20,23 @@ function dressStationTrack(track, station, radio = defaultRadio) {
 // Loads the station stream and starts it. A station never ends, so picking another one while
 // radio plays switches right away; otherwise it queues in front of autoplay picks.
 // Returns { track: null, result } when Lavalink could not load the stream; search errors are thrown.
-async function playStation(player, station, requester, { radio = defaultRadio } = {}) {
+/**
+ * @param {any} player
+ * @param {any} station
+ * @param {any} requester
+ * @param {{ radio?: any, onReplace?: () => void }} [options] `onReplace` may throw to keep the station that is on
+ */
+async function playStation(player, station, requester, { radio = defaultRadio, onReplace } = {}) {
+  const replacing = () => Boolean(player.queue.current && isStreamTrack(player.queue.current) && (player.playing || player.paused));
+  if (replacing()) onReplace?.();
   const result = await player.search(station.url, requester);
   const track = result?.tracks?.[0];
   if (!track) return { track: null, result, replaced: false };
   dressStationTrack(track, station, radio);
 
-  const replaced = Boolean(player.queue.current && isStreamTrack(player.queue.current) && (player.playing || player.paused));
+  const replaced = replacing();
   if (replaced) {
+    onReplace?.();
     await player.queue.add(track, 0);
     await player.skip();
     if (player.paused) await player.resume();

@@ -1,5 +1,6 @@
 // @ts-check
 const { FileStore } = require('../state/fileStore');
+const { secureRandom } = require('../utils/secureRandom');
 
 const economyStore = new FileStore('economy.json', {});
 
@@ -132,7 +133,7 @@ function claimHourly(userId) {
     return { success: false, remaining };
   }
 
-  const reward = Math.floor(Math.random() * (HOURLY_MAX - HOURLY_MIN + 1)) + HOURLY_MIN;
+  const reward = Math.floor(secureRandom() * (HOURLY_MAX - HOURLY_MIN + 1)) + HOURLY_MIN;
   data.balance += reward;
   data.lastHourly = now;
   saveUserData(userId, data);
@@ -155,14 +156,14 @@ function paidToday(data, source) {
 }
 
 /** Pays into a balance until the source's cap for the day is reached, and returns the BREAD added. */
-function payDaily(userId, source, amount, cap) {
+function payDaily(userId, source, amount, cap, save = saveUserData) {
   const data = getUserData(userId);
   const pay = paidToday(data, source);
   const reward = Math.min(amount, cap - pay.earned);
   if (!(reward > 0)) return 0;
   data.balance += reward;
   data[source] = { day: pay.day, earned: pay.earned + reward };
-  saveUserData(userId, data);
+  save(userId, data);
   return reward;
 }
 
@@ -173,7 +174,9 @@ function payDaily(userId, source, amount, cap) {
  * @returns {number} the BREAD added
  */
 function rewardListening(userId, ms) {
-  return payDaily(userId, 'listening', Math.floor(ms / 60_000) * LISTENING_PER_MINUTE, LISTENING_DAILY_CAP);
+  return payDaily(userId, 'listening', Math.floor(ms / 60_000) * LISTENING_PER_MINUTE, LISTENING_DAILY_CAP,
+    // Everybody listening is paid every minute, and none of it is worth a write of its own.
+    (id, data) => economyStore.setLazily(id, data));
 }
 
 /**

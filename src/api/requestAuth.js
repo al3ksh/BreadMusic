@@ -9,8 +9,11 @@ const ACTIVITY_AUTH_CACHE_MAX_ENTRIES = 2_000;
 const ACTIVITY_AUTH_LOOKUP_TIMEOUT_MS = 5_000;
 const ACTIVITY_AUTH_REJECTED_TTL_MS = 60_000;
 const ACTIVITY_AUTH_PAUSE_MS = 60_000;
-const ACTIVITY_AUTH_REJECTION_LIMIT = createFixedWindowRateLimiter({ windowMs: 60_000, max: 100 });
-let activityLookupsPausedUntil = 0;
+const ACTIVITY_AUTH_SOURCE_LIMIT = createFixedWindowRateLimiter({ windowMs: 60_000, max: 40 });
+// Discord bans an address for ten minutes after 10,000 rejected requests in ten, so all sources together stay far below.
+const ACTIVITY_AUTH_TOTAL_LIMIT = createFixedWindowRateLimiter({ windowMs: 60_000, max: 400 });
+/** Until when lookups wait, for one source or, under `*`, for everybody. */
+const activityLookupPauses = new Map();
 
 function getDashboardRequester(req, client) {
   const user = getRequestUser(req);
@@ -34,7 +37,7 @@ function getRequestUser(req) {
 async function resolveRequestAuth(req, resolveActivityUserImpl = resolveActivityUser) {
   const activityToken = readBearerToken(req);
   if (activityToken) {
-    const activityUser = await resolveActivityUserImpl(activityToken);
+    const activityUser = await resolveActivityUserImpl(activityToken, req.ip);
     return activityUser
       ? { activityUser }
       : { error: 'Activity authentication expired' };
@@ -62,35 +65,40 @@ function pruneActivityAuthCache(now) {
 
 // Every lookup goes to Discord from the bot's own IP, and Discord bans IPs that send too many
 // rejected requests. Rejected tokens are remembered, and a flood of them pauses lookups of
-// unknown tokens for a while; people already signed in keep working from the cache.
-function rememberRejectedActivityToken(accessToken, now) {
+// unknown tokens from where it came; people already signed in keep working from the cache.
+function rememberRejectedActivityToken(accessToken, source, now) {
   activityAuthCache.set(accessToken, { user: null, expiresAt: now + ACTIVITY_AUTH_REJECTED_TTL_MS });
   pruneActivityAuthCache(now);
-  if (!ACTIVITY_AUTH_REJECTION_LIMIT.check('rejected', now).allowed) {
-    activityLookupsPausedUntil = now + ACTIVITY_AUTH_PAUSE_MS;
-  }
+  for (const [key, until] of activityLookupPauses) if (until <= now) activityLookupPauses.delete(key);
+  if (!ACTIVITY_AUTH_SOURCE_LIMIT.check(source, now).allowed) activityLookupPauses.set(source, now + ACTIVITY_AUTH_PAUSE_MS);
+  if (!ACTIVITY_AUTH_TOTAL_LIMIT.check('*', now).allowed) activityLookupPauses.set('*', now + ACTIVITY_AUTH_PAUSE_MS);
 }
 
-async function resolveActivityUser(accessToken) {
+/** Who a token belongs to, or null. Only tokens handed out for Bread count: any app can ask people to sign in. */
+async function resolveActivityUser(accessToken, source = 'unknown') {
   const now = Date.now();
   const cached = activityAuthCache.get(accessToken);
   if (cached && cached.expiresAt > now) return cached.user;
   if (cached) activityAuthCache.delete(accessToken);
-  if (now < activityLookupsPausedUntil) return null;
+  if (Math.max(activityLookupPauses.get(source) ?? 0, activityLookupPauses.get('*') ?? 0) > now) return null;
 
   try {
-    const response = await fetch(`${DISCORD_API}/users/@me`, {
+    const response = await fetch(`${DISCORD_API}/oauth2/@me`, {
       headers: { Authorization: `Bearer ${accessToken}` },
       signal: AbortSignal.timeout(ACTIVITY_AUTH_LOOKUP_TIMEOUT_MS),
     });
     if (response.status === 401) {
-      rememberRejectedActivityToken(accessToken, Date.now());
+      rememberRejectedActivityToken(accessToken, source, Date.now());
       return null;
     }
     if (!response.ok) return null;
 
     /** @type {any} */
-    const profile = await response.json();
+    const { application, user: profile } = await response.json();
+    if (!process.env.DISCORD_CLIENT_ID || application?.id !== process.env.DISCORD_CLIENT_ID) {
+      rememberRejectedActivityToken(accessToken, source, Date.now());
+      return null;
+    }
     if (!profile?.id) return null;
 
     const user = {

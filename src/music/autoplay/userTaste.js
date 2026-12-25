@@ -130,6 +130,11 @@ function listBlockedArtists(userId) {
   return getUser(userId)?.artists ?? [];
 }
 
+/** Likes, dislikes and blocked artists of one person. */
+function forgetTaste(userId) {
+  getStore().delete(userId);
+}
+
 function flush() {
   if (store) store.saveImmediate();
 }
@@ -166,6 +171,7 @@ function getDislikes(userId, now = Date.now()) {
 }
 
 module.exports = {
+  forgetTaste,
   DISLIKE_LIMITS,
   LIKE_LIMITS,
   recordLike,

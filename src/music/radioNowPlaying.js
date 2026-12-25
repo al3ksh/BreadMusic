@@ -1,8 +1,7 @@
 // @ts-check
 const http = require('http');
 const https = require('https');
-const net = require('net');
-const dns = require('dns');
+const { isPublicUrl: isPublicStreamUrl, publicLookup } = require('../utils/publicAddress');
 
 const POLL_INTERVAL_MS = 25_000;
 const REQUEST_TIMEOUT_MS = 8_000;
@@ -12,51 +11,6 @@ const MAX_METAINT = 64 * 1024;
 const MAX_BLOCKS = 3;
 const MAX_FAILURES = 3;
 const MAX_TITLE_LENGTH = 200;
-
-// Stream URLs come from station lookups and pasted links, so the bot never reads from its own network.
-function isPublicStreamUrl(value) {
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
-    return false;
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
-  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) return false;
-  if (net.isIP(host)) return isPublicAddress(host);
-  // A single label name (bot, lavalink) is a container on the same network.
-  return host.includes('.');
-}
-
-function isPublicAddress(address) {
-  const ipVersion = net.isIP(address);
-  if (ipVersion === 4) {
-    const [a, b] = address.split('.').map(Number);
-    return !(a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254)
-      || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224);
-  }
-  if (ipVersion === 6) {
-    const lowered = address.toLowerCase();
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(lowered);
-    if (mapped) return isPublicAddress(mapped[1]);
-    return !/^(::1?$|f[cd]|fe[89ab])/.test(lowered);
-  }
-  return false;
-}
-
-// A public name can still point at a private address, so the resolved address is checked too.
-function publicLookup(hostname, options, callback) {
-  dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
-    if (error) return callback(error);
-    const list = /** @type {Array<{ address: string, family: number }>} */ (/** @type {unknown} */ (addresses));
-    if (!list.length || !list.every((entry) => isPublicAddress(entry.address))) {
-      return callback(new Error('Stream resolves to a private address'));
-    }
-    if (options?.all) return callback(null, list);
-    return callback(null, list[0].address, list[0].family);
-  });
-}
 
 function parseStreamTitle(metadata) {
   const match = /StreamTitle='(.*?)';/s.exec(metadata);

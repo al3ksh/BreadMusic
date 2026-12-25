@@ -11,7 +11,7 @@ process.chdir(tempDir);
 const market = require('../src/games/market');
 const { createMarketCommands } = require('../src/commands/domains/market');
 const { buildMarketSvg, renderMarketImage } = require('../src/games/marketRenderer');
-const { newcomerAt, opensAt, ENDINGS, LIFE, WEEK, NEWCOMERS, START_PRICE, TEXTS } = require('../src/games/marketNewcomers');
+const { newcomerAt, opensAt, weekOf, ENDINGS, LIFE, WEEK, NEWCOMERS, START_PRICE, TEXTS } = require('../src/games/marketNewcomers');
 const { emsOf } = require('../src/games/plotRenderer');
 const { NEWCOMER_NAME } = require('../src/games/marketRenderer');
 const { closeDatabases } = require('../src/state/sqliteStore');
@@ -24,6 +24,7 @@ after(() => {
 
 const { createMarket, drawHour, quote, buyCost, sellValue, COMPANIES, DISASTERS, HEADLINES, HOUR, SOUFFLE, SHARE_LIMIT } = market;
 const START = Date.parse('2026-06-10T12:30:00Z');
+const SEED = 'a very quiet seed';
 
 function memoryStore() {
   const data = new Map();
@@ -44,7 +45,7 @@ function setup({ balance } = {}) {
   const clock = { time: START };
   const store = memoryStore();
   const economy = wallet(balance);
-  const exchange = createMarket({ store, economy, now: () => clock.time, random: () => 0.42 });
+  const exchange = createMarket({ store, economy, now: () => clock.time, secret: () => SEED });
   return { clock, store, economy, exchange };
 }
 
@@ -81,7 +82,7 @@ test('missed hours come out as if the bot had never stopped, and no hour is draw
 test('a restart keeps the market where it was', () => {
   const { store, economy, exchange, clock } = setup();
   const before = prices(exchange);
-  const restarted = createMarket({ store, economy, now: () => clock.time, random: () => 0.9 });
+  const restarted = createMarket({ store, economy, now: () => clock.time, secret: () => 'another' });
   assert.deepEqual(prices(restarted), before);
 });
 
@@ -129,10 +130,8 @@ test('the share limit and an empty pocket stop a purchase without charging', () 
   assert.equal(poor.economy.getBalance('a'), 5);
 });
 
-// The hour a market that opened at START with this seed is in, `age` hours into some newcomer's week.
-const seedOf = 0.42 * 2 ** 47 - (0.42 * 2 ** 47) % 1;
 const weekOfEnding = (id) => {
-  for (let week = 2950; ; week += 1) if (newcomerAt(seedOf, opensAt(week) + LIFE).ending === id) return week;
+  for (let week = 2950; ; week += 1) if (newcomerAt(SEED, opensAt(week) + LIFE).ending === id) return week;
 };
 
 test('a newcomer pays out exactly once, by its ending, however late anybody looks', () => {
@@ -153,6 +152,28 @@ test('a newcomer pays out exactly once, by its ending, however late anybody look
       assert.equal(restarted.view('a').realized, total - 100);
     }
   }
+});
+
+test('a market with a short old seed gets a long one, and the running newcomer still ends the way it was going to', () => {
+  const OLD = 1234567;
+  const { clock, store, economy } = setup();
+  const week = weekOf(Math.floor(START / HOUR));
+  clock.time = opensAt(week) * HOUR;
+  store.set('state', { seed: OLD, hour: opensAt(week) - 1, base: {}, history: {}, news: [] });
+  const exchange = createMarket({ store, economy, now: () => clock.time, secret: () => SEED });
+  const running = newcomerAt(OLD, opensAt(week));
+  assert.equal(exchange.view('a').newcomer.name, running.name);
+  assert.equal(store.get('state').seed, SEED);
+  exchange.buy('a', 'new', 10);
+
+  clock.time = (opensAt(week) + LIFE) * HOUR;
+  const { ending } = newcomerAt(OLD, opensAt(week) + LIFE);
+  const [paid] = exchange.settle('a');
+  assert.deepEqual([paid.name, paid.ending], [running.name, ending]);
+
+  clock.time = opensAt(week + 1) * HOUR;
+  assert.equal(exchange.view('a').newcomer.name, newcomerAt(SEED, opensAt(week + 1)).name);
+  assert.equal(createMarket({ store: memoryStore(), economy }).view('a').companies.length, COMPANIES.length + 1);
 });
 
 test('nobody trades a newcomer between its end and the next opening', () => {

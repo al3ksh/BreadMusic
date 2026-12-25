@@ -1,7 +1,7 @@
 // @ts-check
 const { clearing, divider, row, text } = require('../../cards');
 const { sceneCard } = require('../../games/sceneCard');
-const { TICKET_PRICE, WEEKLY_LIMIT, HOUSE_STAKE, getLottery } = require('../../games/lottery');
+const { TICKET_PRICE, WEEKLY_LIMIT, HOUSE_PER_PLAYER, HOUSE_LIMIT, getLottery } = require('../../games/lottery');
 const { withNotice } = require('../../utils/notice');
 
 const COMPONENT_PREFIX = 'lottery:';
@@ -77,7 +77,7 @@ const createLotteryCommands = (context) => {
       ].join('\n')),
       divider(),
       text(`**Last draws**\n${results.join('\n') || 'None yet. Somebody has to go first.'}`),
-      text(`-# The house puts ${HOUSE_STAKE} into each pot. Under two players, pot and tickets roll over.`),
+      text(`-# The house adds ${HOUSE_PER_PLAYER} for each player, up to ${HOUSE_LIMIT}. Under two players, pot and tickets roll over.`),
       buyRow(userId, state),
     ]);
     return { payload: { ...clearing(interaction.message), ...payload }, newsShown: won.length > 0 };

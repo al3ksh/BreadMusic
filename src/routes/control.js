@@ -1,7 +1,8 @@
 // @ts-check
 const express = require('express');
+const { PermissionFlagsBits } = require('discord.js');
 const { plainEmojis } = require('../emojis');
-const { botCanView } = require('../utils/channelAccess');
+const { botCanView, memberCan } = require('../utils/channelAccess');
 
 const CONTROL_MESSAGE_LIMIT = 50;
 const CONTROL_MESSAGE_CACHE_TTL_MS = 60_000;
@@ -22,6 +23,8 @@ function createControlRouter({
   clearAutoplayState,
 }) {
   const router = express.Router();
+  const actingMember = (req) => (req.dashboardExtended ? null : req.guildMember ?? undefined);
+  const NO_ACCESS = 'You have no access to this channel on Discord';
   attachControlMessageCacheListeners(client);
 
   router.get('/api/guilds/:guildId/channels', requireAuth, requireGuildAdmin, async (req, res) => {
@@ -29,7 +32,7 @@ function createControlRouter({
       const guild = client.guilds.cache.get(req.params.guildId);
       if (!guild) return res.status(404).json({ error: 'Guild not found' });
 
-      const channels = guild.channels.cache.filter((channel) => botCanView(guild, channel)).map(c => ({
+      const channels = guild.channels.cache.filter((channel) => botCanView(guild, channel) && memberCan(channel, actingMember(req), PermissionFlagsBits.ViewChannel)).map(c => ({
         id: c.id,
         name: c.name,
         type: c.type,
@@ -131,6 +134,10 @@ function createControlRouter({
       if (!channel || !channel.isTextBased()) return res.status(404).json({ error: 'Channel not found' });
       if (!botCanView(guild, channel)) return res.status(403).json({ error: 'Bread has no access to this channel' });
 
+      if (!memberCan(channel, actingMember(req), PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory)) {
+        return res.status(403).json({ error: NO_ACCESS });
+      }
+
       const messages = await getCachedControlMessages(channel);
       res.json(messages);
     } catch (err) {
@@ -151,10 +158,21 @@ function createControlRouter({
       if (!channel) return res.status(404).json({ error: 'Channel not found' });
       if (!channel.isTextBased()) return res.status(400).json({ error: 'Not a text channel' });
       if (!botCanView(guild, channel)) return res.status(403).json({ error: 'Bread has no access to this channel' });
+      const member = actingMember(req);
+      if (!memberCan(channel, member, PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages)) {
+        return res.status(403).json({ error: 'You cannot write in this channel on Discord' });
+      }
+      if (attachmentBase64 && !memberCan(channel, member, PermissionFlagsBits.AttachFiles)) {
+        return res.status(403).json({ error: 'You cannot send files in this channel on Discord' });
+      }
+      const mentions = normalizeAllowedMentions(allowedMentions);
+      if (!memberCan(channel, member, PermissionFlagsBits.MentionEveryone)) {
+        mentions.parse = mentions.parse.filter((kind) => kind === 'users');
+      }
 
       const payload = {
         content: message || undefined,
-        allowedMentions: normalizeAllowedMentions(allowedMentions),
+        allowedMentions: mentions,
       };
       if (attachmentBase64) {
         let base64Data = attachmentBase64;
@@ -184,6 +202,9 @@ function createControlRouter({
       if (type === 'summon') {
         const channel = guild.channels.cache.get(channelId);
         if (!channel || !channel.isVoiceBased()) return res.status(400).json({ error: 'Invalid voice channel' });
+        if (!memberCan(channel, actingMember(req), PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect)) {
+          return res.status(403).json({ error: NO_ACCESS });
+        }
 
         const preferredTextChannelId = resolvePlayerTextChannelId(guild, guildConfig.playerTextChannelId, null);
 

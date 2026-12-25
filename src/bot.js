@@ -6,12 +6,14 @@ const {
   Events,
   ActivityType,
   MessageFlags,
+  Options,
   Partials,
 } = require('discord.js');
 const { Agent } = require('undici');
 // @ts-expect-error lavalink-client publishes ESM-only types for its CommonJS build.
-const { LavalinkManager } = require('lavalink-client');
+const { LavalinkManager, LavalinkNode } = require('lavalink-client');
 const { loadConfig } = require('./config');
+const { guardSearches } = require('./music/searchGuard');
 const { CommandError } = require('./music/utils');
 const { commands } = require('./commands');
 const { MusicUI, BUTTON_PREFIX } = require('./music/ui');
@@ -19,7 +21,7 @@ const { clearVoteSkip, VOTE_SKIP_BUTTON_PREFIX } = require('./music/skipManager'
 const { isPlayerStopping } = require('./music/playerLifecycle');
 const { savePlayerState, hydratePlayer, flushQueueStore } = require('./state/queueStore');
 const { flushPendingSaves, closeDatabases } = require('./state/sqliteStore');
-const { recordTrackPlay, findOpenPlay, addListenedTime, saveListenedTime, getUserInsights } = require('./state/analyticsStore');
+const { recordTrackPlay, pruneHistory, findOpenPlay, addListenedTime, saveListenedTime, getUserInsights } = require('./state/analyticsStore');
 const { createListening } = require('./music/listening');
 const { VOLUME_DECREMENTER, capLavalinkVolume, syncGainStage } = require('./music/volume');
 const { scheduleIdleLeave, handleVoiceStateUpdate, clearEmptyChannelTimer, clearIdleTimer } = require('./music/idleTracker');
@@ -32,6 +34,7 @@ const { DM_RECOMMEND_PREFIX, handleDmRecommendButton } = require('./utils/dmReco
 const { createPresenceRotation } = require('./utils/presenceRotation');
 const { QUEUE_BUTTON_PREFIX } = require('./music/queueFormatter');
 const { applyPreferredSource } = require('./music/searchUtils');
+const { createSuggestions } = require('./music/suggestions');
 const { formatTrackLabel } = require('./music/trackLabels');
 const { isStreamTrack } = require('./music/autoplay/normalize');
 const { formatDuration } = require('./utils/time');
@@ -122,6 +125,8 @@ const client = /** @type {BreadClient} */ (new Client({
     GatewayIntentBits.MessageContent,
   ],
   partials: [Partials.Channel],
+  // Bread reads a message once, when it arrives. Two hundred of every channel would only fill the memory.
+  makeCache: Options.cacheWithLimits({ ...Options.DefaultMakeCacheSettings, MessageManager: 20, ReactionManager: 0, PresenceManager: 0 }),
   // Kept open for two minutes instead of four seconds: a new connection makes the first answer after a quiet
   // moment 50 to 70 ms slower.
   rest: { agent: new Agent({ keepAliveTimeout: 120_000, keepAliveMaxTimeout: 120_000 }) },
@@ -290,6 +295,7 @@ client.lyricsUI = new LyricsUI(client);
 client.behavior = config.behavior;
 client.guildAccess = config.guildAccess;
 
+guardSearches(LavalinkNode);
 client.lavalink = new LavalinkManager({
   nodes: config.lavalink.nodes,
   sendToShard: (guildId, payload) => {
@@ -580,6 +586,8 @@ const listening = createListening({
   },
 });
 listening.run();
+pruneHistory();
+setInterval(pruneHistory, 24 * 60 * 60 * 1000).unref();
 
 const recaps = createRecapScheduler({
   client,
@@ -771,6 +779,8 @@ apiApp.listen(webPort, process.env.WEB_HOST || '0.0.0.0', () => {
   console.log(`API server listening on port ${webPort}`);
 });
 
+const suggest = createSuggestions();
+
 async function handleAutocomplete(interaction) {
   const command = client.commands.get(interaction.commandName);
   if (typeof command?.autocomplete === 'function') {
@@ -809,10 +819,10 @@ async function handleAutocomplete(interaction) {
   const defaultSource = client.lavalink?.options?.playerOptions?.defaultSearchPlatform;
   const query = applyPreferredSource(trimmed, guildConfig, defaultSource);
 
-  let result;
+  let found;
   try {
-    result = await Promise.race([
-      node.search({ query }, interaction.user),
+    found = await Promise.race([
+      suggest(JSON.stringify(query), async () => (await node.search({ query }, interaction.user))?.tracks?.slice(0, MAX_AUTOCOMPLETE_RESULTS) ?? []),
       new Promise((_, reject) => 
         setTimeout(() => reject(new Error('Search timeout')), AUTOCOMPLETE_TIMEOUT)
       ),
@@ -824,7 +834,8 @@ async function handleAutocomplete(interaction) {
     return;
   }
 
-  const tracks = result?.tracks?.slice(0, MAX_AUTOCOMPLETE_RESULTS) ?? [];
+  // Somebody else may have typed it first, so each person gets tracks of their own.
+  const tracks = found.map((track) => client.lavalink.utils.buildTrack(track, interaction.user));
   if (!tracks.length) {
     await interaction
       .respond([{ name: `No matches for "${truncateLabel(trimmed, 60)}"`, value: trimmed }])

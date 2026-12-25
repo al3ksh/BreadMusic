@@ -164,10 +164,12 @@ test('a real run goes through the whole server: signed in, counted, ranked and p
     lavalink: { nodeManager: { nodes: new Map() }, players: new Map() },
   };
   const realFetch = globalThis.fetch;
+  const clientId = process.env.DISCORD_CLIENT_ID;
+  process.env.DISCORD_CLIENT_ID = 'bread-app';
   globalThis.fetch = async (input, init) => {
     if (String(input).startsWith('http://127.0.0.1')) return realFetch(input, init);
-    assert.equal(String(input), 'https://discord.com/api/v10/users/@me');
-    return init.headers.Authorization === 'Bearer ada-token' ? Response.json(user) : new Response('{}', { status: 401 });
+    assert.equal(String(input), 'https://discord.com/api/v10/oauth2/@me');
+    return init.headers.Authorization === 'Bearer ada-token' ? Response.json({ application: { id: 'bread-app' }, user }) : new Response('{}', { status: 401 });
   };
   const server = createApiServer(client).listen(0);
   try {
@@ -202,13 +204,15 @@ test('a real run goes through the whole server: signed in, counted, ranked and p
     assert.deepEqual(await names(), ['Ada']);
     guild.memberCount = 2;
     assert.deepEqual(await names(), ['Gone', 'Ada'], 'a lookup that fails shows everyone');
-    guild.members.fetch = async (options) => { assert.ok(options.time < 5_000); return guild.members.cache; };
+    guild.members.fetch = async () => guild.members.cache;
     assert.deepEqual(await names(), ['Ada']);
     assert.equal((await call('GET', '/board?scope=server&guildId=900000000000000002')).status, 403);
     assert.deepEqual((await call('PUT', '/profile', { hidden: true })).body, { hidden: true });
     assert.equal((await call('GET', '/board?scope=world')).body.me.name, null);
   } finally {
     globalThis.fetch = realFetch;
+    if (clientId === undefined) delete process.env.DISCORD_CLIENT_ID;
+    else process.env.DISCORD_CLIENT_ID = clientId;
     await new Promise((resolve) => server.close(resolve));
   }
 });

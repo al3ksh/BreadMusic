@@ -222,14 +222,18 @@ class MusicUI {
   }
 
   // Moves the bar on every player message whose track is running. One edit per server, and never
-  // a new message: a player somebody deleted stays gone until the next track.
+  // a new message: a player somebody deleted stays gone until the next track. The edits are spread
+  // out, so that many servers do not hit Discord in the same instant.
   async moveProgress() {
     if (!this.messages.size) {
       clearInterval(this.progressTimer);
       this.progressTimer = null;
       return;
     }
-    await Promise.all([...this.messages.keys()].map(async (guildId) => {
+    const guildIds = [...this.messages.keys()];
+    const gap = Math.min(250, (PROGRESS_INTERVAL_MS * 0.8) / guildIds.length);
+    await Promise.all(guildIds.map(async (guildId, index) => {
+      if (index) await new Promise((resolve) => { setTimeout(resolve, index * gap).unref?.(); });
       if (this.locks.has(guildId)) return;
       await this.withLock(guildId, async () => {
         const record = this.messages.get(guildId);

@@ -57,22 +57,22 @@ test('one winner takes 90% of the pot, once, however late the draw', () => {
   const { clock, economy, options, lottery } = setup({ roll: 0.99 });
   lottery.buy(A, 3);
   lottery.buy(B, 1);
-  assert.equal(lottery.view(A).pot, 900);
+  assert.equal(lottery.view(A).pot, 600);
   clock.time = SUNDAY - 1;
   assert.equal(lottery.draw(), null);
 
   clock.time = SUNDAY + 3 * WEEK + 5000;
   const restarted = createLottery(options);
   const result = restarted.draw();
-  assert.deepEqual(result, { drawAt: SUNDAY, winnerId: B, prize: 810, pot: 900 });
+  assert.deepEqual(result, { drawAt: SUNDAY, winnerId: B, prize: 540, pot: 600 });
   assert.equal(restarted.draw(), null);
   assert.equal(lottery.draw(), null);
-  assert.equal(economy.getBalance(B), 5000 - 100 + 810);
+  assert.equal(economy.getBalance(B), 5000 - 100 + 540);
   assert.equal(economy.getBalance(A), 5000 - 300);
   const view = restarted.view(B);
-  assert.equal(view.pot, 500);
+  assert.equal(view.pot, 100);
   assert.equal(view.drawAt, SUNDAY + 4 * WEEK);
-  assert.deepEqual(view.news, [{ drawAt: SUNDAY, prize: 810 }]);
+  assert.deepEqual(view.news, [{ drawAt: SUNDAY, prize: 540 }]);
   restarted.markNewsSeen(B);
   assert.deepEqual(restarted.view(B).news, []);
 });
@@ -83,14 +83,14 @@ test('a lone player rolls over with their tickets, and the house adds only once'
   clock.time = SUNDAY;
   assert.equal(lottery.draw().winnerId, null);
   let view = lottery.view(A);
-  assert.deepEqual([view.pot, view.tickets, view.bought], [1500, 10, 0]);
+  assert.deepEqual([view.pot, view.tickets, view.bought], [1100, 10, 0]);
   clock.time = SUNDAY + WEEK;
   lottery.draw();
-  assert.equal(lottery.view(A).pot, 1500);
+  assert.equal(lottery.view(A).pot, 1100);
   lottery.buy(B, 1);
   clock.time = SUNDAY + 2 * WEEK;
-  assert.equal(lottery.draw().prize, 1440);
-  assert.equal(economy.getBalance(A), 5000 - 1000 + 1440);
+  assert.equal(lottery.draw().prize, 1170);
+  assert.equal(economy.getBalance(A), 5000 - 1000 + 1170);
 });
 
 test('an empty week leaves the pot as it was and records nothing', () => {
@@ -98,8 +98,23 @@ test('an empty week leaves the pot as it was and records nothing', () => {
   lottery.view(A);
   clock.time = SUNDAY + 10 * WEEK;
   const view = lottery.view(A);
-  assert.equal(view.pot, 500);
+  assert.equal(view.pot, 100);
   assert.deepEqual(view.results, []);
+});
+
+test('the house adds for players, not for tickets, and only up to its limit', () => {
+  const { store, lottery } = setup();
+  const pots = [];
+  for (let player = 1; player <= 7; player += 1) {
+    lottery.buy(`player-${player}`, 1);
+    lottery.buy(`player-${player}`, 1);
+    pots.push(lottery.view(A).pot - player * 200);
+  }
+  assert.deepEqual(pots, [100, 200, 300, 400, 500, 500, 500]);
+
+  store.set('round', { drawAt: SUNDAY, pot: 700, entries: { [A]: 2 }, bought: { [A]: 2 } });
+  lottery.buy(B, 1);
+  assert.equal(lottery.view(A).pot, 800, 'a round from before already holds the whole stake');
 });
 
 test('ten a week, no credit, and a ticket bought at the draw goes to the next one', () => {
@@ -172,7 +187,7 @@ test('the ready picture leads the card, and an old message without one can still
   assert.ok(fs.existsSync(payload.files[0].attachment));
   assert.deepEqual(payload.attachments, []);
   assert.deepEqual(payload.allowedMentions, { parse: [] });
-  assert.match(words(payload), /450 BREAD for one winner[\s\S]*Your tickets[\s\S]*Last draws/);
+  assert.match(words(payload), /90 BREAD for one winner[\s\S]*Your tickets[\s\S]*Last draws/);
 });
 
 test('the winner is told once, on their next look', async () => {
@@ -187,7 +202,7 @@ test('the winner is told once, on their next look', async () => {
     return words(sent[0][1]);
   };
   const loser = await look(B);
-  assert.ok(loser.includes('Somebody on another server won 630') && !loser.includes(A));
-  assert.ok((await look(A)).includes('You won 630 BREAD'));
+  assert.ok(loser.includes('Somebody on another server won 360') && !loser.includes(A));
+  assert.ok((await look(A)).includes('You won 360 BREAD'));
   assert.ok(!(await look(A)).includes('**You won'));
 });

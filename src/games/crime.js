@@ -1,6 +1,7 @@
 // @ts-check
 // Rules of /crime: which story is dealt, what a choice does, and what the player carries afterwards.
 const { FileStore } = require('../state/fileStore');
+const { secureRandom } = require('../utils/secureRandom');
 const defaultEconomy = require('./economy');
 const { getAlley } = require('./alley');
 const content = require('./crimeStories');
@@ -22,7 +23,7 @@ function createCrime({
   store = new FileStore('crime.json', {}),
   economy = defaultEconomy,
   now = Date.now,
-  random = Math.random,
+  random = secureRandom,
   stories = content.STORIES,
   marks = content.MARKS,
   wonders = content.WONDERS,

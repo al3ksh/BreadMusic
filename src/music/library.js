@@ -512,7 +512,14 @@ function resetForTesting() {
   store = null;
 }
 
+/** Everything a person saved, and what they could still undo. */
+function forgetLibrary(userId) {
+  lastRemoved.delete(userId);
+  getStore().delete(userId);
+}
+
 module.exports = {
+  forgetLibrary,
   LIBRARY_LIMITS,
   LIKED_ID,
   libraryEntry,

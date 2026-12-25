@@ -8,6 +8,7 @@ const { createQueueActions } = require('./playerQueueActions');
 const { createControlActions } = require('./playerControlActions');
 
 // Anyone listening in the bot's voice channel may vote to skip and give autoplay feedback.
+const STREAMS_PER_USER = 6;
 const listenerActions = new Set(['skip', 'library_like', 'autoplay_like', 'autoplay_dislike', 'autoplay_reroll']);
 
 function createPlayerRouter(deps) {
@@ -40,6 +41,8 @@ function createPlayerRouter(deps) {
     radio = defaultRadio,
   } = deps;
   const router = express.Router();
+  /** Open event streams by user, the oldest first. */
+  const openStreams = new Map();
   const actions = {
     ...createQueueActions({ ...deps, library, radio }),
     ...createControlActions({ ...deps, library }),
@@ -52,6 +55,11 @@ function createPlayerRouter(deps) {
   router.get('/api/guilds/:guildId/player/events', requireAuth, requirePlayerAccess, (req, res) => {
     const guildId = req.params.guildId;
     const page = parseQueuePage(req.query.page);
+    // A few open tabs are normal. Past that the oldest one makes room.
+    const viewerId = getRequestUser(req)?.id;
+    const open = openStreams.get(viewerId) ?? [];
+    if (open.length >= STREAMS_PER_USER) open.shift()?.end();
+    openStreams.set(viewerId, [...open, res]);
 
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
@@ -92,6 +100,9 @@ function createPlayerRouter(deps) {
     req.on('close', () => {
       closed = true;
       clearInterval(heartbeatInterval);
+      const left = (openStreams.get(viewerId) ?? []).filter((stream) => stream !== res);
+      if (left.length) openStreams.set(viewerId, left);
+      else openStreams.delete(viewerId);
       subscribers.delete(sendSnapshot);
       if (subscribers.size === 0) playerEventSubscribers.delete(guildId);
     });

@@ -1,40 +1,41 @@
 // @ts-check
 const express = require('express');
 const crypto = require('crypto');
+const { createFixedWindowRateLimiter } = require('../utils/rateLimit');
+
+// Nobody has a session before signing in, so what a started sign-in needs travels with the visitor.
+const STATE_COOKIE = 'bread.oauth';
+const STATE_TTL_MS = 10 * 60 * 1000;
 
 function createAuthRouter({ discordApi, scopes, requireAuth, requireTrustedOrigin, refreshAccessToken }) {
   const router = express.Router();
+  const callbackLimit = createFixedWindowRateLimiter({ windowMs: 60_000, max: 30 });
+  const stateCookie = (req) => /** @type {import('express').CookieOptions} */ ({ httpOnly: true, sameSite: 'lax', secure: req.secure, signed: true, path: '/api/auth' });
 
   router.get('/api/auth/discord', (req, res) => {
     const oauthState = crypto.randomBytes(24).toString('hex');
-    req.session.oauthState = oauthState;
+    res.cookie(STATE_COOKIE, oauthState, { ...stateCookie(req), maxAge: STATE_TTL_MS });
 
     const redirectUri = `${process.env.WEB_URL || 'http://localhost:3000'}/api/auth/callback`;
-    req.session.save((err) => {
-      if (err) {
-        console.error('OAuth state save error:', err);
-        return res.redirect('/?error=session_failed');
-      }
-
-      const params = new URLSearchParams({
-        client_id: process.env.DISCORD_CLIENT_ID,
-        redirect_uri: redirectUri,
-        response_type: 'code',
-        scope: scopes,
-        state: oauthState,
-      });
-      res.redirect(`https://discord.com/oauth2/authorize?${params}`);
+    const params = new URLSearchParams({
+      client_id: process.env.DISCORD_CLIENT_ID,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: scopes,
+      state: oauthState,
     });
+    res.redirect(`https://discord.com/oauth2/authorize?${params}`);
   });
 
   router.get('/api/auth/callback', async (req, res) => {
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     const error = typeof req.query.error === 'string' ? req.query.error : '';
     const returnedState = typeof req.query.state === 'string' ? req.query.state : '';
-    const expectedState = typeof req.session.oauthState === 'string' ? req.session.oauthState : '';
+    const signedState = req.signedCookies?.[STATE_COOKIE];
+    const expectedState = typeof signedState === 'string' ? signedState : '';
 
-    delete req.session.oauthState;
-    req.session.save(() => {});
+    if (!callbackLimit.check(req.ip).allowed) return res.redirect('/?error=too_many_attempts');
+    res.clearCookie(STATE_COOKIE, stateCookie(req));
 
     if (!returnedState || !expectedState || returnedState !== expectedState) {
       return res.redirect('/?error=invalid_state');

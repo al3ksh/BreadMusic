@@ -12,4 +12,15 @@ function botCanView(guild, channel) {
   return Boolean(me && channel.permissionsFor?.(me)?.has(PermissionFlagsBits.ViewChannel));
 }
 
-module.exports = { CHANNEL_OBFUSCATED, botCanView };
+/**
+ * Whether the person behind a request holds these permissions in a channel. The dashboard acts through the bot,
+ * which often sees more than they do. `null` instead of a member means an extension let them in on its own terms.
+ * @param {any} channel
+ * @param {any} member
+ * @param {...bigint} permissions
+ */
+function memberCan(channel, member, ...permissions) {
+  return member === null || Boolean(member && channel.permissionsFor?.(member)?.has(permissions));
+}
+
+module.exports = { CHANNEL_OBFUSCATED, botCanView, memberCan };

@@ -294,11 +294,32 @@ test('the artwork proxy refuses svg, failed and oversized upstream answers', asy
 });
 
 test('the artwork proxy is rate limited per client', async () => {
-  await withActivityApp({ artworkMax: 2 }, async ({ request }) => {
-    assert.equal((await request(artworkPath('nope'))).status, 400);
-    assert.equal((await request(artworkPath('nope'))).status, 400);
-    const limited = await request(artworkPath('nope'));
-    assert.equal(limited.status, 429);
-    assert.ok(Number(limited.headers.get('retry-after')) > 0);
+  await withUpstream(() => new Response('', { status: 404 }), async () => {
+    await withActivityApp({ artworkMax: 2 }, async ({ request }) => {
+      const cover = artworkPath('https://i.ytimg.com/vi/a/mqdefault.jpg');
+      assert.equal((await request(cover)).status, 404);
+      assert.equal((await request(cover)).status, 404);
+      const limited = await request(cover);
+      assert.equal(limited.status, 429);
+      assert.ok(Number(limited.headers.get('retry-after')) > 0);
+    });
+  });
+});
+
+test('rows get a small cover that keeps its shape and is downloaded once', async () => {
+  const sharp = require('sharp');
+  const original = await sharp({ create: { width: 640, height: 360, channels: 3, background: '#27b079' } }).jpeg().toBuffer();
+  await withUpstream(() => new Response(original, { headers: { 'content-type': 'image/jpeg' } }), async (upstreamCalls) => {
+    await withActivityApp({ artworkMax: 1, artworkMaxBytes: 1_000_000 }, async ({ request }) => {
+      const row = `${artworkPath('https://i.ytimg.com/vi/row/mqdefault.jpg')}&size=small`;
+      for (let look = 0; look < 3; look += 1) {
+        const response = await request(row);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('content-type'), 'image/webp');
+        const { width, height } = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
+        assert.deepEqual([width, height], [299, 168]);
+      }
+      assert.equal(upstreamCalls.length, 1);
+    });
   });
 });

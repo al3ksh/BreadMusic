@@ -1,6 +1,7 @@
 // @ts-check
 // The town channel: what happened on a server, the paper made out of it, and the notices people pay for.
 const { AttachmentBuilder } = require('discord.js');
+const { secureRandom } = require('../utils/secureRandom');
 const { currentMonthKey, monthClock } = require('../state/analyticsStore');
 const { FileStore } = require('../state/fileStore');
 const guildConfig = require('../state/guildConfig');
@@ -88,7 +89,7 @@ function createTown({
   store = new FileStore('town.json', {}),
   getConfig = guildConfig.getConfig,
   now = Date.now,
-  random = Math.random,
+  random = secureRandom,
   outfitOf = (userId) => require('./shop').defaultShop.outfit(userId),
   bulletins = () => require('./market').getMarket().bulletins(),
 } = {}) {

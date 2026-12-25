@@ -2,6 +2,7 @@
 // A crew against the bank of Bread itself and a few other places. No player loses to another.
 // A heist is a row of short scenes. This file knows the rules and the clock; the command shows them.
 const { FileStore } = require('../state/fileStore');
+const { secureRandom } = require('../utils/secureRandom');
 const defaultEconomy = require('./economy');
 const {
   ROLES, TARGETS, HIDING, HIDE_INTROS, TOGETHER, TEMPTATIONS, ROUTES, CODE, WIRES, PETS, VAULTS, frontPage,
@@ -71,7 +72,7 @@ function createHeist({
   store = new FileStore('heist.json', {}),
   economy = defaultEconomy,
   now = Date.now,
-  random = Math.random,
+  random = secureRandom,
   petsOf = (userId) => getCrime().carrying(userId).map(helperOf),
   alley,
 } = {}) {

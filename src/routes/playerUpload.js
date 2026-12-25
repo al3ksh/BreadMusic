@@ -8,6 +8,8 @@ const { uploadArtworkUrl } = require('../music/uploadArtworkUrls');
 const { fitQueueLimit } = require('../music/queueInsert');
 const { CommandError } = require('../utils/commandError');
 
+const UPLOADS_PER_GUILD = 3;
+
 function createPlayerUploadRouter({
   client,
   requireAuth,
@@ -48,6 +50,8 @@ function createPlayerUploadRouter({
   broadcastPlayerUpdate,
 }) {
   const router = express.Router();
+  /** Who is sending a file right now, by guild. */
+  const uploading = new Map();
 
   router.post(
     '/api/guilds/:guildId/player/upload',
@@ -63,8 +67,14 @@ function createPlayerUploadRouter({
         return res.status(403).json({ error: 'Player control is not enabled for your role' });
       }
       const guildId = req.params.guildId;
+      const uploaderId = getDashboardRequester(req, client).id;
+      const uploaders = uploading.get(guildId) ?? new Set();
+      if (uploaders.has(uploaderId) || uploaders.size >= UPLOADS_PER_GUILD) {
+        return res.status(429).json({ error: 'Another upload is still running. Try again when it is done.' });
+      }
+      uploading.set(guildId, uploaders.add(uploaderId));
       res.once('finish', () => broadcastPlayerUpdate(guildId));
-      const releaseUpload = await acquireGuildMutex(guildId);
+      let releaseUpload = null;
       const guild = client.guilds.cache.get(guildId);
       let player = client.lavalink?.players?.get(guildId);
       let uploadTempPath = null;
@@ -96,7 +106,7 @@ function createPlayerUploadRouter({
         };
         if (!resolveUploadChannel()) return;
         // Refuse before a long upload when the person has no room left in the queue.
-        const limitOptions = { userId: getDashboardRequester(req, client).id, member: req.guildMember, config: guildConfig };
+        const limitOptions = { userId: uploaderId, member: req.guildMember, config: guildConfig };
         if (player) fitQueueLimit(player, [null], limitOptions);
 
         const originalName = sanitizeUploadName(decodeUploadHeader(req.get('x-file-name')) || 'upload');
@@ -119,6 +129,9 @@ function createPlayerUploadRouter({
         const streamedUpload = await streamUploadToFile(req, uploadTempPath, uploadMaxBytes);
         const streamedUploadId = streamedUpload.uploadId;
         uploadTempPath = streamedUpload.path;
+        // The player is held only from here on: a slow connection must not freeze everybody's controls.
+        releaseUpload = await acquireGuildMutex(guildId);
+        player = client.lavalink?.players?.get(guildId);
         if (!streamedUpload.size) {
           return res.status(400).json({ error: 'Upload body is empty' });
         }
@@ -295,7 +308,9 @@ function createPlayerUploadRouter({
       } finally {
         if (activeUploadTempPath) activeUploadTempPaths.delete(activeUploadTempPath);
         if (protectedUploadPath) activeUploadTempPaths.delete(protectedUploadPath);
-        releaseUpload();
+        releaseUpload?.();
+        uploaders.delete(uploaderId);
+        if (!uploaders.size) uploading.delete(guildId);
       }
     },
   );

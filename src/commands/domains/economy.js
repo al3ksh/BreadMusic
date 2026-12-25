@@ -1,6 +1,7 @@
 // @ts-check
 const { escapeMarkdown } = require('discord.js');
 const { card, text, withPicture } = require('../../cards');
+const { getKnownMembers } = require('../../utils/guildMembers');
 const { HOURLY_COOLDOWN } = require('../../games/economy');
 
 const PLACES = ['👑', '🥈', '🥉'];
@@ -45,14 +46,7 @@ const createEconomyCommands = (context) => {
       await interaction.deferReply();
 
       try {
-        let memberIds;
-        try {
-          const guildMembers = await interaction.guild.members.fetch();
-          memberIds = new Set(guildMembers.keys());
-        } catch {
-          memberIds = new Set(interaction.guild.members.cache.keys());
-        }
-
+        const memberIds = await getKnownMembers(interaction.guild);
         const ranking = getLeaderboard(1000).filter((entry) => memberIds.has(entry.userId));
         if (ranking.length === 0) {
           await interaction.editReply('🤷 Nobody on this server has any BREAD yet.');

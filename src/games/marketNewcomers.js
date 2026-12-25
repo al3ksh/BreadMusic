@@ -80,6 +80,7 @@ const pick = (list, number) => list[Math.floor(number * list.length)];
 const weekOf = (hour) => Math.floor((hour - FIRST_MONDAY) / WEEK);
 const opensAt = (week) => FIRST_MONDAY + week * WEEK;
 const keyOf = (week) => `new:${week}`;
+const weekOfKey = (key) => Number(String(key).slice('new:'.length));
 
 function endingOf(seed, week) {
   let [left] = draws(seed, week, 'ending');
@@ -118,7 +119,7 @@ function pathOf(seed, week, age) {
   return prices;
 }
 
-/** @param {number} seed @param {number} hour hours since the epoch */
+/** @param {number | string} seed @param {number} hour hours since the epoch */
 function newcomerAt(seed, hour) {
   const week = weekOf(hour);
   const start = opensAt(week);
@@ -144,9 +145,9 @@ function newcomerAt(seed, hour) {
 
 /** A company somebody still holds, if its week is over: its name, its end and what a share paid. */
 function settledCompany(seed, hour, key) {
-  const week = Number(String(key).slice('new:'.length));
+  const week = weekOfKey(key);
   if (!Number.isInteger(week) || hour < opensAt(week) + LIFE) return null;
   return { name: companyOf(seed, week).name, ending: endingOf(seed, week).id, price: finalPrice(seed, week) };
 }
 
-module.exports = { newcomerAt, settledCompany, opensAt, ENDINGS, LIFE, WEEK, NEWCOMERS, START_PRICE, TEXTS: { OPENED, UP, DOWN, DOUBLE, FLAT } };
+module.exports = { newcomerAt, settledCompany, opensAt, weekOf, weekOfKey, ENDINGS, LIFE, WEEK, NEWCOMERS, START_PRICE, TEXTS: { OPENED, UP, DOWN, DOUBLE, FLAT } };

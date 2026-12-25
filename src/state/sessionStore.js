@@ -162,19 +162,17 @@ function createFileSessionStore(session, options = {}) {
     async _pruneExpired() {
       const entries = await fs.promises.readdir(directory, { withFileTypes: true });
       const now = Date.now();
-      await Promise.all(entries
-        .filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
-        .map(async (entry) => {
-          const filePath = path.join(directory, entry.name);
-          try {
-            const record = JSON.parse(await fs.promises.readFile(filePath, 'utf8'));
-            if (!record?.expiresAt || record.expiresAt <= now) {
-              await fs.promises.unlink(filePath);
-            }
-          } catch {
-            await fs.promises.unlink(filePath).catch(() => {});
-          }
-        }));
+      // One at a time: nobody waits for this, and thousands of files must not be opened at once.
+      for (const entry of entries) {
+        if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+        const filePath = path.join(directory, entry.name);
+        try {
+          const record = JSON.parse(await fs.promises.readFile(filePath, 'utf8'));
+          if (!record?.expiresAt || record.expiresAt <= now) await fs.promises.unlink(filePath);
+        } catch {
+          await fs.promises.unlink(filePath).catch(() => {});
+        }
+      }
     }
   }
 
