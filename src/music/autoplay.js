@@ -19,6 +19,7 @@ const {
   discoverySource,
   deezerSource,
 } = require('./autoplay/sources');
+const { recognizeUpload } = require('./autoplay/uploads');
 const pool = require('./autoplay/pool');
 const profileStore = require('./autoplay/profileStore');
 const userTaste = require('./autoplay/userTaste');
@@ -303,6 +304,13 @@ async function buildPool(player, lastTrack, client) {
   if (!node?.connected) {
     logAutoplay('warn', 'Node not connected');
     return false;
+  }
+
+  // With nothing but a file to go on, the song in that file is the start, if it can be told.
+  if (isLocalUploadTrack(lastTrack) && !getManualSeedPool(guildId).length && !getSession(guildId).currentSeed) {
+    const song = await recognizeUpload(node, lastTrack, client?.user ?? null);
+    if (getEpoch(guildId) !== epoch) return false;
+    if (song && !getManualSeedPool(guildId).length) addManualSeed(guildId, song, { invalidatePrefetch: false });
   }
 
   const selectedManualSeeds = selectManualSeeds(guildId);
