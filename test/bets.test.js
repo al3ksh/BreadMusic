@@ -18,6 +18,7 @@ const heist = require('../src/games/heist');
 const { getCrime } = require('../src/games/crime');
 const { getWork } = require('../src/games/work');
 const { parseAmount, readBet, suggestBet } = require('../src/games/bets');
+const { playSlots } = require('../src/games/gambling');
 const { clearPlayerCooldowns, clearGuildCooldown } = require('../src/games/cooldowns');
 const { createArcadeCommands } = require('../src/commands/domains/arcade');
 const { createBlackjackCommands } = require('../src/commands/domains/games');
@@ -72,11 +73,12 @@ test('every game with a bet takes "all"', async () => {
   }
 });
 
-test('/slots all puts everything in hand on the machine', async () => {
+test('/slots all puts everything in hand on the machine, up to what it takes', async () => {
   const placed = [];
+  let balance = 340;
   const slots = createArcadeCommands({
     ...discord,
-    getBalance: () => 340,
+    getBalance: () => balance,
     playSlots: (_userId, bet) => { placed.push(bet); return { success: false, error: 'stop here' }; },
   }).find((command) => command.data.name === 'slots');
   const replies = [];
@@ -84,6 +86,20 @@ test('/slots all puts everything in hand on the machine', async () => {
   await slots.execute({ ...asking('banana'), reply: async (message) => replies.push(message.content) });
   assert.deepEqual(placed, [340]);
   assert.equal(replies.length, 2);
+  balance = 9000;
+  await slots.execute({ ...asking('all'), reply: async () => {} });
+  assert.deepEqual(placed, [340, 500]);
+  const offers = [];
+  for (const typed of ['', '9000', '20']) await slots.autocomplete({ ...asking(undefined, typed), respond: async (list) => { offers.push(...list); } });
+  assert.deepEqual(offers.map((offer) => offer.value), ['all', '500', '20']);
+  assert.match(offers[0].name, /most it takes: 500/);
+});
+
+test('a spin above the limit takes nothing, whoever asks for it', () => {
+  economy.addBalance('high-roller', 5000);
+  assert.match(playSlots('high-roller', 501).error, /up to \*\*500\*\*/);
+  assert.equal(economy.getBalance('high-roller'), 5000);
+  assert.equal(playSlots('high-roller', 500).success, true);
 });
 
 test('the owner can end every wait of a player, and nobody else\'s', () => {

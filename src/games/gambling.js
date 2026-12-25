@@ -12,6 +12,7 @@ const {
   ROULETTE_GREEN_MULTIPLIER,
   ROULETTE_NUMBER_MULTIPLIER,
   readSlots,
+  SLOTS_MAX_BET,
   roundExpectedPayout,
   spinSlots,
 } = require('./arcadeOdds');
@@ -23,6 +24,8 @@ const ROULETTE_NUMBERS = {
 };
 
 function playSlots(userId, bet) {
+  if (bet > SLOTS_MAX_BET) return { success: false, error: `The machine takes up to **${SLOTS_MAX_BET}** 🍞 a spin.` };
+
   const cooldown = checkGamblingCooldown(userId);
   if (cooldown.onCooldown) {
     return { success: false, error: `⏳ Wait ${(cooldown.remaining / 1000).toFixed(1)}s before playing again!` };

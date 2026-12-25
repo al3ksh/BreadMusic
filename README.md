@@ -393,7 +393,7 @@ every member counts as a DJ.
 | --- | --- |
 | `/lyrics [query]` | Lyrics for the current track or `artist - title` |
 | `/stats` | Overview, top, monthly recap, sources, rhythm and arcade views as an image |
-| `/slots` · `/roulette` · `/blackjack` · `/rps` · `/dice` · `/coinflip` | The Arcade. Bets take a number or `all` |
+| `/slots` · `/roulette` · `/blackjack` · `/rps` · `/dice` · `/coinflip` | The Arcade. Bets take a number or `all`, and slots up to 500 a spin |
 | `/work` · `/hourly` · `/balance` · `/leaderboard` · `/bank` | Your BREAD |
 | `/shop` · `/bakery` · `/market` · `/lottery` | Ways to spend it, grow it or lose it slowly |
 | `/heist` | Two to eight people rob a bank together: secret pieces of the code, a shared alarm, and the front page of The Daily Crumb at the end. Three sizes, from 100 to 2,000 BREAD to join, and nobody knows how full the vault is |

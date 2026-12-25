@@ -1,5 +1,6 @@
 // @ts-check
 const { betOption, readBet, suggestBet, shortOfBread, opponentShortOfBread } = require('../../games/bets');
+const { SLOTS_MAX_BET } = require('../../games/arcadeOdds');
 const { withNotice } = require('../../utils/notice');
 
 function arcadeOutcome(result) {
@@ -35,10 +36,10 @@ const createArcadeCommands = (context) => {
     data: new SlashCommandBuilder()
       .setName('slots')
       .setDescription('Spin the slot machine.')
-      .addStringOption(betOption),
-    autocomplete: suggest,
+      .addStringOption((option) => betOption(option).setDescription(`Amount to bet, up to ${SLOTS_MAX_BET} (optional)`)),
+    autocomplete: (interaction) => suggestBet(interaction, { getBalance }, SLOTS_MAX_BET),
     async execute(interaction) {
-      const { bet, error: betError } = readBet(interaction, { getBalance });
+      const { bet, error: betError } = readBet(interaction, { getBalance }, SLOTS_MAX_BET);
       if (betError) {
         await interaction.reply({ content: withNotice(betError), flags: MessageFlags.Ephemeral });
         return;

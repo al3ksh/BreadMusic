@@ -58,7 +58,7 @@ const HELP_CATEGORIES = [
     description: 'Arcade games and casual commands.',
     commands: [
       { name: '/blackjack', value: 'Play blackjack (bet optional, `all` works too).' },
-      { name: '/slots', value: 'Three of a kind pays, and so do two next to each other. Three sevens pay 100 times the bet, once in a blue moon.' },
+      { name: '/slots', value: 'Three of a kind pays, and so do two next to each other. Three sevens pay 100 times the bet, once in a blue moon. Up to 500 a spin.' },
       { name: '/roulette', value: 'Spin the roulette wheel.' },
       { name: '/coinflip', value: 'Flip a coin.' },
       { name: '/rps', value: 'Rock, paper, scissors.' },

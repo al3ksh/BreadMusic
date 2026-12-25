@@ -11,6 +11,8 @@ const SLOTS_MULTIPLIERS = {
   '💎💎💎': 25,
   '7️⃣7️⃣7️⃣': 100,
 };
+/** Like the plate on a real machine: the most one spin takes, so one jackpot cannot buy the whole town. */
+const SLOTS_MAX_BET = 500;
 const pairMultiplier = (symbol) => (symbol === '7️⃣' ? 3 : 1.5);
 const COINFLIP_WIN_CHANCE = 0.48;
 const COINFLIP_MULTIPLIER = 2;
@@ -57,6 +59,7 @@ module.exports = {
   ROULETTE_EVEN_MONEY_MULTIPLIER,
   ROULETTE_GREEN_MULTIPLIER,
   ROULETTE_NUMBER_MULTIPLIER,
+  SLOTS_MAX_BET,
   SLOTS_STOPS,
   calculateFixedOddsRtp,
   readSlots,
