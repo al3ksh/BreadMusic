@@ -592,7 +592,7 @@ export function DashboardControl({ guildId }: { guildId: string }) {
            {chatMessages.length === 0 ? <EmptyState compact icon={MessageSquare} title="No messages yet" description="New messages in the selected channel show up here." className="my-auto" /> : null}
            {chatMessages.map((m, i) => (
              <div key={m.id + i} className="flex gap-4">
-               <img src={m.author.avatar || '/assets/breadicon.png?v=4'} className="w-9 h-9 rounded-full object-cover shrink-0 bg-black" />
+               <img src={m.author.avatar || '/assets/bread-mark.webp'} className="w-9 h-9 rounded-full object-cover shrink-0 bg-black" />
                <div className="min-w-0">
                   <div className="flex items-center gap-2 mb-0.5">
                   <span className={`text-[14px] font-semibold truncate ${m.author.bot ? 'text-accent' : 'text-text-primary'}`}>{m.author.username}</span>

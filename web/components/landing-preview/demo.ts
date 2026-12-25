@@ -37,7 +37,7 @@ export const statsViews = [
 ];
 export const duration = (track: DemoTrack) => track.duration.split(':').reduce((total, part) => total * 60 + Number(part), 0);
 export const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
-export const artwork = (track: DemoTrack) => track.artwork || (track.cover ? asset(`${track.cover}.jpg`) : '/assets/breadicon.png?v=4');
+export const artwork = (track: DemoTrack) => track.artwork || (track.cover ? asset(`${track.cover}.jpg`) : '/assets/bread-mark.webp');
 export const asset = (name: string) => `/assets/landing-preview/${name}`;
 export type DemoCommand = { input: string; name: string; detail: string; option: string; choices?: { value: string; label: string; detail: string }[] };
 export const commands: DemoCommand[] = [

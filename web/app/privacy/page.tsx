@@ -110,8 +110,8 @@ export default function PrivacyPage() {
               <li>Uploaded audio is deleted after approximately 24 hours without use.</li>
               <li>Detailed playback history is retained for up to 35 days, subject to per-server limits.</li>
               <li>
-                Leaderboard entries, and the choice to hide your name, remain until deleted on request or removed
-                with the service data. A better run replaces the entry before it.
+                Leaderboard entries, and the choice to hide your name, remain until deleted with
+                <span className="font-mono text-text-primary"> /privacy</span>, on request or removed with the service data. A better run replaces the entry before it.
               </li>
               <li>Lyrics results are cached in memory for up to 6 hours.</li>
               <li>Live chat data is cached briefly in memory and is not stored as a permanent chat archive.</li>
@@ -150,6 +150,9 @@ export default function PrivacyPage() {
             <h2 className="text-base font-semibold text-text-primary">Your choices and rights</h2>
             <p className="mt-2">
               You may log out to delete the current dashboard session and stop using the bot at any time.
+              <span className="font-mono text-text-primary"> /privacy</span> on Discord deletes what you saved,
+              your listening history on every server, what autoplay learned about you and your scores in the game,
+              right away. BREAD, debts and records of its games are not part of that and are deleted on request.
               Depending on applicable law, you may request access, correction, deletion, restriction, or a copy
               of your personal data, and object to processing based on legitimate interests. Contact
               <span className="font-mono text-text-primary"> aleksh8</span> on Discord with your user ID and the

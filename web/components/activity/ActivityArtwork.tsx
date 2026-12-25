@@ -13,7 +13,12 @@ export const ActivitySpinner = memo(function ActivitySpinner() {
   return <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />;
 });
 
-export const ActivityArtwork = memo(function ActivityArtwork({ src, large = false }: { src?: string | null; large?: boolean }) {
+export const ActivityArtwork = memo(function ActivityArtwork({ src, large = false, row = false }: {
+  src?: string | null;
+  large?: boolean;
+  /** One of many in a list: fetched small, and only once it is near the screen. */
+  row?: boolean;
+}) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => setFailed(false), [src]);
@@ -24,6 +29,12 @@ export const ActivityArtwork = memo(function ActivityArtwork({ src, large = fals
         <Music2 size={large ? 46 : 15} />
       </div>
     );
+  }
+
+  if (row) {
+    const source = activityArtworkSrc(src);
+    const small = source.startsWith('/api/activity/artwork') ? `${source}&size=small` : source;
+    return <img src={small} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />;
   }
 
   // Decoded together with the rest of the frame: a cover that slides in is never an empty box first.

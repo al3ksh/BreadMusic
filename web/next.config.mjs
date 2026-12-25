@@ -6,10 +6,14 @@ const nextConfig = {
   outputFileTracingRoot: process.cwd(),
   allowedDevOrigins: ['127.0.0.1'],
   experimental: {
-    proxyClientMaxBodySize: '256mb',
+    // Audio files have a route of their own that streams them; every other call is small.
+    proxyClientMaxBodySize: '4mb',
   },
   async headers() {
+    // Versioned with ?v= or never changed in place; a day is what a forgotten one may linger.
+    const kept = [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }];
     return [
+      { source: '/assets/:path*', headers: kept },
       {
         source: '/:path*',
         headers: [
@@ -22,12 +26,24 @@ const nextConfig = {
   },
   async rewrites() {
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-    return [
-      {
-        source: '/api/:path*',
-        destination: `${apiUrl}/api/:path*`,
-      },
-    ];
+    return {
+      // Discord always opens the Activity at the root, with these three in the address.
+      beforeFiles: [
+        {
+          source: '/',
+          has: ['frame_id', 'instance_id', 'platform'].map((key) => ({ type: 'query', key })),
+          destination: '/activity',
+        },
+      ],
+      afterFiles: [],
+      // After the routes in app/api, which would otherwise never be reached.
+      fallback: [
+        {
+          source: '/api/:path*',
+          destination: `${apiUrl}/api/:path*`,
+        },
+      ],
+    };
   },
 };
 

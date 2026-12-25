@@ -6,6 +6,20 @@ import { apiFetch, type GuildHealth, type GuildInsights, type GuildInsightsRange
 import { BarChart3, History, ListMusic, Play, Unplug } from 'lucide-react';
 import { EmptyState, LiveBadge, SectionSkeleton, Skeleton } from '@/components/dashboard/DashboardPrimitives';
 
+/** Runs at once and then on a timer, but not in a tab nobody is looking at. */
+function useVisibleInterval(callback: () => void, delay: number) {
+  useEffect(() => {
+    const tick = () => { if (!document.hidden) callback(); };
+    callback();
+    const interval = setInterval(tick, delay);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [callback, delay]);
+}
+
 export function DashboardStatus({ guildId, onOpenPlayer }: { guildId: string; onOpenPlayer?: () => void }) {
   const [status, setStatus] = useState<PlayerStatus | null>(null);
   const [health, setHealth] = useState<GuildHealth | null>(null);
@@ -17,27 +31,31 @@ export function DashboardStatus({ guildId, onOpenPlayer }: { guildId: string; on
     Promise.allSettled([
       apiFetch<PlayerStatus>(`/guilds/${guildId}/status`),
       apiFetch<GuildHealth>(`/guilds/${guildId}/health`),
-      apiFetch<GuildInsights>(`/guilds/${guildId}/insights?limit=5&range=${insightsRange}`),
     ])
-      .then(([statusRes, healthRes, insightsRes]) => {
+      .then(([statusRes, healthRes]) => {
         if (statusRes.status === 'fulfilled') {
           setStatus(statusRes.value);
         }
         if (healthRes.status === 'fulfilled') {
           setHealth(healthRes.value);
         }
-        if (insightsRes.status === 'fulfilled') {
-          setInsights(insightsRes.value);
-        }
       })
       .finally(() => setLoading(false));
+  }, [guildId]);
+
+  useVisibleInterval(fetchStatus, 5000);
+
+  // Counted from the whole listening history, which one more song hardly changes.
+  const wantedInsights = useRef('');
+  const fetchInsights = useCallback(() => {
+    const wanted = `/guilds/${guildId}/insights?limit=5&range=${insightsRange}`;
+    wantedInsights.current = wanted;
+    apiFetch<GuildInsights>(wanted)
+      .then((next) => { if (wantedInsights.current === wanted) setInsights(next); })
+      .catch(() => undefined);
   }, [guildId, insightsRange]);
 
-  useEffect(() => {
-    fetchStatus();
-    const interval = setInterval(fetchStatus, 5000);
-    return () => clearInterval(interval);
-  }, [fetchStatus]);
+  useVisibleInterval(fetchInsights, 60_000);
 
   if (loading) return (
     <div className="w-full max-w-6xl mx-auto flex flex-col gap-5 xl:grid xl:grid-cols-3">

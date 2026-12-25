@@ -28,6 +28,7 @@ import {
 import type { DashboardCapabilities, HistoryPage, LyricsResult, PlayerStatus, QueueTrack, SoundState } from '@/lib/api';
 import { clockPosition, type SongClock } from '@/lib/playerClock';
 import { ActivityArtwork, activityArtworkSrc, ActivitySpinner } from '@/components/activity/ActivityArtwork';
+import { ActivityTime, createSongTime } from '@/components/activity/ActivityTime';
 import { ActivityMenuProvider, useActivityMenuHost } from '@/components/activity/ActivityMenu';
 import type { ActivityMenuContent } from '@/components/activity/ActivityMenu';
 import { useCoverArt } from '@/components/activity/useCoverArt';
@@ -36,7 +37,7 @@ import { ActivityCoverPeek } from '@/components/activity/ActivityCoverPeek';
 import { ActivityIntro } from '@/components/activity/ActivityIntro';
 import { ActivityPlayerControls } from '@/components/activity/ActivityPlayerControls';
 import { ActivityOutageScreen } from '@/components/activity/ActivityOutageScreen';
-import { ActivityRunnerGame } from '@/components/activity/ActivityRunnerGame';
+import { ActivityRunnerGame, fetchRunner } from '@/components/activity/ActivityRunnerLazy';
 import { keepGifts } from '@/components/activity/runner/gifts';
 import { createBreadShop } from '@/components/activity/runner/shop';
 import type { RunnerMode } from '@/components/activity/runner/render';
@@ -288,7 +289,9 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   const queueRestoreIdRef = useRef(0);
   const [queueLoadingMore, setQueueLoadingMore] = useState(false);
   const [queueRestore, setQueueRestore] = useState<{ id: number; revision: string; throughPage: number } | null>(null);
-  const [position, setPosition] = useState(0);
+  // Kept out of state: it moves twice a second, and only a bar and a clock have to follow.
+  const [songTime] = useState(createSongTime);
+  const setPosition = songTime.set;
   const [activePanel, setActivePanel] = useState<ActivityPanel>(null);
   const [libraryRefreshKey, setLibraryRefreshKey] = useState(0);
   const [queueView, setQueueView] = useState<'queue' | 'history'>('queue');
@@ -353,7 +356,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     if (!guildId) return null;
     try {
       const access = await activityFetch<DashboardCapabilities>(`/api/guilds/${guildId}/access`);
-      setCapabilities(access);
+      setCapabilities((current) => (JSON.stringify(current) === JSON.stringify(access) ? current : access));
       return access;
     } catch {
       return null;
@@ -670,9 +673,14 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
 
   useEffect(() => {
     if (phase !== 'ready' || !guildId) return;
-    const refresh = () => { void refreshCapabilities(); };
-    const timer = window.setInterval(refresh, 5000);
-    return () => window.clearInterval(timer);
+    const refresh = () => { if (!document.hidden) void refreshCapabilities(); };
+    const timer = window.setInterval(refresh, 10_000);
+    // A role given or taken in the meantime shows as soon as they look again.
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [guildId, phase, refreshCapabilities]);
 
   useEffect(() => {
@@ -925,6 +933,12 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
       controller.abort();
     };
   }, [applySnapshot, guildId, notify, phase]);
+
+  useEffect(() => {
+    if (phase === 'starting') return;
+    const timer = window.setTimeout(fetchRunner, 2000);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
 
   useEffect(() => {
     if (phase !== 'ready') return;
@@ -1407,7 +1421,6 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   const isLiveTrack = Boolean(status.currentTrack?.isStream);
   const currentDuration = isLiveTrack ? 0 : status.currentTrack?.duration || 0;
   const durationLabel = isLiveTrack ? 'Live' : formatMs(currentDuration);
-  const displayedPosition = seekDraft ?? position;
   // Signed upload URLs are for playback, not public track pages.
   const trackKey = status.currentTrack?.uri || 'idle';
   const upNext = queue?.tracks.length ? queue.tracks.slice(0, 2) : status.autoplayNext ? [status.autoplayNext] : [];
@@ -1425,9 +1438,13 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   const currentTrackLink = /^https?:\/\//i.test(currentTrackUri) && !currentTrackUri.includes('/api/uploads/')
     ? currentTrackUri
     : '';
-  const percent = currentDuration ? Math.min(100, (displayedPosition / currentDuration) * 100) : 0;
+  const percentAt = (time: number) => (currentDuration ? Math.min(100, (time / currentDuration) * 100) : 0);
   const syncedLyrics = useMemo(() => parseSyncedLyrics(lyrics?.syncedLyrics), [lyrics?.syncedLyrics]);
-  const activeLyricIndex = syncedLyrics.reduce((current, line, index) => (line.time <= displayedPosition ? index : current), -1);
+  const lyricIndexNow = () => {
+    const time = seekDraft ?? songTime.get();
+    return syncedLyrics.reduce((current, line, index) => (line.time <= time ? index : current), -1);
+  };
+  const activeLyricIndex = useSyncExternalStore(songTime.subscribe, lyricIndexNow, () => -1);
   const activeLyric = syncedLyrics[activeLyricIndex]?.text || '';
   const previousLyric = syncedLyrics[activeLyricIndex - 1]?.text || '';
   const nextLyric = syncedLyrics[activeLyricIndex + 1]?.text || '';
@@ -1651,67 +1668,69 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   }, [activityFetch, guildId, notify, queue, queueLoadingMore]);
 
   const renderSeek = (variant: 'player' | 'karaoke' = 'player') => !hasTrack ? null : (
-    <div className={`activity-seek-group activity-seek-group-${variant}`}>
-      <div
-        className="activity-seek"
-        data-dragging={seekDraft !== null || undefined}
-        style={{ '--seek-at': `${percent}%` } as CSSProperties}
-        onPointerMove={(event) => {
-          if (!canSeekTrack || !currentDuration) return;
-          const rect = event.currentTarget.getBoundingClientRect();
-          if (rect.width > 0) setSeekPreview(Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)));
-        }}
-        onPointerLeave={() => setSeekPreview(null)}
-      >
-        <span className="activity-seek-bar" aria-hidden="true">
-          {seekPreview !== null && canSeekTrack && <i className="is-ahead" style={{ width: `${seekPreview * 100}%` }} />}
-          <i className="is-played" />
-        </span>
-        {canSeekTrack && <span className="activity-seek-knob" aria-hidden="true" />}
-        {seekPreview !== null && canSeekTrack && (
-          <output
-            className="activity-seek-preview"
-            style={{ '--seek-pointer': `${seekPreview * 100}%`, '--seek-letters': formatMs(seekPreview * currentDuration).length } as CSSProperties}
-          >
-            {formatMs(seekPreview * currentDuration)}
-          </output>
-        )}
-        <input
-          className="activity-seek-input"
-          type="range"
-          min={0}
-          max={currentDuration || 1}
-          value={Math.min(displayedPosition, currentDuration || 1)}
-          disabled={!canSeekTrack}
-          onPointerDown={(event) => {
-            if (seekCommitTimerRef.current) window.clearTimeout(seekCommitTimerRef.current);
-            seekCommitTimerRef.current = null;
-            seekPendingRef.current = null;
-            seekDraggingRef.current = true;
-            event.currentTarget.setPointerCapture(event.pointerId);
-            setSeekDraft(Number(event.currentTarget.value));
+    <ActivityTime time={songTime} held={seekDraft}>{(displayedPosition) => (
+      <div className={`activity-seek-group activity-seek-group-${variant}`}>
+        <div
+          className="activity-seek"
+          data-dragging={seekDraft !== null || undefined}
+          style={{ '--seek-at': `${percentAt(displayedPosition)}%` } as CSSProperties}
+          onPointerMove={(event) => {
+            if (!canSeekTrack || !currentDuration) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            if (rect.width > 0) setSeekPreview(Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)));
           }}
-          onChange={(event) => setSeekDraft(Number(event.target.value))}
-          onPointerUp={(event) => commitSeek(Number(event.currentTarget.value))}
-          onPointerCancel={() => {
-            seekDraggingRef.current = false;
-            seekPendingRef.current = null;
-            setSeekDraft(null);
-          }}
-          onKeyUp={(event) => {
-            if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) {
-              commitSeek(Number(event.currentTarget.value));
-            }
-          }}
-          onBlur={(event) => {
-            if (seekDraft !== null && seekPendingRef.current === null) commitSeek(Number(event.currentTarget.value));
-          }}
-          aria-label={canSeekTrack ? 'Track position' : 'Track position (not seekable)'}
-          aria-valuetext={`${formatMs(displayedPosition)} of ${durationLabel}`}
-        />
+          onPointerLeave={() => setSeekPreview(null)}
+        >
+          <span className="activity-seek-bar" aria-hidden="true">
+            {seekPreview !== null && canSeekTrack && <i className="is-ahead" style={{ width: `${seekPreview * 100}%` }} />}
+            <i className="is-played" />
+          </span>
+          {canSeekTrack && <span className="activity-seek-knob" aria-hidden="true" />}
+          {seekPreview !== null && canSeekTrack && (
+            <output
+              className="activity-seek-preview"
+              style={{ '--seek-pointer': `${seekPreview * 100}%`, '--seek-letters': formatMs(seekPreview * currentDuration).length } as CSSProperties}
+            >
+              {formatMs(seekPreview * currentDuration)}
+            </output>
+          )}
+          <input
+            className="activity-seek-input"
+            type="range"
+            min={0}
+            max={currentDuration || 1}
+            value={Math.min(displayedPosition, currentDuration || 1)}
+            disabled={!canSeekTrack}
+            onPointerDown={(event) => {
+              if (seekCommitTimerRef.current) window.clearTimeout(seekCommitTimerRef.current);
+              seekCommitTimerRef.current = null;
+              seekPendingRef.current = null;
+              seekDraggingRef.current = true;
+              event.currentTarget.setPointerCapture(event.pointerId);
+              setSeekDraft(Number(event.currentTarget.value));
+            }}
+            onChange={(event) => setSeekDraft(Number(event.target.value))}
+            onPointerUp={(event) => commitSeek(Number(event.currentTarget.value))}
+            onPointerCancel={() => {
+              seekDraggingRef.current = false;
+              seekPendingRef.current = null;
+              setSeekDraft(null);
+            }}
+            onKeyUp={(event) => {
+              if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) {
+                commitSeek(Number(event.currentTarget.value));
+              }
+            }}
+            onBlur={(event) => {
+              if (seekDraft !== null && seekPendingRef.current === null) commitSeek(Number(event.currentTarget.value));
+            }}
+            aria-label={canSeekTrack ? 'Track position' : 'Track position (not seekable)'}
+            aria-valuetext={`${formatMs(displayedPosition)} of ${durationLabel}`}
+          />
+        </div>
+        <div className="activity-time-row"><span>{formatMs(displayedPosition)}</span><span>{durationLabel}</span></div>
       </div>
-      <div className="activity-time-row"><span>{formatMs(displayedPosition)}</span><span>{durationLabel}</span></div>
-    </div>
+    )}</ActivityTime>
   );
 
   const renderPlayerControls = (seek?: ReactNode) => (
@@ -1810,11 +1829,13 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   // Shared by the small views of the player and of karaoke.
   const compactGlow = cover.artwork && <img className="activity-compact-glow" src={activityArtworkSrc(cover.artwork)} alt="" aria-hidden="true" />;
   const compactProgress = (
-    <div className="activity-compact-progress" aria-label={`${formatMs(displayedPosition)} of ${durationLabel}`}>
-      <time>{formatMs(displayedPosition)}</time>
-      <span><i style={{ transform: `scaleX(${percent / 100})` }} /></span>
-      <time>{durationLabel}</time>
-    </div>
+    <ActivityTime time={songTime} held={seekDraft}>{(displayedPosition) => (
+      <div className="activity-compact-progress" aria-label={`${formatMs(displayedPosition)} of ${durationLabel}`}>
+        <time>{formatMs(displayedPosition)}</time>
+        <span><i style={{ transform: `scaleX(${percentAt(displayedPosition) / 100})` }} /></span>
+        <time>{durationLabel}</time>
+      </div>
+    )}</ActivityTime>
   );
 
   return (
@@ -1822,7 +1843,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     <main className="activity-shell activity-workspace-shell" data-mini={runUnderWay && !hasTrack && !karaokeEnabled ? 'run' : undefined} data-docked={docked || undefined}>
       <header className="activity-header">
         <button type="button" className="activity-brand" onClick={() => openExternalUrl('https://breadmusic.aleksh.xyz')} aria-label="Open Bread website">
-          <img src="/assets/breadicon.png?v=4" alt="" />
+          <img src="/assets/bread-mark.webp" alt="" />
           <div><strong>Bread</strong><span>Music Activity</span></div>
         </button>
         <div className="activity-context">
@@ -1855,7 +1876,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                 <ActivityArtwork src={cover.artwork} />
               </button>
               <div>
-                <div className="activity-mini-brand"><img src="/assets/breadicon.png?v=4" alt="" /><span>{status.paused ? 'Paused' : 'Playing'}</span></div>
+                <div className="activity-mini-brand"><img src="/assets/bread-mark.webp" alt="" /><span>{status.paused ? 'Paused' : 'Playing'}</span></div>
                 <strong>{status.currentTrack?.title || 'Nothing is playing'}</strong>
                 <span className="activity-karaoke-author">{onAirLine || status.currentTrack?.author || 'Bread'}</span>
               </div>
@@ -1934,7 +1955,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
         </section>
         ) : (
         <section className="activity-compact-player is-empty">
-          <img src="/assets/breadicon.png?v=4" alt="" />
+          <img src="/assets/bread-mark.webp" alt="" />
           <h1>Nothing is playing</h1>
           <p>Open Bread and pick a song</p>
         </section>
@@ -1999,7 +2020,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
 
           <div className="activity-player-main">
             <div className="activity-track-copy">
-              <div className="activity-mini-brand"><img src="/assets/breadicon.png?v=4" alt="" /><span>{status.paused ? 'Paused' : 'Playing'}</span></div>
+              <div className="activity-mini-brand"><img src="/assets/bread-mark.webp" alt="" /><span>{status.paused ? 'Paused' : 'Playing'}</span></div>
               <div className="activity-playback-state">
                 <span className={hasTrack && status.paused ? 'paused' : ''}>{hasTrack ? (status.paused ? 'Paused' : 'Now playing') : status.connected ? 'Player idle' : 'Player offline'}</span>
                 {status.autoplay && (
@@ -2040,10 +2061,12 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                 Requested by <strong>{status.currentTrack?.requester || 'Unknown'}</strong>
               </small>}
               {hasTrack && (
-                <div className="activity-mini-progress" aria-hidden="true">
-                  <span><i style={{ transform: `scaleX(${percent / 100})` }} /></span>
-                  <time>{formatMs(displayedPosition)} / {durationLabel}</time>
-                </div>
+                <ActivityTime time={songTime} held={seekDraft}>{(displayedPosition) => (
+                  <div className="activity-mini-progress" aria-hidden="true">
+                    <span><i style={{ transform: `scaleX(${percentAt(displayedPosition) / 100})` }} /></span>
+                    <time>{formatMs(displayedPosition)} / {durationLabel}</time>
+                  </div>
+                )}</ActivityTime>
               )}
               {!docked && renderSeek()}
             </div>

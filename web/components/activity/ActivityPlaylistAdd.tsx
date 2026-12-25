@@ -80,7 +80,7 @@ export function ActivityPlaylistAdd({ search, saved, hasTrack, busy, onAdd, onAd
             const has = Boolean(track.uri && saved.has(track.uri));
             return (
               <div className="activity-playlist-row is-result" key={`${track.uri}-${index}`}>
-                <ActivityArtwork src={track.artwork} />
+                <ActivityArtwork row src={track.artwork} />
                 <div className="activity-queue-copy">
                   <strong>{track.title}</strong>
                   <span>{track.author}</span>

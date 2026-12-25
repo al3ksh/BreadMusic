@@ -97,7 +97,7 @@ export function ActivityQueuePanel({
         >
           <GripVertical size={15} className="activity-drag-icon" />
           <div className="activity-queue-index">{index + 1}</div>
-          <ActivityArtwork src={track.artwork} />
+          <ActivityArtwork row src={track.artwork} />
           <div className="activity-queue-copy"><strong>{track.title}</strong><span>{track.author} - {track.requester || 'Unknown requester'}</span></div>
           <time>{track.isStream ? 'Live' : formatDuration(track.duration)}</time>
           <button type="button" className="activity-queue-remove" disabled={!canDj || Boolean(leaving)} onClick={(event) => { event.stopPropagation(); void removeWithCollapse(index, keys[index]); }} aria-label={`Remove ${track.title}`} title="Remove from queue"><Trash2 size={14} /></button>
@@ -117,7 +117,7 @@ export function ActivityQueuePanel({
         >
           <Endless size={15} className="activity-drag-icon" />
           <div className="activity-queue-index">·</div>
-          <ActivityArtwork src={autoplayNext.artwork ?? null} />
+          <ActivityArtwork row src={autoplayNext.artwork ?? null} />
           <div className="activity-queue-copy">
             <strong>{autoplayNext.title}</strong>
             <span><em>Up next · Autoplay{autoplayNext.source ? ` · ${formatAutoplaySource(autoplayNext.source)}` : ''}</em> - {autoplayNext.author}</span>

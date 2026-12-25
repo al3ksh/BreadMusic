@@ -129,7 +129,7 @@ export function ActivityDislikedView({ dislikes, busy, onBack, onRemove, onBlock
               <div className="activity-history-list">
                 {group.tracks.map((track) => (
                   <div className="activity-queue-row activity-history-row activity-card" key={track.key} style={nextStagger()}>
-                    <ActivityArtwork src={track.artwork} />
+                    <ActivityArtwork row src={track.artwork} />
                     <div className="activity-queue-copy">
                       <strong>{track.title}</strong>
                       <span>{track.author}</span>

@@ -157,7 +157,7 @@ export function ActivityHistoryPanel({
               ],
             })) : {})}
           >
-            <ActivityArtwork src={entry.track.artwork} />
+            <ActivityArtwork row src={entry.track.artwork} />
             <div className="activity-queue-copy">
               <strong>
                 {entry.track.title}

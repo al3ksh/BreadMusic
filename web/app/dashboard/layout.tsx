@@ -17,7 +17,7 @@ export default function DashboardLayout({
         <div className="flex flex-col items-center gap-4" role="status">
           <div className="relative">
             <span aria-hidden="true" className="absolute -inset-3 rounded-[22px] bg-accent/20 blur-xl animate-pulse" />
-            <img src="/assets/breadicon.png?v=4" alt="" className="relative h-14 w-14 rounded-xl object-cover animate-pulse" />
+            <img src="/assets/bread-mark.webp" alt="" className="relative h-14 w-14 rounded-xl object-cover animate-pulse" />
           </div>
           <span className="text-sm text-text-muted">Loading dashboard...</span>
         </div>
@@ -35,7 +35,7 @@ export default function DashboardLayout({
           <ArrowLeft size={14} />
           Back
         </a>
-        <img src="/assets/breadicon.png?v=4" alt="" className="w-24 h-24 sm:w-32 sm:h-32 rounded-2xl shadow-2xl shadow-accent/20 animate-float object-cover" />
+        <img src="/assets/bread-mark.webp" alt="" className="w-24 h-24 sm:w-32 sm:h-32 rounded-2xl shadow-2xl shadow-accent/20 animate-float object-cover" />
         <div className="text-center">
           <h2 className="text-xl font-bold mb-2">Login Required</h2>
           <p className="text-text-secondary text-sm mb-6">

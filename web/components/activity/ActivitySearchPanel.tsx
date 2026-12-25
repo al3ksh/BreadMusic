@@ -99,7 +99,7 @@ export function ActivitySearchPanel({
         <div className={`activity-search-results${search.pending ? ' is-stale' : ''}`} aria-busy={search.pending}>
           {searchPlaylist && (
             <div className="activity-search-playlist activity-card" style={{ '--stagger-index': 0 } as CSSProperties}>
-              <ActivityArtwork src={searchPlaylist.artwork} />
+              <ActivityArtwork row src={searchPlaylist.artwork} />
               <span>
                 <strong>{searchPlaylist.name}</strong>
                 <small>{searchPlaylist.trackCount} tracks - {formatMs(searchPlaylist.totalDuration)}{searchPlaylist.truncated ? ' - first 500 loaded' : ''}</small>
@@ -126,7 +126,7 @@ export function ActivitySearchPanel({
                 ],
               }))}
             >
-              <ActivityArtwork src={track.artwork} />
+              <ActivityArtwork row src={track.artwork} />
               <span><strong>{track.title}</strong><small>{track.author} - {formatMs(track.duration)}</small></span>
               <div className="activity-search-actions">
                 {hasTrack && <button type="button" disabled={!canDj || Boolean(actionBusy)} onClick={() => playSearchResult(track, 'now')} title="Play now" aria-label={`Play ${track.title} now`}><Play size={15} /></button>}

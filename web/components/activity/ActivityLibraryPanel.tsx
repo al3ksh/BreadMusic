@@ -418,7 +418,7 @@ export function ActivityLibraryPanel({ canQueue, canDj, hasTrack, refreshKey, re
       <div className="activity-history-list">
         <div className="activity-library-row activity-library-liked activity-card" style={{ '--stagger-index': 0 } as CSSProperties} {...menu.menuProps(() => listMenu(LIKED_ID, 'Liked', snapshot.liked.length))}>
           <button type="button" className="activity-library-open" onClick={() => setOpenId(LIKED_ID)} aria-label="Open Liked">
-            {likedArtwork ? <ActivityArtwork src={likedArtwork} /> : <span className="activity-library-heart"><Heart size={18} /></span>}
+            {likedArtwork ? <ActivityArtwork row src={likedArtwork} /> : <span className="activity-library-heart"><Heart size={18} /></span>}
             <span className="activity-queue-copy">
               <strong>Liked</strong>
               <span>{plural(snapshot.liked.length, 'track')}</span>

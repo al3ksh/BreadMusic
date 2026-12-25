@@ -1,15 +1,11 @@
 import type { Metadata } from 'next';
 import { LandingPreview } from '@/components/landing-preview/LandingPreview';
 import { landingDemoConfig } from '@/lib/landing-demo-server';
-import ActivityPage from './activity/page';
 
-type HomeProps = {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-};
+// The demo's settings come from the environment of the running server, not of the build.
+export const dynamic = 'force-dynamic';
 
-export async function generateMetadata({ searchParams }: HomeProps): Promise<Metadata> {
-  const params = await searchParams;
-  if (params.frame_id && params.instance_id && params.platform) return { title: 'Bread Activity', robots: { index: false, follow: false } };
+export function generateMetadata(): Metadata {
   const { origin } = landingDemoConfig();
   const title = 'Bread - Music for your Discord';
   const description = 'A shared player, live lyrics, radio and autoplay that learns. Try Bread Activity, slash commands and Arcade.';
@@ -20,11 +16,7 @@ export async function generateMetadata({ searchParams }: HomeProps): Promise<Met
   };
 }
 
-export default async function Home({ searchParams }: HomeProps) {
-  const params = await searchParams;
-  const isActivityRequest = Boolean(params.frame_id && params.instance_id && params.platform);
-
-  if (isActivityRequest) return <ActivityPage />;
-
+// Discord opens the Activity at this address too. next.config.mjs sends those visits to /activity.
+export default function Home() {
   return <LandingPreview liveSearch={landingDemoConfig().liveSearch} />;
 }

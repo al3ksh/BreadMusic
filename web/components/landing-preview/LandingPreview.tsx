@@ -85,7 +85,7 @@ export function LandingPreview({ preview = false, liveSearch = false }: { previe
       <a className={styles.skipLink} href="#main-content">Skip to content</a>
       <header ref={navRef} className={styles.nav}>
         <div className={styles.navInner}>
-          <a href="#main-content" className={styles.brand}><img src="/assets/breadicon.png?v=4" width={34} height={34} alt="" /><span>Bread</span></a>
+          <a href="#main-content" className={styles.brand}><img src="/assets/bread-mark.webp" width={34} height={34} alt="" /><span>Bread</span></a>
           <nav id="landing-navigation" aria-label="Main navigation" className={`${styles.navLinks} ${mobileNav ? styles.navOpen : ''}`}>
             <a href="#inside-bread" onClick={() => setMobileNav(false)}>Experience</a>
             <a href="#playground" onClick={() => setMobileNav(false)}>Try Bread</a>
@@ -149,7 +149,7 @@ export function LandingPreview({ preview = false, liveSearch = false }: { previe
 
       <section className={night.dawn} data-scene="dawn"><h2>Bring Bread home.</h2><div className={night.dawnActions}><button type="button" className={styles.primary} onClick={() => setModal('invite')}><Plus size={18} />Add to Discord</button><a className={styles.textLink} href="https://github.com/al3ksh/BreadMusic" target="_blank" rel="noreferrer"><Github size={17} />Explore the source <ArrowUpRight size={14} /></a></div><Toaster /></section>
 
-      <footer className={styles.footer}><div className={styles.brand}><img src="/assets/breadicon.png?v=4" alt="" width={26} height={26} /><span>Bread</span></div><span>&copy; {currentYear} &middot; Made by <a href="https://aleksh.xyz" target="_blank" rel="noreferrer">aleksh</a></span><nav aria-label="Footer"><a href="/license">AGPL-3.0</a><a href="/privacy">Privacy</a><a href="/cookies">Cookies</a><a href="/terms">Terms</a></nav><MotionSwitch className={styles.footerMotion} />{preview && <span className={styles.previewStamp}><Monitor size={13} /> Local preview</span>}</footer>
+      <footer className={styles.footer}><div className={styles.brand}><img src="/assets/bread-mark.webp" alt="" width={26} height={26} /><span>Bread</span></div><span>&copy; {currentYear} &middot; Made by <a href="https://aleksh.xyz" target="_blank" rel="noreferrer">aleksh</a></span><nav aria-label="Footer"><a href="/license">AGPL-3.0</a><a href="/privacy">Privacy</a><a href="/cookies">Cookies</a><a href="/terms">Terms</a></nav><MotionSwitch className={styles.footerMotion} />{preview && <span className={styles.previewStamp}><Monitor size={13} /> Local preview</span>}</footer>
 
       <AddToDiscordModal open={modal === 'invite'} onClose={() => setModal(null)} />
       <ScreenshotGallery open={modal === 'screen'} views={views} index={galleryIndex} step={stepGallery} onClose={() => setModal(null)} />

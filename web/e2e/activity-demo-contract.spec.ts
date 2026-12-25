@@ -16,8 +16,8 @@ const fill = (template: string) => template.replace(/\$\{(?:sdk\.)?guildId\}/g, 
 
 // Not fetched through the backend: artwork is an <img> proxy for remote covers (the demo only has local
 // ones, checked below) and uploads is a URL check. Helper templates are covered by the action and library lists.
-const notFetched = ['/api/activity/artwork?url=${encodeURIComponent(value)}', '/api/uploads/'];
-const endpoints = all(/[`'](\/api\/[^`']*)[`']/g).filter(path => !notFetched.includes(path) && !/\$\{(action|path)\}/.test(path));
+const notFetched = ['/api/activity/artwork', '/api/uploads/'];
+const endpoints = all(/[`'](\/api\/[^`']*)[`']/g).filter(path => !notFetched.some(start => path.startsWith(start)) && !/\$\{(action|path)\}/.test(path));
 const actions = all(/(?:playerAction|runControlAction)\(\s*'([a-z_]+)'/g);
 const libraryPaths = all(/(?:libraryRequest|request)(?:<[^>]*>)?\(\s*[`']((?:\/[^`']*)?)[`']/g).filter(path => !path.startsWith('/api/'));
 

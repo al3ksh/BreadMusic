@@ -50,7 +50,7 @@ read-only view and can start a vote skip.
 <table>
 <tr>
 <td width="50%">
-<img src="web/public/assets/landing-preview/stats-overview.png" alt="Bread /stats overview image">
+<img src="web/public/assets/landing-preview/stats-overview.webp" alt="Bread /stats overview image">
 </td>
 <td width="50%" valign="middle">
 

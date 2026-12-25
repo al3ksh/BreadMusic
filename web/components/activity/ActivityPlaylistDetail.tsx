@@ -250,7 +250,7 @@ export function ActivityPlaylistDetail({
                   aria-label={canDj ? `Play ${entry.title} now` : `Add ${entry.title} to queue`}
                   title={canDj ? 'Play now' : 'Add to queue'}
                 >
-                  <ActivityArtwork src={entry.artwork} />
+                  <ActivityArtwork row src={entry.artwork} />
                   <span aria-hidden="true">{canDj ? <Play size={16} fill="currentColor" /> : <SquarePlus size={16} />}</span>
                 </button>
                 <div className="activity-queue-copy">

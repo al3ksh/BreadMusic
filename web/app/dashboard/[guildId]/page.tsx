@@ -397,7 +397,8 @@ function PlayerTab({ guildId, capabilities, onOpenSound }: { guildId: string; ca
         source?.close();
         source = null;
         if (streamErrors >= 3) startFallback();
-        if (!stopped) reconnectTimer = setTimeout(connect, 1000);
+        // A bot that is restarting does not need every open tab knocking once a second.
+        if (!stopped) reconnectTimer = setTimeout(connect, Math.min(15_000, 1000 * 2 ** (streamErrors - 1)));
       };
     };
 
@@ -418,12 +419,12 @@ function PlayerTab({ guildId, capabilities, onOpenSound }: { guildId: string; ca
   useEffect(() => {
     const updatePosition = () => {
       const clock = playerClockRef.current;
-      if (!clock.trackKey || clock.paused || localSeek !== null) return;
+      if (!clock.trackKey || clock.paused || localSeek !== null || document.hidden) return;
       setLivePosition(Math.min(clock.duration || Infinity, clockPosition(clock)));
     };
 
     updatePosition();
-    const timer = setInterval(updatePosition, 250);
+    const timer = setInterval(updatePosition, 500);
     return () => clearInterval(timer);
   }, [localSeek]);
 

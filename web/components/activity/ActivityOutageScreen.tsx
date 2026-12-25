@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { CircleCheck, Play } from 'lucide-react';
-import { ActivityRunnerGame } from '@/components/activity/ActivityRunnerGame';
+import { ActivityRunnerGame } from '@/components/activity/ActivityRunnerLazy';
 
 // The Activity's "can't play right now" screen. When the minigame is offered it sits under the
 // message as an invitation; the first tap folds the message into a slim bar and hands the rest of

@@ -28,6 +28,8 @@ const MIN_HEIGHT = 72;
 // A phone held upright has the room, so the picture may grow tall there.
 const MAX_HEIGHT = 160;
 // Stops a jump meant for the toast from instantly restarting the run it just ended.
+/** Just under two frames of a 60 Hz screen, so it settles at thirty a second. */
+const RESTING_FRAME_MS = 30;
 const RESTART_LOCK_MS = 450;
 /** Beats counted out before a paused run picks up again. */
 const RESUME_BEATS = 3;
@@ -212,6 +214,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
   const pauseRef = useRef<(() => void) | null>(null);
   const escapeRef = useRef<(() => void) | null>(null);
   const redrawRef = useRef<(() => void) | null>(null);
+  const wakeRef = useRef<(() => void) | null>(null);
   const mutedRef = useRef(false);
   const volumeRef = useRef(DEFAULT_VOLUME);
   const audioRef = useRef<RunnerAudio | null>(null);
@@ -258,6 +261,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
   useEffect(() => {
     suspendedRef.current = suspended;
     if (suspended) pauseRef.current?.();
+    else wakeRef.current?.();
   }, [suspended]);
 
   useEffect(() => {
@@ -337,6 +341,7 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
     let shownFever = false;
     let lockedUntil = 0;
     let frame = 0;
+    let inView = true;
     let last = 0;
     let countdown = 0;
     let earlyPress = false;
@@ -492,7 +497,20 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
       }
     };
 
+    // Before and after a run there is only scenery: half the frames will do, and none while nobody can see it.
+    const resting = () => gameMode === 'idle' || gameMode === 'over';
+
     const loop = (time: number) => {
+      if (resting()) {
+        if (suspendedRef.current || !inView) {
+          frame = 0;
+          return;
+        }
+        if (last && time - last < RESTING_FRAME_MS) {
+          frame = window.requestAnimationFrame(loop);
+          return;
+        }
+      }
       const dt = last ? Math.min(0.1, (time - last) / 1000) : 0;
       last = time;
       if (gameMode === 'running') {
@@ -545,6 +563,14 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
       last = 0;
       if (!frame) frame = window.requestAnimationFrame(loop);
     };
+    wakeRef.current = () => {
+      if (resting()) run();
+    };
+    const sight = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      if (inView) wakeRef.current?.();
+    });
+    sight.observe(canvas);
 
     const begin = (from: Stop | null = null) => {
       runTicket = takeTicket();
@@ -623,6 +649,8 @@ export function ActivityRunnerGame({ size, onStart, onModeChange, onReport, onEx
       window.clearTimeout(firstTicket);
       document.removeEventListener('visibilitychange', handleVisibility);
       if (frame) window.cancelAnimationFrame(frame);
+      sight.disconnect();
+      wakeRef.current = null;
       pressRef.current = null;
       releaseRef.current = null;
       startOverRef.current = null;
