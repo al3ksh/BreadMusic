@@ -1658,6 +1658,18 @@ html.activity-vt-outage::view-transition-new(root) {
   font-weight: 600;
 }
 
+.activity-track-requester img {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  margin-right: 5px;
+  object-fit: cover;
+  border-radius: 50%;
+  vertical-align: -5px;
+}
+
+.activity-track-requester img[hidden] { display: none; }
+
 .activity-volume input,
 .activity-volume-popover input {
   height: 5px;
@@ -4819,11 +4831,369 @@ html.activity-vt-game .activity-track-swap {
   .activity-volume-control { height: 42px; }
 }
 
-@media (min-width: 1200px) and (min-height: 621px) {
-  .activity-player-stage:not(.activity-karaoke-stage) .activity-track-art {
-    width: clamp(280px, 38vh, 330px);
-    justify-self: end;
+/* ---- Docked layout ----
+   Given the room (see DOCKED in ActivityApp), the panels stand beside the player instead of over it,
+   and the controls live in a bar along the bottom, where nothing ever moves them. */
+.activity-stage-area { display: contents; }
+
+.activity-shell[data-docked] {
+  --panel: clamp(330px, 32vw, 480px);
+  --rail: 76px;
+  padding: 0;
+}
+
+.activity-shell[data-docked] .activity-header {
+  max-width: none;
+  min-height: 60px;
+  padding: 10px 28px;
+}
+
+.activity-shell[data-docked] .activity-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0px var(--rail);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  padding: 0;
+  transition: grid-template-columns 190ms cubic-bezier(0.5, 0, 0.9, 0.4);
+}
+
+.activity-shell[data-docked] .activity-workspace[data-panel] {
+  grid-template-columns: minmax(0, 1fr) var(--panel) var(--rail);
+  transition: grid-template-columns 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.activity-shell[data-docked] .activity-stage-area {
+  container: activity-stage / size;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  grid-column: 1;
+  grid-row: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 16px clamp(22px, 3vw, 48px);
+}
+
+.activity-shell[data-docked] .activity-player-stage {
+  width: min(100%, 1180px);
+  grid-template-columns: clamp(190px, min(72cqh, 42cqw), 480px) minmax(0, 700px);
+  gap: clamp(26px, 5cqw, 60px);
+}
+
+.activity-shell[data-docked] .activity-track-copy h1 { font-size: clamp(21px, 2.7cqw, 32px); }
+.activity-shell[data-docked] .activity-player-main { gap: 14px; }
+.activity-shell[data-docked] .activity-track-requester { display: block; }
+
+.activity-up-next {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 6px 0;
+  color: #85879a;
+  background: none;
+  border: 0;
+  font-size: 13px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.activity-up-next strong {
+  margin: 0 4px;
+  color: #c9cad6;
+  font-weight: 600;
+}
+
+/* Karaoke keeps the cover where it was; the words take the place of the title beside it. */
+.activity-shell[data-docked] .activity-karaoke-stage {
+  width: min(100%, 1180px);
+  height: 100%;
+  grid-template-columns: clamp(190px, min(72cqh, 42cqw), 480px) minmax(0, 700px);
+  grid-template-rows: auto minmax(0, 1fr);
+  justify-content: center;
+  gap: 0 clamp(26px, 5cqw, 60px);
+  padding: 0;
+  overflow: visible;
+  background: none;
+}
+
+.activity-shell[data-docked] .activity-karaoke-track { display: contents; }
+
+.activity-shell[data-docked] .activity-karaoke-track > .activity-karaoke-art {
+  width: 100%;
+  height: auto;
+  grid-column: 1;
+  grid-row: 1 / -1;
+  align-self: center;
+}
+
+.activity-shell[data-docked] .activity-karaoke-art > * {
+  display: grid;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.3);
+}
+
+.activity-shell[data-docked] .activity-karaoke-track > .activity-karaoke-art:hover { transform: scale(1.015); }
+
+.activity-shell[data-docked] .activity-karaoke-track > div {
+  padding: 4px 56px 14px 0;
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.activity-shell[data-docked] .activity-karaoke-track > :last-child {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+}
+
+.activity-shell[data-docked] .activity-karaoke-lines { grid-column: 2; grid-row: 2; }
+
+.activity-karaoke-text {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  grid-column: 2;
+  grid-row: 2;
+  mask-image: linear-gradient(transparent, #000 16%, #000 72%, transparent);
+}
+
+.activity-karaoke-text ol {
+  position: absolute;
+  inset: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.activity-karaoke-text button {
+  display: block;
+  width: 100%;
+  padding: 0.28em 0;
+  color: #5f626c;
+  background: none;
+  border: 0;
+  font-size: clamp(19px, min(4.4cqw, 5.4cqh), 34px);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: left;
+  text-wrap: balance;
+  cursor: pointer;
+  transition: color 320ms ease;
+}
+
+.activity-karaoke-text button:disabled { cursor: default; }
+.activity-karaoke-text .is-past button { color: #454750; }
+.activity-karaoke-text .is-current button { color: #f4f3ff; }
+
+.activity-karaoke-text button:focus-visible {
+  outline: 2px solid #aaa4ed;
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .activity-karaoke-text li:not(.is-current) button:hover:not(:disabled) { color: #b7b2ee; }
+}
+
+/* With a panel open in a smaller window the words get the full width and the cover steps back. */
+@container activity-stage (max-width: 620px) {
+  .activity-shell[data-docked] .activity-karaoke-stage {
+    grid-template-columns: 52px minmax(0, 1fr);
+    column-gap: 14px;
   }
+  .activity-shell[data-docked] .activity-karaoke-track > .activity-karaoke-art { grid-row: 1; }
+  .activity-shell[data-docked] .activity-karaoke-art > * { border-radius: 8px; }
+  .activity-shell[data-docked] .activity-karaoke-track > div { align-content: center; padding-block: 0; }
+  .activity-karaoke-text,
+  .activity-shell[data-docked] .activity-karaoke-lines { margin-top: 10px; grid-column: 1 / -1; }
+}
+
+/* The rail covers the edge the panel comes out from. */
+.activity-shell[data-docked] .activity-panel-nav {
+  position: relative;
+  inset: auto;
+  grid-column: 3;
+  grid-row: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 6px;
+  background: #101011;
+  border: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+}
+
+.activity-shell[data-docked] .activity-panel-nav button {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: 60px;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  font-size: 11px;
+}
+
+.activity-shell[data-docked] .activity-panel-nav em {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+}
+
+.activity-shell[data-docked] .activity-drawer-backdrop { display: none; }
+
+.activity-shell[data-docked] .activity-drawer {
+  position: relative;
+  inset: auto;
+  grid-column: 2;
+  grid-row: 1;
+  width: var(--panel);
+  box-shadow: none;
+  transform: none;
+  transition: none;
+}
+
+.activity-shell[data-docked] .activity-drawer-body { padding-bottom: 14px; }
+
+.activity-shell[data-docked]:has(.activity-drawer) .activity-notice {
+  left: calc((100% - var(--panel) - var(--rail)) / 2);
+  width: min(520px, calc(100% - var(--panel) - var(--rail) - 28px));
+}
+
+.activity-dock {
+  position: relative;
+  z-index: 85;
+  height: 84px;
+  flex: none;
+  padding: 0 22px;
+  background: #101011;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  transition: margin-bottom 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@starting-style {
+  .activity-dock { margin-bottom: -84px; }
+}
+
+.activity-dock-controls {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  gap: clamp(14px, 2vw, 28px);
+}
+
+.activity-dock .activity-primary-controls,
+.activity-dock .activity-secondary-controls {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.activity-dock .activity-control-button,
+.activity-dock .activity-volume-control {
+  width: 42px;
+  height: 42px;
+  min-height: 42px;
+  flex: none;
+}
+
+.activity-dock .activity-control-button,
+.activity-dock .activity-volume-trigger {
+  padding: 0;
+  color: #a5a7b7;
+  background: transparent;
+  border-color: transparent;
+}
+
+.activity-dock .activity-control-button span { display: none; }
+.activity-dock .activity-primary-controls .activity-control-button { width: 46px; height: 46px; color: #f4f5f9; }
+
+.activity-dock .activity-primary-controls .activity-control-button.primary {
+  width: 54px;
+  min-width: 0;
+  height: 54px;
+  color: #fff;
+  background: #5a5494;
+  border-radius: 17px;
+}
+
+.activity-dock .activity-control-button.is-active {
+  color: #b3acf0;
+  background: rgba(162, 156, 229, 0.12);
+}
+
+.activity-dock .activity-control-button[aria-label='Stop'] { margin-left: 8px; }
+
+@media (hover: hover) and (pointer: fine) {
+  .activity-dock .activity-control-button:hover:not(:disabled) { color: #fff; background: rgba(255, 255, 255, 0.07); }
+  .activity-dock .activity-primary-controls .activity-control-button.primary:hover:not(:disabled) { background: #665fa8; }
+  .activity-dock .activity-control-button[aria-label='Stop']:hover:not(:disabled) { color: #ff8d86; background: rgba(231, 76, 60, 0.12); }
+  .activity-up-next:hover strong { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+}
+
+.activity-up-next:focus-visible {
+  outline: 2px solid #aaa4ed;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* The two times stand on either side of the bar. */
+.activity-dock .activity-seek-group {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+}
+
+.activity-dock .activity-seek { grid-column: 2; grid-row: 1; margin: 0; }
+.activity-dock .activity-time-row { display: contents; }
+
+.activity-dock .activity-time-row span {
+  grid-row: 1;
+  color: #85879a;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-dock .activity-volume-popover {
+  right: 0;
+  bottom: calc(100% + 14px);
+  left: auto;
+  transform-origin: right bottom;
+}
+
+.activity-dock .activity-volume-popover::after {
+  top: 100%;
+  right: 16px;
+  bottom: auto;
+  border: solid rgba(170, 164, 237, 0.28);
+  border-width: 0 1px 1px 0;
+  transform: translateY(-5px) rotate(45deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activity-shell[data-docked] .activity-workspace,
+  .activity-shell[data-docked] .activity-workspace[data-panel],
+  .activity-karaoke-text ol,
+  .activity-dock { transition: none; }
 }
 
 /* ---- Activity motion pass ---- */

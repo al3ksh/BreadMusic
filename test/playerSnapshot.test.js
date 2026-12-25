@@ -36,3 +36,17 @@ test('streams never report the largest long as their length', () => {
   const [played] = buildPlayerStatusSnapshot(client, 'snapshot-guild').sessionHistory;
   assert.deepEqual([played.duration, played.isStream], [0, true]);
 });
+
+test('the song comes with the picture of whoever asked for it', () => {
+  const asked = (requester) => playerWith({ queue: { current: { ...song, requester }, tracks: [], previous: [] } });
+  const picture = (client) => buildPlayerStatusSnapshot(client, 'snapshot-guild').currentTrack.requesterAvatar;
+  assert.equal(picture(clientWith(asked({ id: '42', username: 'mia', avatar: 'abc' }))), 'https://cdn.discordapp.com/avatars/42/abc.png?size=64');
+  assert.equal(picture(clientWith(asked({ id: '42', username: 'mia' }))), null);
+  assert.equal(picture(clientWith(asked(undefined))), null);
+
+  // After a restart only the id is left, but the server still knows the member.
+  const client = clientWith(asked({ id: '42', username: 'mia' }));
+  const member = { displayAvatarURL: ({ size }) => `https://cdn.discordapp.com/member.webp?size=${size}` };
+  client.guilds.cache.set('snapshot-guild', { channels: { cache: new Map() }, members: { cache: new Map([['42', member]]) } });
+  assert.equal(picture(client), 'https://cdn.discordapp.com/member.webp?size=64');
+});

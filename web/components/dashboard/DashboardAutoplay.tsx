@@ -1,4 +1,4 @@
-import { Dices, Heart, Radio, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { Dices, Heart, Infinity as Endless, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useState } from 'react';
 import type { AutoplayFeedback, AutoplayNextTrack } from '@/lib/api';
 import { formatDuration } from '@/lib/api';
@@ -90,7 +90,7 @@ export function AutoplayUpNext({ track, onAction }: { track: AutoplayNextTrack; 
     <div className="mt-1 flex items-center gap-3 px-3 py-2 rounded-md border border-dashed border-border/80 bg-bg-secondary/30">
       {track.artwork
         ? <ArtworkImage src={track.artwork} className="w-8 h-8 rounded shrink-0 object-cover opacity-70" />
-        : <Radio size={14} className="text-text-muted shrink-0 mx-2" />}
+        : <Endless size={15} className="text-text-muted shrink-0 mx-2" />}
       <div className="flex-1 min-w-0 ml-1">
         <p className="text-sm truncate text-text-secondary">{track.title}</p>
         <p className="text-xs text-text-muted truncate">

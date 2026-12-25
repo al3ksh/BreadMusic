@@ -176,6 +176,7 @@ export interface PlayerStatus {
     seekable: boolean;
     artwork?: string;
     requester: string;
+    requesterAvatar?: string | null;
     isStream?: boolean;
     nowPlaying?: string | null;
   } | null;

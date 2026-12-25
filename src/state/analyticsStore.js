@@ -879,6 +879,7 @@ module.exports = {
   getGuildInsights,
   getUserInsights,
   getMonthInsights,
+  toAvatarUrl,
   currentMonthKey,
   previousMonthKey,
   monthClock,

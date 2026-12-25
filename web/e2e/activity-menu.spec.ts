@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 
 type Track = { title: string; author: string; uri: string; duration: number; artwork: string | null; requester: string; seekable: boolean; isStream: boolean };
 
@@ -62,6 +62,9 @@ async function openActivity(page: Page, initial: Track | null = track('one', 'Fi
       });
     }
     if (path.endsWith('/status')) return json(route, status());
+    if (path.includes('/lyrics')) {
+      return json(route, { id: 1, trackName: 'Song', artistName: 'Band', plainLyrics: '', syncedLyrics: '[00:01.00] First line\n[00:20.00] Second line\n[01:00.00] Third line' });
+    }
     if (path.endsWith('/queue')) return json(route, queue());
     return json(route, {});
   });
@@ -90,7 +93,7 @@ async function openActivity(page: Page, initial: Track | null = track('one', 'Fi
       }), { headers: { 'Content-Type': 'text/event-stream' } }));
     };
   });
-  await page.setContent('<meta name="viewport" content="width=device-width"><iframe title="Bread Activity" src="http://127.0.0.1:3100/activity?frame_id=test&instance_id=test&platform=desktop" style="width:100%;height:100vh;border:0"></iframe>');
+  await page.setContent('<meta name="viewport" content="width=device-width"><style>body{margin:0}iframe{display:block}</style><iframe title="Bread Activity" src="http://127.0.0.1:3100/activity?frame_id=test&instance_id=test&platform=desktop" style="width:100%;height:100vh;border:0"></iframe>');
   const activity = page.frameLocator('iframe[title="Bread Activity"]');
   await expect(activity.getByText('Music Activity')).toBeVisible({ timeout: 30_000 });
   const push = async () => {
@@ -180,7 +183,7 @@ test('a right click on Loop picks the mode, a plain click goes to the next one',
 test('the time over the seek bar stays inside it, and a click goes where it points', async ({ page, isMobile }) => {
   test.skip(isMobile, 'needs a mouse');
   const { activity, state } = await openActivity(page);
-  const bar = activity.locator('.activity-player-stage .activity-seek');
+  const bar = activity.locator('.activity-dock .activity-seek');
   const time = bar.locator('output');
   for (const [at, reads] of [[0, '0:00'], [0.5, /1:(39|40)/], [1, /3:(19|20)/]] as const) {
     const width = (await bar.boundingBox())!.width;
@@ -268,4 +271,58 @@ test('a title uses the room it has before it wraps, and the heart stays next to 
   expect(heart.x - right).toBeLessThan(24);
   const heading = (await title.boundingBox())!;
   expect(Math.abs((heart.y + heart.height / 2) - (heading.y + heading.height / 2))).toBeLessThan(1);
+});
+
+test('in a wide window a panel stands beside the player and the controls stay put', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a phone gets the sheet');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const { activity, state } = await openActivity(page);
+  // Inside the Activity: the page around the frame scrolls a little on its own.
+  const place = (target: Locator) => target.evaluate((element) => {
+    const { x, y, width } = element.getBoundingClientRect();
+    return { x, y, width };
+  });
+  const pause = activity.getByRole('button', { name: 'Pause' });
+  const nav = activity.getByRole('navigation', { name: 'Player panels' });
+  const drawer = activity.locator('.activity-drawer');
+  await expect(pause).toHaveCount(1);
+  await expect(pause).toBeVisible();
+  // The bar slides in with the song.
+  await expect.poll(() => activity.locator('.activity-dock').evaluate((dock) => dock.getAnimations().length)).toBe(0);
+  const before = await place(pause);
+
+  // The line under the title leads to the queue.
+  await activity.getByRole('button', { name: /^Up next Second song/ }).click();
+  await expect(drawer).toBeVisible();
+  await expect.poll(async () => {
+    const [panel, rail, title] = await Promise.all([drawer.boundingBox(), nav.boundingBox(), activity.locator('.activity-player-main').boundingBox()]);
+    return Math.abs(panel!.x + panel!.width - rail!.x) < 1 && title!.x + title!.width <= panel!.x;
+  }).toBe(true);
+  expect(await place(pause)).toEqual(before);
+
+  // Karaoke keeps the panel, the cover and the controls, and a line plays from where it is sung.
+  await expect.poll(() => activity.locator('.activity-workspace').evaluate((area) => area.getAnimations().length)).toBe(0);
+  const cover = await place(activity.locator('.activity-track-art'));
+  await activity.getByRole('button', { name: 'Open karaoke' }).click();
+  await expect(activity.locator('.activity-karaoke-text .is-current')).toHaveText('First line');
+  await expect(drawer).toBeVisible();
+  await expect(pause).toHaveCount(1);
+  expect(await place(pause)).toEqual(before);
+  const karaokeCover = await place(activity.getByRole('button', { name: 'Back to player' }));
+  expect(Math.abs(karaokeCover.x - cover.x)).toBeLessThan(2);
+  expect(Math.abs(karaokeCover.y - cover.y)).toBeLessThan(2);
+  await activity.getByRole('button', { name: 'Third line' }).click();
+  await expect(activity.locator('.activity-karaoke-text .is-current')).toHaveText('Third line');
+  expect(state.actions.at(-1)).toEqual({ action: 'seek', body: { position: 60_000 } });
+
+  await nav.getByRole('button', { name: /^Queue/ }).click();
+  await expect(drawer).toHaveCount(0);
+});
+
+test('a narrower window keeps the controls under the title', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a phone has its own layout');
+  await page.setViewportSize({ width: 860, height: 640 });
+  const { activity } = await openActivity(page);
+  await expect(activity.locator('.activity-player-stage').getByRole('button', { name: 'Pause' })).toBeVisible();
+  await expect(activity.locator('.activity-dock')).toHaveCount(0);
 });

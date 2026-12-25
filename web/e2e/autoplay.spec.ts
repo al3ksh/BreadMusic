@@ -108,6 +108,11 @@ data: ${JSON.stringify(snapshot())}
   };
 }
 
+// The cookie notice sits over the bottom of the page on phones; these tests are not about it.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('bread_cookie_notice_v1', 'accepted'));
+});
+
 test('dashboard listeners can like, reroll and dislike autoplay picks', async ({ page }) => {
   const { state } = await mockAutoplayApi(page);
   await page.goto(`/dashboard/${guildId}?view=player`);

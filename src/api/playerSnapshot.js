@@ -2,6 +2,7 @@
 // Player and queue snapshots the dashboard and Activity render.
 const crypto = require('crypto');
 const { uploadArtworkUrl } = require('../music/uploadArtworkUrls');
+const { toAvatarUrl } = require('../state/analyticsStore');
 const { getConfig } = require('../state/guildConfig');
 const {
   getAutoplayNext,
@@ -110,6 +111,7 @@ function buildPlayerStatusSnapshot(client, guildId, viewerId = null) {
       seekable: isTrackSeekable(player.queue.current),
       artwork: extractArtwork(info),
       requester: formatRequester(player.queue.current.requester),
+      requesterAvatar: getRequesterAvatar(player.queue.current.requester, guild),
       // What a radio station is airing right now, when its stream says.
       nowPlaying: player.queue.current.radioStation?.nowPlaying || null,
     };
@@ -237,6 +239,11 @@ function formatQueueTrack(track) {
   };
 
   return formatted;
+}
+
+// Someone in the server shows the picture they use there, also after a restart left only their id.
+function getRequesterAvatar(requester, guild) {
+  return toAvatarUrl(guild?.members?.cache?.get(requester?.id)) || toAvatarUrl(requester);
 }
 
 function formatRequester(requester) {

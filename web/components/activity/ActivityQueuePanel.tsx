@@ -1,4 +1,4 @@
-import { ChevronDown, Dices, Disc3, GripVertical, ListStart, Play, Radio, Trash2 } from 'lucide-react';
+import { ChevronDown, Dices, Disc3, GripVertical, Infinity as Endless, ListStart, Play, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { CSSProperties, Dispatch, SetStateAction } from 'react';
 import type { AutoplayNextTrack, QueueTrack } from '@/lib/api';
@@ -115,7 +115,7 @@ export function ActivityQueuePanel({
             ],
           }))}
         >
-          <Radio size={14} className="activity-drag-icon" />
+          <Endless size={15} className="activity-drag-icon" />
           <div className="activity-queue-index">·</div>
           <ActivityArtwork src={autoplayNext.artwork ?? null} />
           <div className="activity-queue-copy">
