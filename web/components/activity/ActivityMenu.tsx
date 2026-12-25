@@ -18,6 +18,12 @@ export type ActivityMenuItem = {
   danger?: boolean;
   /** One of a few to choose from: true for the one that is on. */
   checked?: boolean;
+  /** The icon is filled in: the track is saved already. */
+  filled?: boolean;
+  /** Saves the track with this link; turns into taking it back when it is in Liked already. */
+  likeFor?: string;
+  /** Told when Liked changed from here. */
+  onLiked?: (liked: boolean) => void;
   /** Asks once more, with this label, before it does anything. */
   confirm?: string;
   /** Opens the list of playlists for the track with this link instead. */
@@ -32,6 +38,7 @@ export type ActivityMenuContent = {
   playlistsFor?: string;
 };
 
+type Saved = { likedKey: string | null; playlists: string[] };
 type Build = () => ActivityMenuContent;
 type OpenMenu = ActivityMenuContent & { id: number; x: number; y: number; edge?: number };
 
@@ -47,7 +54,7 @@ type MenuApi = {
   /** The same menu from a button. */
   openFrom: (event: MouseEvent<HTMLElement>, build: Build) => void;
   /** What can be done with any track that has a link. */
-  trackItems: (track: { uri?: string | null; title: string }, options?: { like?: boolean }) => ActivityMenuItem[];
+  trackItems: (track: { uri?: string | null; title: string }, options?: { like?: boolean; onLiked?: (liked: boolean) => void }) => ActivityMenuItem[];
 };
 
 type MenuOptions = {
@@ -145,16 +152,19 @@ export function useActivityMenuHost({ request, onLibraryChange, openLink, notify
       const box = event.currentTarget.getBoundingClientRect();
       show(build, box.right, box.bottom + 4, box.right);
     },
-    trackItems: ({ uri, title }, { like = true } = {}) => {
+    trackItems: ({ uri, title }, { like = true, onLiked } = {}) => {
       if (!hasTrackLink(uri)) return [];
       const items: ActivityMenuItem[] = [];
       if (like) {
         items.push({
           label: 'Save to Liked',
           icon: Heart,
+          likeFor: uri,
+          onLiked,
           onSelect: async () => {
             try {
               await request('/liked/add', { uri });
+              onLiked?.(true);
               onLibraryChange();
               notify(`Liked ${title}`, 'success');
             } catch (cause) {
@@ -190,7 +200,37 @@ function MenuLayer({ menu, close, request, onLibraryChange, notify }: Omit<MenuO
   const [playlistsFor, setPlaylistsFor] = useState(menu.playlistsFor ?? '');
   const [asked, setAsked] = useState('');
   const [spot, setSpot] = useState<{ left: number; top: number; up: boolean } | null>(null);
-  const groups = menu.groups.map((group) => group.filter((item): item is ActivityMenuItem => Boolean(item))).filter((group) => group.length);
+  const [saved, setSaved] = useState<Saved | null>(null);
+  const plain = menu.groups.map((group) => group.filter((item): item is ActivityMenuItem => Boolean(item))).filter((group) => group.length);
+  const asksFor = playlistsFor || plain.flat().find((item) => item.likeFor || item.playlistsFor);
+  const savedUri = typeof asksFor === 'string' ? asksFor : asksFor?.likeFor || asksFor?.playlistsFor || '';
+
+  // Without an answer the menu still works: saving twice changes nothing.
+  useEffect(() => {
+    if (!savedUri) return undefined;
+    let cancelled = false;
+    request<Partial<Saved>>(`/saved?uri=${encodeURIComponent(savedUri)}`)
+      .then((answer) => { if (!cancelled) setSaved({ likedKey: answer.likedKey ?? null, playlists: answer.playlists ?? [] }); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [request, savedUri]);
+
+  const likedKey = saved?.likedKey;
+  const groups = !likedKey ? plain : plain.map((group) => group.map((item) => (item.likeFor ? {
+    ...item,
+    label: 'Remove from Liked',
+    filled: true,
+    onSelect: async () => {
+      try {
+        await request('/liked/remove', { key: likedKey });
+        item.onLiked?.(false);
+        onLibraryChange();
+        notify(`Removed ${menu.title} from Liked`, 'success');
+      } catch (cause) {
+        notify(errorMessage(cause, 'Could not remove this track.'), 'error');
+      }
+    },
+  } : item)));
 
   // Kept on the screen, also when the list of playlists turns out taller than the menu was.
   useLayoutEffect(() => {
@@ -317,7 +357,7 @@ function MenuLayer({ menu, close, request, onLibraryChange, notify }: Omit<MenuO
       onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); }}
     >
       {playlistsFor ? (
-        <PlaylistPicker uri={playlistsFor} back={back} close={close} request={request} onLibraryChange={onLibraryChange} notify={notify} />
+        <PlaylistPicker uri={playlistsFor} savedIn={saved?.playlists ?? []} back={back} close={close} request={request} onLibraryChange={onLibraryChange} notify={notify} />
       ) : (
         <>
           <p className="activity-menu-title">{menu.title}</p>
@@ -337,7 +377,7 @@ function MenuLayer({ menu, close, request, onLibraryChange, notify }: Omit<MenuO
                     aria-haspopup={item.playlistsFor ? 'menu' : undefined}
                     onClick={() => select(item)}
                   >
-                    <Icon size={15} aria-hidden="true" />
+                    <Icon size={15} fill={item.filled ? 'currentColor' : 'none'} className={item.filled ? 'is-filled' : undefined} aria-hidden="true" />
                     <span>{sure ? item.confirm : item.label}</span>
                     {item.playlistsFor && <ChevronRight size={14} aria-hidden="true" />}
                     {item.checked && <Check size={14} aria-hidden="true" />}
@@ -352,9 +392,9 @@ function MenuLayer({ menu, close, request, onLibraryChange, notify }: Omit<MenuO
   );
 }
 
-type PickerProps = Omit<MenuOptions, 'openLink'> & { uri: string; back: (() => void) | null; close: () => void };
+type PickerProps = Omit<MenuOptions, 'openLink'> & { uri: string; savedIn: string[]; back: (() => void) | null; close: () => void };
 
-function PlaylistPicker({ uri, back, close, request, onLibraryChange, notify }: PickerProps) {
+function PlaylistPicker({ uri, savedIn, back, close, request, onLibraryChange, notify }: PickerProps) {
   const [playlists, setPlaylists] = useState<LibraryPlaylistSummary[] | null>(null);
   const [name, setName] = useState('');
 
@@ -409,9 +449,10 @@ function PlaylistPicker({ uri, back, close, request, onLibraryChange, notify }: 
       {playlists && playlists.length > 0 && (
         <div className="activity-menu-group is-list" role="group">
           {playlists.map((playlist) => (
-            <button type="button" role="menuitem" key={playlist.id} onClick={() => add(playlist)}>
+            <button type="button" role="menuitem" key={playlist.id} onClick={() => add(playlist)} title={savedIn.includes(playlist.id) ? 'Already has this track' : undefined}>
               <ActivityPlaylistCover artworks={playlist.artworks} artwork={playlist.artwork} />
               <span>{playlist.name}</span>
+              {savedIn.includes(playlist.id) && <Check size={14} aria-label="Already has this track" />}
             </button>
           ))}
         </div>

@@ -476,7 +476,7 @@ function SegmentedVolume({ value, onChange, onCommit }: { value: number; onChang
     >
       {hoverIdx !== null && (
         <div
-          className="pointer-events-none absolute -top-7 z-10 rounded bg-bg-primary border border-border px-1.5 py-0.5 text-[11px] font-medium text-text-primary shadow-lg tabular-nums"
+          className="pointer-events-none absolute -top-7 z-10 frost rounded-lg px-2 py-0.5 text-[11px] font-medium text-text-primary tabular-nums"
           style={{ left: `${tooltipLeft}%`, transform: 'translateX(-50%)' }}
         >
           {hoverIdx * (max / segments)}%

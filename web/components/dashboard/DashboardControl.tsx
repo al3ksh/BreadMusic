@@ -420,7 +420,7 @@ export function DashboardControl({ guildId }: { guildId: string }) {
                   />
                 </div>
                 {memberMentionResults.length > 0 && (
-                  <div className="absolute z-20 mt-1 w-full rounded-md border border-border bg-bg-card shadow-xl overflow-hidden">
+                  <div className="frost absolute z-20 mt-1 w-full overflow-hidden rounded-xl">
                     {memberMentionResults.map((member) => (
                       <button
                         key={member.id}
@@ -429,7 +429,7 @@ export function DashboardControl({ guildId }: { guildId: string }) {
                           insertMessageSnippet(`<@${member.id}>`);
                           setMemberMentionQuery('');
                         }}
-                        className="w-full flex items-center gap-2 px-2.5 py-2 text-left text-xs text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors cursor-pointer"
+                        className="w-full flex items-center gap-2 px-2.5 py-2 text-left text-xs text-text-secondary hover:text-text-primary hover:bg-white/10 transition-colors cursor-pointer"
                       >
                         {member.avatar ? (
                           <img src={member.avatar} alt="" className="w-5 h-5 rounded-full object-cover" />
@@ -453,7 +453,7 @@ export function DashboardControl({ guildId }: { guildId: string }) {
                   />
                 </div>
                 {roleMentionResults.length > 0 && (
-                  <div className="absolute z-20 mt-1 w-full rounded-md border border-border bg-bg-card shadow-xl overflow-hidden">
+                  <div className="frost absolute z-20 mt-1 w-full overflow-hidden rounded-xl">
                     {roleMentionResults.map((role) => (
                       <button
                         key={role.id}
@@ -462,7 +462,7 @@ export function DashboardControl({ guildId }: { guildId: string }) {
                           insertMessageSnippet(`<@&${role.id}>`);
                           setRoleMentionQuery('');
                         }}
-                        className="w-full flex items-center gap-2 px-2.5 py-2 text-left text-xs text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors cursor-pointer"
+                        className="w-full flex items-center gap-2 px-2.5 py-2 text-left text-xs text-text-secondary hover:text-text-primary hover:bg-white/10 transition-colors cursor-pointer"
                       >
                         <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: role.color || '#6b7280' }} />
                         <span className="truncate">{role.name}</span>
@@ -515,9 +515,9 @@ export function DashboardControl({ guildId }: { guildId: string }) {
       </Section>
 
       {mentionConfirmOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-lg border border-border bg-bg-card shadow-2xl">
-            <div className="border-b border-border bg-bg-secondary px-5 py-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4">
+          <div className="frost w-full max-w-md rounded-2xl">
+            <div className="border-b border-white/10 px-5 py-4">
               <h3 className="text-base font-semibold text-text-primary">Send server-wide mention?</h3>
             </div>
             <div className="space-y-3 px-5 py-4">
@@ -525,15 +525,15 @@ export function DashboardControl({ guildId }: { guildId: string }) {
                 This message contains <span className="font-semibold text-accent">@everyone</span> or <span className="font-semibold text-accent">@here</span>.
                 It may notify many people in the selected channel.
               </p>
-              <div className="rounded-md border border-border bg-bg-input px-3 py-2 text-xs text-text-muted">
+              <div className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-text-secondary">
                 #{textChannels.find((channel) => channel.id === selectedTextId)?.name || 'selected channel'}
               </div>
             </div>
-            <div className="flex flex-wrap justify-end gap-3 border-t border-border px-5 py-4">
+            <div className="flex flex-wrap justify-end gap-3 border-t border-white/10 px-5 py-4">
               <button
                 type="button"
                 onClick={() => setMentionConfirmOpen(false)}
-                className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
+                className="rounded-lg border border-white/15 px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-white/10 hover:text-text-primary"
               >
                 Cancel
               </button>

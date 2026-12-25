@@ -12,6 +12,7 @@ const {
 const { getSoundState } = require('../music/sound');
 const { playbackSpeed } = require('../music/songClock');
 const library = require('../music/library');
+const { withoutTopic } = require('../utils/trackTitles');
 const { getVoteSkipSnapshot } = require('../music/skipManager');
 const { isTrackSeekable } = require('../music/trackCapabilities');
 const { isStreamTrack } = require('../music/autoplay/normalize');
@@ -102,7 +103,7 @@ function buildPlayerStatusSnapshot(client, guildId, viewerId = null) {
     const live = isStreamTrack(player.queue.current);
     currentTrack = {
       title: info.title || 'Unknown',
-      author: isLocalUpload && isUnknownTrackAuthor(info.author) ? 'Local upload' : info.author || 'Unknown',
+      author: isLocalUpload && isUnknownTrackAuthor(info.author) ? 'Local upload' : withoutTopic(info.author) || 'Unknown',
       uri: info.uri || '',
       // Lavalink reports a stream's length as the largest long, which is not a duration anyone can show.
       duration: live ? 0 : info.duration || 0,
@@ -124,7 +125,7 @@ function buildPlayerStatusSnapshot(client, guildId, viewerId = null) {
       const info = track?.info || {};
       return {
         title: info.title || 'Unknown',
-        author: info.author || 'Unknown',
+        author: withoutTopic(info.author) || 'Unknown',
         uri: info.uri || '',
         duration: isStreamTrack(track) ? 0 : info.duration || 0,
         isStream: isStreamTrack(track),
@@ -165,7 +166,7 @@ function buildAutoplayNextSnapshot(guildId, config) {
   if (!next) return null;
   return {
     title: next.title || 'Unknown',
-    author: next.author || 'Unknown',
+    author: withoutTopic(next.author) || 'Unknown',
     uri: next.uri || '',
     duration: next.duration || 0,
     artwork: extractArtwork(next),
@@ -230,7 +231,7 @@ function formatQueueTrack(track) {
   const isLocalUpload = isLocalUploadInfo(info, track);
   const formatted = {
     title: info.title || track?.localUpload?.fileName || 'Unknown',
-    author: isLocalUpload && isUnknownTrackAuthor(info.author) ? 'Local upload' : info.author || 'Unknown',
+    author: isLocalUpload && isUnknownTrackAuthor(info.author) ? 'Local upload' : withoutTopic(info.author) || 'Unknown',
     uri: info.uri || '',
     duration: isStreamTrack(track) ? 0 : info.duration || 0,
     isStream: isStreamTrack(track),

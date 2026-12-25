@@ -19,7 +19,7 @@ export function ActivityPanelNav<P extends NavPanel>({ activePanel, queueTotal, 
   return (
     <nav className="activity-panel-nav" aria-label="Player panels">
       <button type="button" className={activePanel === 'queue' ? 'active' : ''} aria-pressed={activePanel === 'queue'} onClick={() => toggle('queue')}>
-        <ListMusic size={18} /><span>Queue</span><em>{queueTotal}</em>
+        <ListMusic size={18} /><span>Queue</span>{queueTotal > 0 && <em>{queueTotal}</em>}
       </button>
       <button type="button" className={activePanel === 'search' ? 'active' : ''} aria-pressed={activePanel === 'search'} disabled={!canQueue} onClick={() => toggle('search')}>
         <Search size={18} /><span>Add music</span>

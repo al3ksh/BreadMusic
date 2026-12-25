@@ -91,10 +91,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((toast) => {
           const colorClass =
             toast.type === 'success'
-              ? 'border-success/40 bg-success/10'
+              ? 'frost-success'
               : toast.type === 'error'
-                ? 'border-danger/40 bg-danger/10'
-                : 'border-info/40 bg-info/10';
+                ? 'frost-danger'
+                : '';
 
           const Icon =
             toast.type === 'success'
@@ -107,8 +107,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <div
               key={toast.id}
               role={toast.type === 'error' ? 'alert' : 'status'}
-              className={`pointer-events-auto rounded-lg border shadow-xl backdrop-blur-sm animate-slide-up ${colorClass}`}
-              style={{ boxShadow: '0 8px 24px rgba(0,0,0,0.35)' }}
+              className={`frost pointer-events-auto rounded-2xl animate-slide-up ${colorClass}`}
             >
               <div className="flex items-start gap-3 px-3 py-2.5">
                 <Icon size={16} className="mt-0.5 shrink-0 text-text-primary" />
@@ -124,7 +123,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={() => dismiss(toast.id)}
                   aria-label="Dismiss notification"
-                  className="shrink-0 rounded-md p-1 text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors cursor-pointer"
+                  className="shrink-0 rounded-md p-1 text-text-muted hover:text-text-primary hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   <X size={14} />
                 </button>

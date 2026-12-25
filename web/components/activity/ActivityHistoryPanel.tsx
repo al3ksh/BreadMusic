@@ -98,12 +98,19 @@ export function ActivityHistoryPanel({
     }
   }, [actionBusy, busyUri, onPlayNext, onPlayNow, onRequeue]);
 
+  const markLiked = useCallback((uri: string, liked: boolean) => setLikedUris((current) => {
+    const next = new Set(current);
+    if (liked) next.add(uri);
+    else next.delete(uri);
+    return next;
+  }), []);
+
   const like = useCallback(async (uri: string) => {
     if (busyUri) return;
     setBusyUri(uri);
     try {
       const result = await libraryRequest<{ title: string }>('/liked/add', { uri });
-      setLikedUris((current) => new Set(current).add(uri));
+      markLiked(uri, true);
       onLibraryChange();
       notify(`Liked ${result.title}`, 'success');
     } catch (cause) {
@@ -111,7 +118,7 @@ export function ActivityHistoryPanel({
     } finally {
       setBusyUri(null);
     }
-  }, [busyUri, libraryRequest, notify, onLibraryChange]);
+  }, [busyUri, libraryRequest, markLiked, notify, onLibraryChange]);
 
   if (loading) {
     return <div className="activity-empty"><ActivitySpinner /> Loading history</div>;
@@ -146,7 +153,7 @@ export function ActivityHistoryPanel({
                   canDj && { label: 'Play next', icon: ListStart, onSelect: () => replay(uri, 'next') },
                   (canDj || canQueue) && { label: 'Add to queue', icon: SquarePlus, onSelect: () => replay(uri, 'queue') },
                 ],
-                [!liked && { label: 'Save to Liked', icon: Heart, onSelect: () => like(uri) }, ...menu.trackItems(entry.track, { like: false })],
+                menu.trackItems(entry.track, { onLiked: (now) => markLiked(uri, now) }),
               ],
             })) : {})}
           >

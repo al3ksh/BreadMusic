@@ -166,7 +166,7 @@ export function Select({ value, onChange, options, ariaLabel, placeholder = 'Sel
           aria-label={ariaLabel}
           tabIndex={-1}
           style={{ left: placement.left, width: placement.width, top: placement.top, bottom: placement.bottom, maxHeight: placement.maxHeight }}
-          className={`fixed z-[300] overflow-y-auto rounded-lg border border-border-light bg-bg-tertiary p-1 shadow-[0_12px_32px_rgba(0,0,0,0.55)] ${
+          className={`frost fixed z-[300] overflow-y-auto rounded-2xl p-1.5 ${
             placement.bottom !== undefined ? 'animate-select-up' : 'animate-select-down'
           }`}
         >
@@ -181,8 +181,8 @@ export function Select({ value, onChange, options, ariaLabel, placeholder = 'Sel
                 onPointerMove={() => setActive(index)}
                 onPointerDown={event => event.preventDefault()}
                 onClick={() => choose(index)}
-                className={`flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm transition-colors ${
-                  index === active ? 'bg-bg-hover text-text-primary' : 'text-text-secondary'
+                className={`flex cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-sm transition-colors ${
+                  index === active ? 'bg-white/10 text-text-primary' : 'text-text-secondary'
                 } ${isSelected ? 'font-medium text-text-primary' : ''}`}
               >
                 <span className="min-w-0 flex-1 break-words">{option.label}</span>

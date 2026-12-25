@@ -11,6 +11,11 @@ const CHANNEL_SUFFIXES = [
   /\s+offizielles?\s+kanal$/i,
 ];
 
+// YouTube names the channels it makes for artists "Artist - Topic".
+function withoutTopic(author) {
+  return typeof author === 'string' ? author.replace(/\s+-\s+topic$/i, '') : author;
+}
+
 function cleanTrackTitle(value) {
   return String(value || '')
     .replace(PROD_DASH_PATTERN, ' ')
@@ -49,6 +54,7 @@ function stripBracketedContent(value) {
 }
 
 module.exports = {
+  withoutTopic,
   cleanTrackTitle,
   stripFeaturedArtists,
   cleanArtist,

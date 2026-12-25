@@ -1753,6 +1753,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
         status.likeable !== false && {
           label: status.liked ? 'Remove from Liked' : isLiveTrack ? 'Save station' : 'Save to Liked',
           icon: Heart,
+          filled: Boolean(status.liked),
           onSelect: () => runControlAction('library_like'),
         },
       ],
@@ -1990,7 +1991,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
             {cover.previous && (
               <img key={`previous-${cover.key}`} className="activity-art-previous" src={activityArtworkSrc(cover.previous)} alt="" aria-hidden="true" />
             )}
-            {hasTrack ? <span className={`activity-playing-indicator ${status.paused ? 'paused' : ''}`} /> : <ActivityCoverPeek />}
+            {!hasTrack && <ActivityCoverPeek />}
             <span className={`activity-track-art-hint${karaokePending ? ' is-pending' : ''}`} aria-hidden="true">
               {!hasTrack ? <><Gamepad2 size={15} /> Play a round</> : karaokePending ? <><ActivitySpinner /> Finding lyrics</> : <><Mic2 size={15} /> Karaoke</>}
             </span>
@@ -2050,7 +2051,8 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
             {hasTrack && !docked && renderPlayerControls()}
             {docked && hasTrack && upNext[0] && (
               <button type="button" className="activity-up-next" onClick={() => activePanel !== 'queue' && togglePanel('queue')} title="Open the queue">
-                <span>Up next</span> <strong>{upNext[0].title}</strong> <span>{upNext[0].author}</span>
+                <span className="activity-up-next-line"><span>Up next</span> <strong>{upNext[0].title}</strong> <span>{upNext[0].author}</span></span>
+                <span className="activity-up-next-cover" aria-hidden="true"><ActivityArtwork src={upNext[0].artwork} /></span>
               </button>
             )}
           </div>

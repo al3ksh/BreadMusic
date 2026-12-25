@@ -1,6 +1,7 @@
 // @ts-check
 const { SqliteStore } = require('../../state/sqliteStore');
 const { DISLIKED_ARTIST_REJECT_THRESHOLD } = require('./scoring');
+const { withoutTopic } = require('../../utils/trackTitles');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -157,10 +158,10 @@ function getDislikes(userId, now = Date.now()) {
   }
   const blockedArtists = [...artists.values()]
     .filter((artist) => artist.explicit || artist.tracks >= DISLIKED_ARTIST_REJECT_THRESHOLD)
-    .map(({ artistKey, author, tracks: count }) => ({ artistKey, author, tracks: count }));
+    .map(({ artistKey, author, tracks: count }) => ({ artistKey, author: withoutTopic(author), tracks: count }));
   return {
     artists: blockedArtists,
-    tracks: tracks.map(({ key, title, author, artistKey, uri, duration, artwork, at }) => ({ key, title, author, artistKey, uri, duration, artwork: artwork ?? null, at })),
+    tracks: tracks.map(({ key, title, author, artistKey, uri, duration, artwork, at }) => ({ key, title, author: withoutTopic(author), artistKey, uri, duration, artwork: artwork ?? null, at })),
   };
 }
 

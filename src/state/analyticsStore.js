@@ -2,6 +2,7 @@
 const { FileStore } = require('./fileStore');
 const { normalizeSourceName } = require('../music/sourceNames');
 const { originOf } = require('../music/trackOrigin');
+const { withoutTopic } = require('../utils/trackTitles');
 
 const analyticsStore = new FileStore('analytics.json', {});
 
@@ -107,7 +108,7 @@ function normalizeTrackInfo(track) {
   const info = track?.info || {};
   return {
     title: typeof info.title === 'string' && info.title.trim() ? info.title.trim() : 'Unknown',
-    author: typeof info.author === 'string' && info.author.trim() ? info.author.trim() : 'Unknown',
+    author: typeof info.author === 'string' && info.author.trim() ? withoutTopic(info.author.trim()) : 'Unknown',
     uri: typeof info.uri === 'string' ? info.uri : '',
     duration: Number.isFinite(info.duration) ? info.duration : 0,
     artwork: extractArtwork(info),
@@ -316,7 +317,7 @@ function buildTopTracksFromRange(rangeTracks, tracksMap, limit) {
         rank: index + 1,
         key: trackKey,
         title: stored.title || fallback.title,
-        author: stored.author || fallback.author,
+        author: withoutTopic(stored.author || fallback.author),
         uri: stored.uri || '',
         duration: Number.isFinite(stored.duration) ? stored.duration : 0,
         artwork: stored.artwork || null,
@@ -519,7 +520,7 @@ function getGuildHistory(guildId, options = {}) {
       autoplay: Boolean(event.autoplay),
       track: {
         title: track.title || fallback.title,
-        author: track.author || fallback.author,
+        author: withoutTopic(track.author || fallback.author),
         uri: track.uri || '',
         duration: Number.isFinite(track.duration) ? track.duration : 0,
         artwork: track.artwork || null,
@@ -586,7 +587,7 @@ function buildEventDetails(events, tracksMap, limit) {
   for (const event of events) {
     const track = event.track || tracksMap[event.trackKey] || {};
     const source = track.source || 'unknown';
-    const artist = track.author || 'Unknown artist';
+    const artist = withoutTopic(track.author) || 'Unknown artist';
     sourceCounts[source] = (sourceCounts[source] || 0) + 1;
     artistCounts[artist] = (artistCounts[artist] || 0) + 1;
     listenedMs += heardTime(event, track);
@@ -626,7 +627,7 @@ function buildAllTimeTrackDetails(tracksMap, recentDetails, limit) {
   for (const track of Object.values(tracksMap)) {
     const count = Number.isFinite(track.count) ? track.count : 0;
     const source = track.source || 'unknown';
-    const artist = track.author || 'Unknown artist';
+    const artist = withoutTopic(track.author) || 'Unknown artist';
     sourceCounts[source] = (sourceCounts[source] || 0) + count;
     artistCounts[artist] = (artistCounts[artist] || 0) + count;
     const unmeasured = Math.max(0, count - (track.measured || 0));

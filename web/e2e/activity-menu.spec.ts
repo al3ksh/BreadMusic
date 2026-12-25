@@ -20,6 +20,7 @@ async function openActivity(page: Page, initial: Track | null = track('one', 'Fi
     queue: initial ? [track('two', 'Second song'), track('three', 'Third song')] : [],
     actions: [] as { action: string; body: Record<string, unknown> }[],
     library: [] as { path: string; body: Record<string, unknown> }[],
+    saved: {} as Record<string, { likedKey: string | null; playlists: string[] }>,
     artworkDelay: 0,
     push: () => {},
   };
@@ -50,6 +51,7 @@ async function openActivity(page: Page, initial: Track | null = track('one', 'Fi
         state.library.push({ path: library[1], body });
         return json(route, { success: true, added: 1, playlist: { id: 'pl-9', name: body.name, trackCount: 1, duration: 1 } });
       }
+      if (library[1] === '/saved') return json(route, state.saved[new URL(request.url()).searchParams.get('uri') || ''] ?? { likedKey: null, playlists: [] });
       return json(route, { liked: [], playlists: [{ id: 'pl-1', name: 'Road trip', trackCount: 2, duration: 400_000, artwork: null, artworks: [] }] });
     }
     if (path === '/api/me') return json(route, { id: 'user-1', username: 'tester', discriminator: '0001', avatar: '', global_name: 'Tester' });
@@ -145,6 +147,27 @@ test('a right click on a queued track plays it, moves it up or saves it', async 
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await expect(panel).toBeVisible();
+});
+
+test('a track that is saved already says so in its menu', async ({ page }) => {
+  const { activity, state } = await openActivity(page);
+  state.saved['https://www.youtube.com/watch?v=three'] = { likedKey: 'id:three', playlists: ['pl-1'] };
+  await activity.getByRole('button', { name: /^Queue/ }).first().click();
+  const row = (name: string) => activity.getByRole('complementary', { name: 'queue panel' }).locator('.activity-queue-row', { hasText: name });
+  const menu = activity.getByRole('menu');
+
+  await row('Third song').click({ button: 'right' });
+  const remove = menu.getByRole('menuitem', { name: 'Remove from Liked' });
+  await expect(remove.locator('svg.is-filled')).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Add to playlist' }).click();
+  await expect(menu.getByRole('menuitem', { name: /Road trip/ }).getByLabel('Already has this track')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await remove.click();
+  await expect.poll(() => state.library.at(-1)).toEqual({ path: '/liked/remove', body: { key: 'id:three' } });
+
+  await row('Second song').click({ button: 'right' });
+  await expect(menu.getByRole('menuitem', { name: 'Save to Liked' })).toBeVisible();
+  await expect(menu.locator('svg.is-filled')).toHaveCount(0);
 });
 
 test('the cover has a menu too, and an outside press only closes it', async ({ page }) => {
@@ -291,8 +314,12 @@ test('in a wide window a panel stands beside the player and the controls stay pu
   await expect.poll(() => activity.locator('.activity-dock').evaluate((dock) => dock.getAnimations().length)).toBe(0);
   const before = await place(pause);
 
-  // The line under the title leads to the queue.
-  await activity.getByRole('button', { name: /^Up next Second song/ }).click();
+  // The line under the title shows the next cover, and leads to the queue.
+  const upNext = activity.getByRole('button', { name: /^Up next Second song/ });
+  await expect(upNext.locator('.activity-up-next-cover')).toHaveCSS('opacity', '0');
+  await upNext.hover();
+  await expect(upNext.locator('.activity-up-next-cover')).toHaveCSS('opacity', '1');
+  await upNext.click();
   await expect(drawer).toBeVisible();
   await expect.poll(async () => {
     const [panel, rail, title] = await Promise.all([drawer.boundingBox(), nav.boundingBox(), activity.locator('.activity-player-main').boundingBox()]);

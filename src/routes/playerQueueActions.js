@@ -1,6 +1,7 @@
 // @ts-check
 const { classifyQuery, isOrigin, tagOrigin } = require('../music/trackOrigin');
 const { playStation } = require('../music/radioPlayback');
+const { withoutTopic } = require('../utils/trackTitles');
 const { queueRequestedTracks, fitQueueLimit, takeDuplicateWarning } = require('../music/queueInsert');
 
 // Actions that find tracks and put them in the queue. Each one answers the request itself.
@@ -65,7 +66,7 @@ function createQueueActions({
       const tracks = loadedTracks.slice(0, 10).map((track) => ({
         encoded: track.encoded,
         title: track.info.title,
-        author: track.info.author,
+        author: withoutTopic(track.info.author),
         uri: track.info.uri,
         duration: track.info.duration,
         artwork: extractArtwork(track.info),

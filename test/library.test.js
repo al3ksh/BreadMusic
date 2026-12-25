@@ -250,3 +250,22 @@ test('the heart on a radio track follows the saved station', () => {
   library.saveStation(alice, { id: 'garden:abc', name: 'Live FM' });
   assert.equal(library.isHearted(alice, radioTrack), true);
 });
+
+test('a menu can ask where a track is saved', () => {
+  const user = nextUser();
+  const kept = track('Kept', 'kept0000001');
+  assert.deepEqual(library.whereSaved(user, kept.info.uri), { likedKey: null, playlists: [] });
+
+  library.setLiked(user, kept, true);
+  const { playlist } = library.createPlaylist(user, 'Mix', [kept]);
+  library.createPlaylist(user, 'Other', [track('Else', 'else0000001')]);
+  const saved = library.whereSaved(user, kept.info.uri);
+  assert.deepEqual(saved.playlists, [playlist.id]);
+  assert.equal(library.removeLiked(user, saved.likedKey) !== false, true);
+  assert.equal(library.whereSaved(user, kept.info.uri).likedKey, null);
+
+  // The same video under a shorter link, while it is in the queue.
+  const short = { ...kept, info: { ...kept.info, uri: 'https://youtu.be/kept0000001' } };
+  assert.deepEqual(library.whereSaved(user, short.info.uri, short).playlists, [playlist.id]);
+  assert.deepEqual(library.whereSaved(user, ''), { likedKey: null, playlists: [] });
+});

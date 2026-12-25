@@ -1,5 +1,5 @@
 // @ts-check
-const { cleanArtist } = require('../utils/trackTitles');
+const { cleanArtist, withoutTopic } = require('../utils/trackTitles');
 
 // "Artist - Title", with the separators uploaders actually use.
 const ARTIST_SEPARATOR = /\s+[-–—|]\s+|:\s+/;
@@ -27,7 +27,7 @@ function isUnknownTrackAuthor(author) {
 function formatTrackAuthor(track) {
   const author = track?.info?.author;
   if (isUnknownTrackAuthor(author)) return isLocalUploadTrack(track) ? 'Local upload' : 'Unknown';
-  return author.replace(/\s+-\s+topic$/i, '');
+  return withoutTopic(author);
 }
 
 function splitTitle(track) {

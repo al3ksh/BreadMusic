@@ -3,6 +3,7 @@ const { likeTrack, dislikeTrack, rerollNext, REROLL_FAILURES } = require('../../
 const { buildDislikedPanel, handleDislikedComponent } = require('./autoplayDisliked');
 const { setPlayerVolume } = require('../../music/volume');
 const { withNotice } = require('../../utils/notice');
+const { withoutTopic } = require('../../utils/trackTitles');
 
 const createMusicControlCommands = (context) => {
   const {
@@ -70,7 +71,7 @@ const createMusicControlCommands = (context) => {
           return;
         }
         const what = disliked.blockedArtist
-          ? `Blocked **${track.info.author || 'this artist'}** for your autoplay`
+          ? `Blocked **${withoutTopic(track.info.author) || 'this artist'}** for your autoplay`
           : `Disliked **${track.info.title}**. Autoplay will steer clear of it`;
         await interaction.editReply(`${disliked.blockedArtist ? '🚫' : '👎'} ${what}. Undo it with \`/autoplay disliked\`.`);
         return;
@@ -85,7 +86,7 @@ const createMusicControlCommands = (context) => {
         await interaction.client.musicUI.refresh(player);
         await interaction.editReply(
           result.next
-            ? `\uD83C\uDFB2 Up next: **${result.next.title}** by ${result.next.author || 'Unknown'}.`
+            ? `\uD83C\uDFB2 Up next: **${result.next.title}** by ${withoutTopic(result.next.author) || 'Unknown'}.`
             : '\uD83C\uDFB2 Picked a different next track.',
         );
         return;

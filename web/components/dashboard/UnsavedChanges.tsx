@@ -176,12 +176,12 @@ export function UnsavedChangesBar({ dirty, saving, error, onSave, onDiscard }: {
         data-testid="unsaved-bar"
         data-open={dirty}
         inert={!dirty}
-        className="mx-auto max-w-5xl transition-[translate,opacity,visibility] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] data-[open=false]:invisible data-[open=false]:translate-y-[calc(100%+24px)] data-[open=false]:opacity-0 motion-reduce:transition-none"
+        className="mx-auto max-w-5xl transition-[translate,visibility] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] data-[open=false]:invisible data-[open=false]:translate-y-[calc(100%+24px)] motion-reduce:transition-none"
       >
         <div
           ref={bar}
-          className={`pointer-events-auto flex flex-col gap-2.5 rounded-lg border bg-bg-tertiary px-4 py-3 shadow-[0_12px_32px_rgba(0,0,0,0.55)] transition-colors sm:flex-row sm:items-center sm:gap-4 ${
-            held ? 'border-warning/70' : error ? 'border-danger/60' : 'border-border-light'
+          className={`pointer-events-auto flex flex-col gap-2.5 frost rounded-2xl border px-4 py-3 transition-colors sm:flex-row sm:items-center sm:gap-4 ${
+            held ? 'frost-warning border-warning/70' : error ? 'frost-danger border-danger/60' : 'border-transparent'
           }`}
         >
           <p className="min-w-0 flex-1 text-sm text-text-primary">{message}</p>
@@ -191,7 +191,7 @@ export function UnsavedChangesBar({ dirty, saving, error, onSave, onDiscard }: {
                 Leave without saving
               </button>
             )}
-            <button type="button" disabled={saving} onClick={onDiscard} className={`${button} text-text-secondary hover:bg-bg-hover hover:text-text-primary`}>
+            <button type="button" disabled={saving} onClick={onDiscard} className={`${button} text-text-secondary hover:bg-white/10 hover:text-text-primary`}>
               Discard
             </button>
             <button type="button" disabled={saving} onClick={onSave} className={`${button} bg-accent text-white hover:bg-accent-hover`}>

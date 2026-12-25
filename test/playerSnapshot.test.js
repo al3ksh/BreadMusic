@@ -50,3 +50,12 @@ test('the song comes with the picture of whoever asked for it', () => {
   client.guilds.cache.set('snapshot-guild', { channels: { cache: new Map() }, members: { cache: new Map([['42', member]]) } });
   assert.equal(picture(client), 'https://cdn.discordapp.com/member.webp?size=64');
 });
+
+test('an artist channel made by YouTube goes by the name of the artist', () => {
+  const topic = { info: { ...song.info, author: 'Bread Band - Topic' } };
+  const client = clientWith(playerWith({ queue: { current: topic, tracks: [topic], previous: [topic] } }));
+  const status = buildPlayerStatusSnapshot(client, 'snapshot-guild');
+  assert.equal(status.currentTrack.author, 'Bread Band');
+  assert.equal(status.sessionHistory[0].author, 'Bread Band');
+  assert.equal(buildQueueSnapshot(client, 'snapshot-guild').tracks[0].author, 'Bread Band');
+});

@@ -283,6 +283,18 @@ function renamePlaylist(userId, idOrName, rawName, now = Date.now()) {
   return { ok: true, playlist: summarize(playlist) };
 }
 
+// Where someone keeps a track: its key in Liked, if it is there, and the ids of the playlists with it.
+// The link is enough; the track itself also finds a copy saved under another form of the link.
+function whereSaved(userId, uri, track = null) {
+  const key = libraryEntry(track)?.key ?? findSavedByUri(userId, uri)?.key;
+  const same = (entry) => entry.key === key || (Boolean(uri) && entry.uri === uri);
+  const library = getUserLibrary(userId);
+  return {
+    likedKey: library?.liked.find(same)?.key ?? null,
+    playlists: (library?.playlists ?? []).filter((playlist) => playlist.tracks.some(same)).map((playlist) => playlist.id),
+  };
+}
+
 // A saved track with this link, so adding it somewhere else needs no lookup.
 function findSavedByUri(userId, uri) {
   const library = getUserLibrary(userId);
@@ -524,6 +536,7 @@ module.exports = {
   moveInPlaylist,
   renamePlaylist,
   findSavedByUri,
+  whereSaved,
   deletePlaylist,
   resolvePlayable,
   shuffled,

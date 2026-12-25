@@ -3,11 +3,12 @@ const express = require('express');
 const defaultUserTaste = require('../music/autoplay/userTaste');
 const defaultRadio = require('../music/radio');
 const { publicStation } = require('../music/radioPlayback');
+const { withoutTopic } = require('../utils/trackTitles');
 
 // The client never needs the encoded Lavalink blob, only what it shows.
 function publicEntry(entry) {
   const { encoded: _encoded, identifier: _identifier, ...rest } = entry;
-  return rest;
+  return { ...rest, author: withoutTopic(rest.author) };
 }
 
 function publicSnapshot(snapshot) {
@@ -69,6 +70,13 @@ function createLibraryRouter({
 
   router.get(base, requireAuth, requirePlayerAccess, (req, res) => {
     res.json(publicSnapshot(library.getLibrarySnapshot(userIdOf(req))));
+  });
+
+  // What a menu about a track needs to know before it offers to save it.
+  router.get(`${base}/saved`, requireAuth, requirePlayerAccess, (req, res) => {
+    const uri = typeof req.query.uri === 'string' ? req.query.uri.slice(0, 500) : '';
+    const known = sourceTracks(req.params.guildId, 'queue').find((track) => track.info?.uri === uri);
+    res.json(library.whereSaved(userIdOf(req), uri, known));
   });
 
   router.get(`${base}/playlists/:playlistId`, requireAuth, requirePlayerAccess, (req, res) => {

@@ -467,9 +467,14 @@ export function createDemoBackend(host: DemoHost, originalFetch: typeof fetch = 
     }
   };
 
-  const library = (path: string, body: Body | null) => {
+  const library = (path: string, body: Body | null, uri = '') => {
     const state = host.getState();
     if (!body) {
+      if (path === '/saved') {
+        const track = registry.get(uri);
+        const same = (entry: DemoTrack) => Boolean(track) && trackKey(entry) === trackKey(track!);
+        return { likedKey: track && state.liked.some(same) ? trackKey(track) : null, playlists: playlists.filter((entry) => entry.tracks.some(same)).map((entry) => entry.id) };
+      }
       if (path === '') return snapshot();
       if (path === '/dislikes') return dislikes();
       const match = path.match(/^\/playlists\/([^/]+)$/);
@@ -615,7 +620,7 @@ export function createDemoBackend(host: DemoHost, originalFetch: typeof fetch = 
     if (rest === '/player/events') return events(init?.signal);
     const action = rest.match(/^\/player\/([a-z_]+)$/);
     if (action && method === 'POST') return json(await player(action[1], body || {}, init?.signal));
-    if (rest === '/library' || rest.startsWith('/library/')) return json(library(rest.slice('/library'.length), method === 'POST' ? body || {} : null));
+    if (rest === '/library' || rest.startsWith('/library/')) return json(library(rest.slice('/library'.length), method === 'POST' ? body || {} : null, url.searchParams.get('uri') || ''));
     throw new DemoError(404, 'Not found');
   };
 
