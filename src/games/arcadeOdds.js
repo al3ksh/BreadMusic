@@ -1,15 +1,17 @@
 // @ts-check
 const { secureRandom } = require('../utils/secureRandom');
 
-const SLOTS_SYMBOLS = ['🍞', '🍒', '🔔', '💎', '7️⃣'];
+/** How many of the 20 stops on a reel show each symbol. Bread comes up all the time, three sevens once in a thousand spins. */
+const SLOTS_REEL = { '🍞': 6, '🍒': 5, '🔔': 4, '💎': 3, '7️⃣': 2 };
+const SLOTS_STOPS = Object.entries(SLOTS_REEL).flatMap(([symbol, stops]) => Array(stops).fill(symbol));
 const SLOTS_MULTIPLIERS = {
-  '🍞🍞🍞': 2,
-  '🍒🍒🍒': 3,
-  '🔔🔔🔔': 5,
-  '💎💎💎': 10,
-  '7️⃣7️⃣7️⃣': 25,
+  '🍞🍞🍞': 3,
+  '🍒🍒🍒': 5,
+  '🔔🔔🔔': 10,
+  '💎💎💎': 25,
+  '7️⃣7️⃣7️⃣': 100,
 };
-const SLOTS_PAIR_MULTIPLIER = 1.5;
+const pairMultiplier = (symbol) => (symbol === '7️⃣' ? 3 : 1.5);
 const COINFLIP_WIN_CHANCE = 0.48;
 const COINFLIP_MULTIPLIER = 2;
 const ROULETTE_EVEN_MONEY_MULTIPLIER = 2;
@@ -23,10 +25,13 @@ const ROULETTE_NUMBER_MULTIPLIER = 35;
  */
 function readSlots([left, middle, right]) {
   if (left === middle && middle === right) return { multiplier: SLOTS_MULTIPLIERS[left + middle + right], reels: [0, 1, 2] };
-  if (left === middle) return { multiplier: SLOTS_PAIR_MULTIPLIER, reels: [0, 1] };
-  if (middle === right) return { multiplier: SLOTS_PAIR_MULTIPLIER, reels: [1, 2] };
+  if (left === middle) return { multiplier: pairMultiplier(middle), reels: [0, 1] };
+  if (middle === right) return { multiplier: pairMultiplier(middle), reels: [1, 2] };
   return { multiplier: 0, reels: [] };
 }
+
+/** Every reel stops on its own. @returns {string[]} */
+const spinSlots = (random = secureRandom) => Array.from({ length: 3 }, () => SLOTS_STOPS[Math.floor(random() * SLOTS_STOPS.length)]);
 
 function roundExpectedPayout(value, random = secureRandom) {
   const base = Math.floor(value);
@@ -35,7 +40,7 @@ function roundExpectedPayout(value, random = secureRandom) {
 }
 
 function calculateFixedOddsRtp() {
-  const spins = SLOTS_SYMBOLS.flatMap((left) => SLOTS_SYMBOLS.flatMap((middle) => SLOTS_SYMBOLS.map((right) => [left, middle, right])));
+  const spins = SLOTS_STOPS.flatMap((left) => SLOTS_STOPS.flatMap((middle) => SLOTS_STOPS.map((right) => [left, middle, right])));
 
   return {
     slots: spins.reduce((total, spin) => total + readSlots(spin).multiplier, 0) / spins.length,
@@ -52,8 +57,9 @@ module.exports = {
   ROULETTE_EVEN_MONEY_MULTIPLIER,
   ROULETTE_GREEN_MULTIPLIER,
   ROULETTE_NUMBER_MULTIPLIER,
-  SLOTS_SYMBOLS,
+  SLOTS_STOPS,
   calculateFixedOddsRtp,
   readSlots,
   roundExpectedPayout,
+  spinSlots,
 };

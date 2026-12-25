@@ -12,8 +12,8 @@ const {
   ROULETTE_GREEN_MULTIPLIER,
   ROULETTE_NUMBER_MULTIPLIER,
   readSlots,
-  SLOTS_SYMBOLS,
   roundExpectedPayout,
+  spinSlots,
 } = require('./arcadeOdds');
 
 const ROULETTE_NUMBERS = {
@@ -21,14 +21,6 @@ const ROULETTE_NUMBERS = {
   black: [2, 4, 6, 8, 10, 11, 13, 15, 17, 20, 22, 24, 26, 28, 29, 31, 33, 35],
   green: [0],
 };
-
-function spinSlots() {
-  return [
-    SLOTS_SYMBOLS[Math.floor(secureRandom() * SLOTS_SYMBOLS.length)],
-    SLOTS_SYMBOLS[Math.floor(secureRandom() * SLOTS_SYMBOLS.length)],
-    SLOTS_SYMBOLS[Math.floor(secureRandom() * SLOTS_SYMBOLS.length)],
-  ];
-}
 
 function playSlots(userId, bet) {
   const cooldown = checkGamblingCooldown(userId);
