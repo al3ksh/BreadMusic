@@ -15,7 +15,7 @@ services:
         reservations:
           memory: ${LAVALINK_MEMORY_RESERVATION:-512m}
     volumes:
-      - ./lavalink/application.yml:/opt/Lavalink/application.yml
+      - ./lavalink/application.yml:/opt/Lavalink/application.yml:ro
       - ./lavalink/plugins:/opt/Lavalink/plugins
     environment:
       - LAVALINK_PASSWORD=${LAVALINK_PASSWORD:?LAVALINK_PASSWORD must be set}
@@ -132,7 +132,8 @@ services:
       - LANDING_DEMO_CLIENT_IP_HEADER=${LANDING_DEMO_CLIENT_IP_HEADER:-}
       - NODE_ENV=production
     ports:
-      - "${HOST_WEB_PORT:-3002}:3000"
+      # Behind a tunnel or proxy on the same machine, HOST_WEB_BIND=127.0.0.1 keeps the port off the network.
+      - "${HOST_WEB_BIND:-0.0.0.0}:${HOST_WEB_PORT:-3002}:3000"
     networks:
       - breadmusic-network
     healthcheck:
