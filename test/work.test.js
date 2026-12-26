@@ -527,6 +527,40 @@ test('the recipe: every mark stands behind its own ingredient, and what is not i
   assert.ok(![a, b, c].some((index) => off.includes(INGREDIENTS[index].name)));
 });
 
+test('the cake says what it is about, what each button does to the scales, and why it paid what it paid', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const game = fakes();
+  const command = commandFor(game);
+  const put = async (id, step, side) => {
+    const click = press(`work:${USER}:${id}:put${step}:${side}`, USER);
+    await command.handleComponent(click);
+    return click.updates[0];
+  };
+  const labels = (message) => buttonsOf(message).map(({ label }) => label);
+  const deal = () => {
+    const view = game.shift('cake');
+    // The shift that is really open, not the copy the card gets.
+    Object.assign(game.data.get(USER).open.game, { weights: [4, 6, 3, 5, 2, 6, 2] });
+    return view.id;
+  };
+
+  const good = deal();
+  const card = await put(good, 0, 0);
+  assert.match(textOf(card), /Both sides have to weigh the same/);
+  assert.match(textOf(card), /Left 4 ⚖️ 0 Right\nThe left side is 4 heavier\./);
+  assert.deepEqual(labels(card), ['Left: 4 + 6, it falls', 'Middle', 'Right: 0 + 6']);
+  await put(good, 1, 2);
+  await put(good, 2, 0);
+  await put(good, 3, 1);
+  await put(good, 4, 2);
+  await put(good, 5, 0);
+  assert.match(textOf(await put(good, 6, 2)), /Left 13, right 10: 3 apart, so 40% of the pay\./);
+
+  const bad = deal();
+  await put(bad, 0, 0);
+  assert.match(textOf(await put(bad, 1, 0)), /Left 10, right 0: 10 apart, and it only stands up to 5\./);
+});
+
 test('the note goes away by itself, and an abandoned shift closes', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const game = fakes();

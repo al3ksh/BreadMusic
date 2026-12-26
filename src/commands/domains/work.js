@@ -31,6 +31,8 @@ const quoted = (words) => `"${words.replaceAll('"', '\'')}"`;
 const aJob = (title) => `${/^[AEIOU]/.test(title) ? 'an' : 'a'} ${title}`;
 const inWords = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
 const person = ({ who }, seat) => QUEUE[who[seat]];
+/** What stands on the left and on the right of the cake, by weight. */
+const cakeSides = ({ weights, sides }) => [0, 2].map((side) => sides.reduce((sum, at, step) => sum + (at === side ? weights[step] : 0), 0));
 
 const createWorkCommands = (context) => {
   const {
@@ -178,22 +180,29 @@ const createWorkCommands = (context) => {
         rows: rowsOf(cells),
       };
     },
-    cake({ couple, parts, weights, sides, lean }, button) {
+    cake(game, button) {
+      const { couple, parts, weights, sides, lean } = game;
       const step = sides.length;
-      const heavy = (index) => `${CAKE_PARTS[parts[index]]} (${weights[index]})`;
+      const heavy = (index) => `${CAKE_PARTS[parts[index]]} **${weights[index]}**`;
       const rest = parts.map((_, index) => index).slice(step + 1);
-      const side = lean < 0 ? 'left' : 'right';
+      const [left, right] = cakeSides(game);
+      // The button says what it does to the scales, so nobody has to add up in their head.
+      const put = (value, name, now, after) => {
+        const falls = Math.abs(after) > CAKE.tilt;
+        return button(`put${step}:${value}`, `${name}: ${now} + ${weights[step]}${falls ? ', it falls' : ''}`, falls ? ButtonStyle.Danger : ButtonStyle.Primary);
+      };
       return {
         lines: [
           `${couple}. They want everything on the cake.`,
-          `${'▫️'.repeat(CAKE.tilt + lean)}🎂${'▫️'.repeat(CAKE.tilt - lean)}\n${lean ? `The ${side} side is heavier by **${Math.abs(lean)}**.` : 'It stands dead straight.'}`,
-          `**Next: ${heavy(step)}**${rest.length ? `\nThen: ${rest.map(heavy).join(' · ')}` : ''}`,
-          `-# The numbers are the weight. More than ${CAKE.tilt} heavier on one side and it all comes down. The middle weighs on neither side, but it has room for one thing.`,
+          '**Both sides have to weigh the same once everything is up.** The closer they are, the better it pays.',
+          `### Left ${left} ⚖️ ${right} Right\n${lean ? `The ${lean < 0 ? 'left' : 'right'} side is ${Math.abs(lean)} heavier.` : 'Both sides weigh the same.'}`,
+          `Now: ${heavy(step)}${rest.length ? `\nThen: ${rest.map(heavy).join(' · ')}` : ''}`,
+          `-# The numbers are the weight. If the sides are ever more than ${CAKE.tilt} apart, it falls over. The middle counts for neither side, but only one thing fits there.`,
         ],
         rows: [row(
-          button(`put${step}:0`, 'Left', ButtonStyle.Primary),
+          put(0, 'Left', left, lean - weights[step]),
           button(`put${step}:1`, sides.includes(1) ? 'Middle is taken' : 'Middle', ButtonStyle.Secondary).setDisabled(sides.includes(1)),
-          button(`put${step}:2`, 'Right', ButtonStyle.Primary),
+          put(2, 'Right', right, lean + weights[step]),
         )],
       };
     },
@@ -273,7 +282,11 @@ const createWorkCommands = (context) => {
     cake(game) {
       const { good, leaning, crooked, fallen } = CAKE_END;
       const off = Math.abs(game.lean);
-      return tell(game.fallen ? fallen : !off ? good : off <= 2 ? leaning : crooked, game);
+      const [left, right] = cakeSides(game);
+      const why = game.fallen
+        ? `${off} apart, and it only stands up to ${CAKE.tilt}`
+        : off ? `${off} apart, so ${Math.round(CAKE.worth[off] * 100)}% of the pay` : 'the same, so full pay';
+      return `${tell(game.fallen ? fallen : !off ? good : off <= 2 ? leaning : crooked, game)}\n-# Left ${left}, right ${right}: ${why}.`;
     },
     complaint(game) {
       const { good, half, bad } = COMPLAINT_END;
