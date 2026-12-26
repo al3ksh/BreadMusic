@@ -4,6 +4,7 @@ const { FileStore } = require('../state/fileStore');
 const { secureRandom } = require('../utils/secureRandom');
 const defaultEconomy = require('./economy');
 const { createShifts, scores: SCORES, PASTRIES } = require('./shifts');
+const { createTill } = require('./till');
 
 /** A shift takes one energy, and one comes back in this time. */
 const REST_MS = 60 * 60 * 1000;
@@ -22,9 +23,9 @@ const RUSH_CHANCE = 0.08;
 const GOOD_SCORE = 0.75;
 /** Turning up and getting everything wrong still pays this share. */
 const BASE_SHARE = 0.25;
-/** A customer at the till who waits longer than this is only worth half. */
-const PATIENCE_MS = 12_000;
+/** Three customers at the till, each with another problem. One who waits too long is only worth half. */
 const TILL_ROUNDS = 3;
+const SIGHS = ['but the queue has started to sigh', 'but somebody in the queue has had a birthday', 'but the bread is now yesterday\'s bread', 'but the queue has chosen a spokesman'];
 /** The box has to be on the van in this time to count in full. */
 const PACK = { size: 15, wanted: 5, slips: 2, ms: 15_000, late: 0.7 };
 const RECIPE = { length: 3, from: 5, tries: 5 };
@@ -117,15 +118,6 @@ const TRUE_SMOKE = 0.8;
 const FALSE_SMOKE = 0.12;
 const BURNS_AT = [3, 4, 5, 6];
 
-const GOODS = [
-  { one: 'roll', many: 'rolls', min: 6, max: 14 },
-  { one: 'bagel', many: 'bagels', min: 9, max: 17 },
-  { one: 'croissant', many: 'croissants', min: 11, max: 19 },
-  { one: 'pretzel', many: 'pretzels', min: 7, max: 16 },
-];
-const REAL_NOTE = '100 CRUMBS';
-const FAKE_NOTES = ['100 CRUNBS', '100 CRUMBZ', '1OO CRUMBS', '100 CRUMPS', '100 CRUBMS', '10 0CRUMBS'];
-
 const INTRUDERS = [
   { name: 'a mouse', emoji: '🐭' },
   { name: 'a raccoon', emoji: '🦝' },
@@ -169,6 +161,7 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     return {
       tired: record.tired || 0, tiredAt: record.tiredAt || 0, coffeeAt: record.coffeeAt || 0, streak: record.streak || 0, streakAt: record.streakAt || 0,
       shifts: record.shifts || 0, good: record.good || 0, last: record.last || null, open: record.open || null, today: record.today || null,
+      pile: record.pile || [], tasks: record.tasks || [],
     };
   }
 
@@ -225,38 +218,30 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     return { kind: 'oven', burnsAt: pick(BURNS_AT), waited: 0, smell: 'You put the loaf in. It is pale and full of hope.' };
   }
 
-  function dealChange() {
-    const [first, second] = shuffle(GOODS);
-    const count = between(2, 4);
-    const each = between(first.min, first.max);
-    const extra = between(second.min, second.max);
-    const sum = count * each + extra;
-    const paid = sum < 50 ? 50 : 100;
-    const change = paid - sum;
-    const near = shuffle([10, -10, 1, -1, 5, -5, 9, 11].map((step) => change + step).filter((value) => value > 0 && value < paid)).slice(0, 3);
-    const options = shuffle([change, ...near]);
-    return {
-      question: `${count} ${first.many} at ${each} and one ${second.one} at ${extra}. They hand you ${paid}. What do they get back?`,
-      options: options.map(String),
-      answer: options.indexOf(change),
-    };
+  /**
+   * The next one from a shuffled pile that only starts over once everything in it has come up.
+   * @param {any} record
+   * @param {'pile' | 'tasks'} pile
+   * @param {string[]} all
+   */
+  function nextFrom(record, pile, all) {
+    let left = record[pile].filter((name) => all.includes(name));
+    if (!left.length) {
+      left = shuffle(all);
+      if (left[0] === record.last) left.push(left.shift());
+    }
+    record[pile] = left.slice(1);
+    return left[0];
   }
 
-  function dealNote() {
-    const answer = below(4);
-    const fake = pick(FAKE_NOTES);
-    return {
-      question: 'They pay with four notes, and one of them is not money. Which one?',
-      options: [0, 1, 2, 3].map((index) => (index === answer ? fake : REAL_NOTE)),
-      answer,
-    };
-  }
-
-  function dealTill() {
-    const notesAt = below(TILL_ROUNDS);
-    const customers = shuffle(CUSTOMERS);
-    const rounds = Array.from({ length: TILL_ROUNDS }, (_, index) => ({ customer: customers[index], ...(index === notesAt ? dealNote() : dealChange()) }));
-    return { kind: 'till', rounds, round: 0, points: 0, since: now(), said: '' };
+  const till = createTill({ below, pick, between, shuffle });
+  function dealTill(_rank, record) {
+    const tasks = [];
+    while (tasks.length < TILL_ROUNDS) {
+      const task = nextFrom(record, 'tasks', till.tasks);
+      if (!tasks.includes(task)) tasks.push(task);
+    }
+    return { kind: 'till', rounds: till.deal(tasks), round: 0, points: 0, since: now(), said: '' };
   }
 
   const newer = createShifts({ below, pick, between, shuffle, now });
@@ -299,13 +284,13 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     if (record.open && time < record.open.expiresAt) return { ok: false, reason: 'open', until: record.open.expiresAt };
     const energy = energyOf(record);
     if (energy.left < 1) return { ok: false, reason: 'tired', retryAt: energy.nextAt, energy, shifts: record.shifts };
-    const kind = pick(Object.keys(DEALS).filter((name) => name !== record.last));
+    const kind = nextFrom(record, 'pile', Object.keys(DEALS));
     const rush = random() < RUSH_CHANCE;
     tire(record, 1);
     record.shifts += 1;
     record.last = kind;
     // `mood` settles which of the endings it gets, so a card drawn twice says the same thing.
-    const game = { ...DEALS[kind](RANKS[rankIndex(record.good)]), mood: below(1000) };
+    const game = { ...DEALS[kind](RANKS[rankIndex(record.good)], record), mood: below(1000) };
     record.open = { id: `${time.toString(36)}-${record.shifts}`, expiresAt: time + OPEN_MS, rush, game };
     store.set(userId, record);
     return { ok: true, view: view(record) };
@@ -417,11 +402,11 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     },
     till(game, action, value) {
       if (action !== `say${game.round}` || !(value >= 0 && value < 4)) return null;
-      const { answer, options } = game.rounds[game.round];
-      const slow = now() - game.since > PATIENCE_MS;
+      const { answer, options, ms, yes, why } = game.rounds[game.round];
+      const slow = now() - game.since > ms;
       if (value === answer) game.points += slow ? 0.5 : 1;
-      if (value !== answer) game.said = `Not quite, it was **${options[answer]}**.`;
-      else game.said = slow ? 'Right, but the queue has started to sigh.' : 'Right.';
+      if (value !== answer) game.said = `Not quite, it was **${options[answer]}**${why ? `: ${why}` : ''}.`;
+      else game.said = slow ? `Right, ${pick(SIGHS)}.` : yes;
       game.round += 1;
       game.since = now();
       return game.round === TILL_ROUNDS;
@@ -480,6 +465,6 @@ let shared;
 const getWork = () => (shared ||= createWork());
 
 module.exports = {
-  createWork, getWork, scoreOf, RANKS, INGREDIENTS, PASTRIES, INTRUDERS, REAL_NOTE, REST_MS, ENERGY, OPEN_MS, PATIENCE_MS, BASE_SHARE, TILL_ROUNDS,
+  createWork, getWork, scoreOf, RANKS, INGREDIENTS, PASTRIES, INTRUDERS, REST_MS, ENERGY, OPEN_MS, BASE_SHARE, TILL_ROUNDS,
   PACK, RECIPE, PANTRY, COFFEE, STREAK_MS, STREAK_BONUS, STREAK_MAX,
 };

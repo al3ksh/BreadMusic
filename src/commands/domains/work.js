@@ -80,10 +80,10 @@ const createWorkCommands = (context) => {
         )],
       };
     },
-    till({ rounds, round, said }, button) {
-      const { customer, question, options } = rounds[round];
+    till({ rounds, round, said, since }, button) {
+      const { customer, question, options, ms } = rounds[round];
       return {
-        lines: [said, `**${round + 1}/${TILL_ROUNDS}** · ${customer}.`, question, '-# Quick ones count in full.'],
+        lines: [said, `**${round + 1}/${TILL_ROUNDS}** · ${customer}.`, question, `-# The queue starts to sigh ${soon(since + ms)}. Until then an answer counts in full.`],
         rows: [row(...options.map((option, index) => button(`say${round}:${index}`, option, ButtonStyle.Secondary)))],
       };
     },

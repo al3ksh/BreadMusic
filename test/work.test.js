@@ -10,8 +10,9 @@ const originalCwd = process.cwd();
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bread-work-'));
 process.chdir(tempDir);
 
-const { createWork, scoreOf, INGREDIENTS, RANKS, REAL_NOTE, REST_MS, ENERGY, OPEN_MS, PATIENCE_MS, BASE_SHARE, PACK, PANTRY, COFFEE, STREAK_MS } = require('../src/games/work');
-const { holds, linesWithOneLiar, safeRoute, straightCakes, CAKE, NEED_KINDS, PHONE_RULES, ROAD } = require('../src/games/shifts');
+const { createWork, scoreOf, INGREDIENTS, RANKS, REST_MS, ENERGY, OPEN_MS, BASE_SHARE, TILL_ROUNDS, PACK, PANTRY, COFFEE, STREAK_MS } = require('../src/games/work');
+const { createShifts, holds, linesWithOneLiar, safeRoute, straightCakes, CAKE, NEED_KINDS, PHONE_RULES, ROAD } = require('../src/games/shifts');
+const { createTill, NOTES, SHOP, SWAPS } = require('../src/games/till');
 const { createWorkCommands } = require('../src/commands/domains/work');
 const { closeDatabases } = require('../src/state/sqliteStore');
 const { buttonsOf, textOf } = require('./helpers/cards');
@@ -82,7 +83,7 @@ function perfect({ work }, { id, game }) {
   return game.rounds.map(({ answer }, round) => work.act(USER, id, `say${round}`, answer)).at(-1);
 }
 
-test('shifts come one after another until the energy is gone, never the same game twice in a row', () => {
+test('shifts come one after another until the energy is gone, and every game comes up before any comes back', () => {
   const { work, clock } = fakes();
   const kinds = [];
   for (let turn = 0; turn < 200; turn += 1) {
@@ -91,7 +92,7 @@ test('shifts come one after another until the energy is gone, never the same gam
     assert.equal(work.start(USER).reason, 'open');
     clock.time += REST_MS;
   }
-  assert.equal(new Set(kinds).size, 11);
+  for (let round = 0; round + 11 <= kinds.length; round += 11) assert.equal(new Set(kinds.slice(round, round + 11)).size, 11);
   assert.ok(kinds.every((kind, index) => kind !== kinds[index - 1]));
 
   const at = clock.time;
@@ -236,6 +237,14 @@ test('the queue: one liar, one order that fits, and no way to be sure of two', (
   assert.equal(perfect({ work }, { id, game }).score, 0.8);
 });
 
+test('the queue: the puzzle kept for a bad run of the dice is a fair one too', () => {
+  // Everybody would make the same claim, so nothing that is dealt is ever good enough.
+  const { deals } = createShifts({ below: () => 0, pick: (list) => list[0], between: (min) => min, shuffle: (list) => [...list], now: () => 0 });
+  const { line, liar, claims } = deals.queue();
+  assert.deepEqual(linesWithOneLiar(claims), [line]);
+  assert.deepEqual(claims.filter((claim) => !holds(claim, line)).map(({ by }) => by), [liar]);
+});
+
 test('the delivery: always possible, never by accident, and the goose bites', () => {
   const { work, shift } = fakes();
   for (let turn = 0; turn < 60; turn += 1) {
@@ -322,7 +331,7 @@ test('the oven: a double press bakes once, too long burns, too early sells for l
 test('the till: slow counts half, wrong counts nothing, an old button does nothing', () => {
   const { work, clock, shift } = fakes();
   const { id, game } = shift('till');
-  clock.time += PATIENCE_MS + 1;
+  clock.time += game.rounds[0].ms + 1;
   assert.equal(work.act(USER, id, 'say0', game.rounds[0].answer).view.game.points, 0.5);
   assert.equal(work.act(USER, id, 'say0', game.rounds[0].answer).reason, 'ignored');
   assert.equal(work.act(USER, id, 'say1', 9).reason, 'ignored');
@@ -330,28 +339,97 @@ test('the till: slow counts half, wrong counts nothing, an old button does nothi
   assert.equal(work.act(USER, id, 'say2', game.rounds[2].answer).score, 1.5 / 3);
 });
 
-test('the till always has four different sums with one right answer, and one round of notes', () => {
-  const { work, clock } = fakes();
-  let seen = 0;
-  for (let turn = 0; turn < 3000; turn += 1) {
+test('the till: three different problems a shift, and all nine before one comes back', () => {
+  const { work, clock, shift, data } = fakes();
+  const seen = [];
+  while (seen.length < 90) {
     clock.time += REST_MS;
     const { game } = work.start(USER).view;
     if (game.kind !== 'till') continue;
-    seen += 1;
-    assert.equal(game.rounds.filter(({ options }) => options.includes(REAL_NOTE)).length, 1);
-    for (const { question, options, answer } of game.rounds) {
-      assert.equal(options.length, 4);
-      if (options.includes(REAL_NOTE)) {
-        assert.deepEqual(options.map((option) => option !== REAL_NOTE), [0, 1, 2, 3].map((index) => index === answer));
-        continue;
-      }
-      assert.equal(new Set(options).size, 4);
-      const [count, each, extra, paid] = question.match(/^(\d+) \w+ at (\d+) and one \w+ at (\d+)\. They hand you (\d+)\./).slice(1).map(Number);
-      assert.equal(Number(options[answer]), paid - count * each - extra);
-      assert.ok(options.every((option) => Number(option) > 0));
+    assert.equal(game.rounds.length, TILL_ROUNDS);
+    assert.equal(new Set(game.rounds.map(({ customer }) => customer)).size, TILL_ROUNDS);
+    seen.push(...game.rounds.map(({ task }) => task));
+  }
+  for (let round = 0; round < seen.length; round += 9) assert.equal(new Set(seen.slice(round, round + 9)).size, 9);
+  // A pile saved before a game was renamed or taken out does not get anybody stuck.
+  data.set(USER, { ...data.get(USER), open: null, tired: 0, pile: ['gone', 'till'], tasks: ['gone'] });
+  assert.equal(new Set(shift('till').game.rounds.map(({ task }) => task)).size, TILL_ROUNDS);
+});
+
+test('the till: every problem can be worked out from what it says, and only one answer is right', () => {
+  const random = seeded(5);
+  const below = (count) => Math.floor(random() * count);
+  const between = (min, max) => min + below(max - min + 1);
+  const shuffle = (list) => list.map((one) => [random(), one]).sort((one, two) => one[0] - two[0]).map(([, one]) => one);
+  const till = createTill({ below, between, shuffle, pick: (list) => list[below(list.length)] });
+  const words = ['no', 'one', 'two', 'three', 'four', 'five'];
+  const all = (text) => (text.match(/\d+/g) || []).map(Number);
+  const day = (text, start) => Number(text.match(new RegExp(`${start} the (\\d+)`))[1]);
+  // What a careful person at the till would say, worked out from the words alone.
+  const SOLVE = {
+    note: (question, options) => {
+      const { real } = NOTES.find((one) => one.question === question);
+      return options.find((option) => !real.includes(option));
+    },
+    change(question) {
+      const [count, each, extra] = all(question);
+      const paid = Number(question.match(/hand you (\d+)/)[1]);
+      const off = /is free/.test(question) ? each : Number(question.match(/is (\d+) cheaper/)?.[1] || 0);
+      return paid - count * each - extra + off;
+    },
+    drawer(question) {
+      const [, before, back, after] = all(question);
+      return after - before + back;
+    },
+    coupon(question) {
+      if (day(question, 'Until') < day(question, 'Today is')) return 'Out of date';
+      if (question.match(/Only at (.+)\." They/)[1] !== SHOP) return 'Wrong bakery';
+      return question.match(/free (\w+)/)[1] === question.match(/like a (\w+)/)[1] ? 'Take it' : 'Wrong thing';
+    },
+    coins(question) {
+      const [price, ...coins] = all(question);
+      return price - coins.reduce((sum, coin) => sum + coin, 0);
+    },
+    bill(question) {
+      const [total, water = 0] = all(question);
+      return (total - water) / (words.indexOf(question.match(/table of (\w+)/)[1]) - 1);
+    },
+    refund(question) {
+      if (question.match(/, from (.+)\. Crumb & Sons takes/)[1] !== SHOP) return 'Not our receipt';
+      if (/half a/.test(question)) return 'It is half eaten';
+      return question.match(/one whole (\w+)/)[1] === question.match(/receipt: one (\w+)/)[1] ? 'Give the money back' : 'Not on the receipt';
+    },
+    thief(question) {
+      const [had, sold, left] = all(question);
+      return had - sold - left - Math.max(0, words.indexOf(question.match(/raccoon had (\w+)/)?.[1]));
+    },
+    barter(question) {
+      const [, one, first, two, second] = question.match(/Today a ([a-z ]+) is worth (\d+) and a ([a-z ]+) (\d+)/);
+      const pile = question.split('On the counter: ')[1];
+      const count = (name) => {
+        const [single, many] = SWAPS.find(([word]) => word === name);
+        return words.indexOf(pile.match(new RegExp(`(one|two|three|four) (?:${many}|${single})`))[1]);
+      };
+      return count(one) * Number(first) + count(two) * Number(second);
+    },
+  };
+  assert.deepEqual(till.tasks.toSorted(), Object.keys(SOLVE).toSorted());
+  const answers = Object.fromEntries(till.tasks.map((task) => [task, new Set()]));
+  const texts = Object.fromEntries(till.tasks.map((task) => [task, new Set()]));
+  for (let turn = 0; turn < 1500; turn += 1) {
+    for (const { task, question, options, answer, ms, yes } of till.deal(till.tasks)) {
+      assert.equal(options.length, 4, question);
+      assert.equal(String(SOLVE[task](question, options)), options[answer], question);
+      if (task !== 'note') assert.equal(new Set(options).size, 4, question);
+      else assert.equal(options.filter((option) => option === options[answer]).length, 1);
+      assert.ok(options.every((option) => !/^-|undefined|NaN|\./.test(option) || task === 'note'), options.join());
+      assert.ok(!/undefined|NaN/.test(question + yes) && ms >= 15_000);
+      answers[task].add(answer);
+      texts[task].add(question);
     }
   }
-  assert.ok(seen > 200);
+  for (const task of till.tasks) assert.equal(answers[task].size, 4, `${task} gives itself away by the place`);
+  assert.ok(Object.entries(texts).every(([task, set]) => set.size > (task === 'note' ? 3 : 100)));
 });
 
 test('good shifts lead to a promotion and better pay, bad ones never take a rank away', () => {

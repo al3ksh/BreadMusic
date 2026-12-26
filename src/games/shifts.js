@@ -196,7 +196,7 @@ function createShifts({ below, pick, between, shuffle, now }) {
     }, {
       line: [2, 0, 3, 1],
       liar: 1,
-      claims: [{ by: 0, kind: 'behind', other: 2 }, { by: 1, kind: 'first', other: 0 }, { by: 2, kind: 'before', other: 3 }, { by: 3, kind: 'after', other: 0 }],
+      claims: [{ by: 0, kind: 'after', other: 2 }, { by: 1, kind: 'behind', other: 0 }, { by: 2, kind: 'otherLast', other: 1 }, { by: 3, kind: 'before', other: 1 }],
     });
     const said = puzzle.claims.map(({ by, kind, other }) => {
       const { name } = QUEUE[who[other]];
