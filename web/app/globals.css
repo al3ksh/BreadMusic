@@ -4427,61 +4427,71 @@ html.activity-vt-game .activity-track-swap {
 
 .activity-up-next-arrow svg { transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
 
-/* The next cover, for whoever points at the line. The arrow turns down, a stripe runs down from it
-   and the cover comes out from behind that, under the words. */
-.activity-up-next-cover {
+/* More about the next song, for whoever points at the line. It grows out of the arrow like the menus
+   grow out of the pointer, and has the title whole when the line had to cut it. */
+.activity-up-next-card {
   position: absolute;
-  top: 100%;
+  z-index: 3;
+  top: calc(100% + 4px);
   left: 0;
-  width: calc(clamp(68px, 23cqh, 132px) + 26px);
-  padding-left: 26px;
+  display: grid;
+  width: max-content;
+  max-width: min(320px, 42cqw);
+  grid-template-columns: clamp(52px, 15cqh, 84px) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px 8px 8px;
+  border-radius: 16px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 140ms ease;
+  transform: scale(0.94);
+  transform-origin: 10px -14px;
+  transition: opacity 130ms ease, transform 200ms cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 
-.activity-up-next-cover::before {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 9px;
-  width: 2px;
-  background: #a29ce5;
-  border-radius: 2px;
-  content: '';
-  transform: scaleY(0);
-  transform-origin: top;
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.activity-up-next-cover > * {
+.activity-up-next-card > :first-child {
   width: 100%;
   height: auto;
   aspect-ratio: 1;
-  opacity: 0;
-  transform: translateX(-10px);
-  transition: opacity 160ms ease 60ms, transform 260ms cubic-bezier(0.22, 1, 0.36, 1) 60ms;
   object-fit: cover;
-  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+}
+
+.activity-up-next-card > :last-child { display: grid; min-width: 0; gap: 2px; }
+.activity-up-next-card small { color: #a3a5b3; font-size: 11.5px; }
+
+.activity-up-next-card strong {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: #f1f2f8;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* A low window has the room above the line. */
+@media (max-height: 520px) {
+  .activity-up-next { --turned: -90deg; }
+
+  .activity-up-next-card {
+    top: auto;
+    bottom: calc(100% + 4px);
+    transform-origin: 10px calc(100% + 14px);
+  }
 }
 
 /* No room for it between the title and the controls. */
 @media (max-width: 599px) and (orientation: portrait) {
-  .activity-up-next-cover { display: none; }
+  .activity-up-next-card { display: none; }
 }
 
-.activity-up-next:focus-visible svg { transform: rotate(90deg); }
-.activity-up-next:focus-visible .activity-up-next-cover,
-.activity-up-next:focus-visible .activity-up-next-cover > * { opacity: 1; }
-.activity-up-next:focus-visible .activity-up-next-cover::before,
-.activity-up-next:focus-visible .activity-up-next-cover > * { transform: none; }
+.activity-up-next:focus-visible .activity-up-next-arrow svg { transform: rotate(var(--turned, 90deg)); }
+.activity-up-next:focus-visible .activity-up-next-card { opacity: 1; transform: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .activity-up-next-arrow svg,
-  .activity-up-next-cover::before,
-  .activity-up-next-cover > * { transition: none; }
+  .activity-up-next-card { transition: none; }
 }
 
 /* Karaoke keeps the cover where it was; the words take the place of the title beside it. */
@@ -4720,12 +4730,9 @@ html.activity-vt-game .activity-track-swap {
   .activity-dock .activity-control-button:hover:not(:disabled) { color: #fff; background: rgba(255, 255, 255, 0.07); }
   .activity-dock .activity-primary-controls .activity-control-button.primary:hover:not(:disabled) { background: #665fa8; }
   .activity-dock .activity-control-button[aria-label='Stop']:hover:not(:disabled) { color: #ff8d86; background: rgba(231, 76, 60, 0.12); }
-  .activity-up-next:hover svg { transform: rotate(90deg); }
-  .activity-up-next:hover .activity-up-next-cover,
-  .activity-up-next:hover .activity-up-next-cover > * { opacity: 1; }
-  .activity-up-next:hover .activity-up-next-cover::before,
-  .activity-up-next:hover .activity-up-next-cover > * { transform: none; }
-  .activity-up-next:hover strong { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+  .activity-up-next:hover .activity-up-next-arrow svg { transform: rotate(var(--turned, 90deg)); }
+  .activity-up-next:hover .activity-up-next-card { opacity: 1; transform: none; }
+  .activity-up-next:hover .activity-up-next-line strong { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
 }
 
 .activity-up-next:focus-visible {

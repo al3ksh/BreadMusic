@@ -1458,6 +1458,10 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   // Signed upload URLs are for playback, not public track pages.
   const trackKey = status.currentTrack?.uri || 'idle';
   const upNext = queue?.tracks.length ? queue.tracks.slice(0, 2) : status.autoplayNext ? [status.autoplayNext] : [];
+  const upNextNote = upNext[0] && [
+    'isStream' in upNext[0] && upNext[0].isStream ? 'Live' : formatMs(upNext[0].duration),
+    'requester' in upNext[0] ? upNext[0].requester && `Added by ${upNext[0].requester}` : 'Picked by autoplay',
+  ].filter(Boolean).join(' · ');
   const cover = useCoverArt(trackKey, status.currentTrack?.artwork || '', {
     key: upNext[0]?.uri || '',
     artworks: upNext.map((track) => track.artwork || ''),
@@ -2104,7 +2108,14 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
               <button type="button" className="activity-up-next" onClick={() => activePanel !== 'queue' && togglePanel('queue')} title="Open the queue">
                 <span className="activity-up-next-arrow" aria-hidden="true"><ChevronRight size={13} /></span>
                 <span className="activity-up-next-line"><span>Up next</span> <strong>{upNext[0].title}</strong> <span>{upNext[0].author}</span></span>
-                <span className="activity-up-next-cover" aria-hidden="true"><ActivityArtwork src={upNext[0].artwork} /></span>
+                <span className="activity-up-next-card frost" aria-hidden="true">
+                  <ActivityArtwork src={upNext[0].artwork} />
+                  <span>
+                    <strong>{upNext[0].title}</strong>
+                    <small>{upNext[0].author}</small>
+                    <small>{upNextNote}</small>
+                  </span>
+                </span>
               </button>
             )}
           </div>

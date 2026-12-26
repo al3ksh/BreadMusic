@@ -448,11 +448,13 @@ test('in a wide window a panel stands beside the player and the controls stay pu
   await expect.poll(() => activity.locator('.activity-dock').evaluate((dock) => dock.getAnimations().length)).toBe(0);
   const before = await place(pause);
 
-  // The line under the title shows the next cover, and leads to the queue.
+  // The line under the title shows more about the next song, and leads to the queue.
   const upNext = activity.getByRole('button', { name: /^Up next Second song/ });
-  await expect(upNext.locator('.activity-up-next-cover')).toHaveCSS('opacity', '0');
+  const card = upNext.locator('.activity-up-next-card');
+  await expect(card).toHaveCSS('opacity', '0');
   await upNext.hover();
-  await expect(upNext.locator('.activity-up-next-cover')).toHaveCSS('opacity', '1');
+  await expect(card).toHaveCSS('opacity', '1');
+  await expect(card).toContainText('3:20 · Added by tester');
   await upNext.click();
   await expect(drawer).toBeVisible();
   await expect.poll(async () => {
@@ -495,6 +497,16 @@ for (const [name, width, height] of [['a medium window', 760, 560], ['a phone on
       .filter((animation) => animation.playState === 'running' && animation.effect?.getComputedTiming().iterations !== Infinity
         && !((animation.effect as KeyframeEffect).target as Element).closest('[class*="seek"]')).length)).toBe(0);
 
+    await still();
+    // What it says about the next song has to fit above the controls.
+    const next = activity.locator('.activity-up-next');
+    await next.hover();
+    await expect(next.locator('.activity-up-next-card')).toHaveCSS('opacity', '1');
+    await still();
+    const [card, controls] = await Promise.all([next.locator('.activity-up-next-card'), activity.locator('.activity-dock')].map(box));
+    expect(card.y).toBeGreaterThan(0);
+    expect(card.y + card.height).toBeLessThanOrEqual(controls.y);
+    await page.mouse.move(2, 2);
     await still();
     const before = await box(cover);
     expect((await box(words)).x).toBeGreaterThan(before.x + before.width);
