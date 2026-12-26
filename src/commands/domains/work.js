@@ -351,14 +351,30 @@ const createWorkCommands = (context) => {
   const redraw = (interaction, payload) => interaction.update(payload.flags ? { ...clearing(interaction.message), ...payload } : payload);
   const show = (userId, result) => (result.done ? ending(userId, result) : screen(userId, result.view));
 
+  /** Whose reply shows a shift, by its id: the card moves when `/work` is asked for again. */
+  const cards = new Map();
+
   // After a restart these are lost: "Got it" still hides the order, and a late press closes the shift.
   function watch(interaction, userId, { id, game }) {
+    cards.set(id, interaction);
     const later = (ms, step) => setTimeout(() => {
       const result = step();
-      if (result.ok) interaction.editReply(show(userId, result)).catch(() => {});
+      if (result.ok) cards.get(id)?.editReply(show(userId, result)).catch(() => {});
     }, ms).unref?.();
     if (game.kind === 'order') later(readingTime(game.wanted.length), () => work().act(userId, id, 'ready', 0));
     later(OPEN_MS, () => work().expire(userId, id));
+    setTimeout(() => cards.delete(id), OPEN_MS).unref?.();
+  }
+
+  /** The shift somebody is in the middle of, brought down to them. The old card goes, so there is one to press. */
+  async function bringBack(interaction, userId, view) {
+    await interaction.reply(screen(userId, view));
+    const old = cards.get(view.id);
+    if (!old) watch(interaction, userId, view);
+    else {
+      cards.set(view.id, interaction);
+      await old.deleteReply().catch(() => {});
+    }
   }
 
   const COFFEE_NO = {
@@ -368,8 +384,7 @@ const createWorkCommands = (context) => {
   };
 
   async function refuse(interaction, userId, result) {
-    if (result.reason === 'open') await whisper(interaction, `You are in the middle of a shift already. It ends ${soon(result.until)} if you leave it.`);
-    else if (result.reason !== 'tired') await interaction.deferUpdate();
+    if (result.reason !== 'tired') await interaction.deferUpdate();
     else {
       const { line, rows } = after(userId, { energy: result.energy, shifts: result.shifts }, false);
       // The refusal keeps the coffee button, so it can be answered right there.
@@ -386,6 +401,10 @@ const createWorkCommands = (context) => {
       async execute(interaction) {
         const userId = interaction.user.id;
         const started = work().start(userId);
+        if (started.reason === 'open') {
+          await bringBack(interaction, userId, started.view);
+          return;
+        }
         if (!started.ok) {
           await refuse(interaction, userId, started);
           return;

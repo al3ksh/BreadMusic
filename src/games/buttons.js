@@ -46,10 +46,23 @@ const {
 
 // A hand left alone is stood automatically; this shows how it ended on the same message.
 function showBlackjackTimeout(interaction, game) {
+  game.table = interaction;
   game.onTimeout = async () => {
     const message = await buildBlackjackMessage(interaction.user, game, false);
     await interaction.editReply({ ...message, attachments: [] });
   };
+}
+
+/** The hand somebody left open, brought down to them. The old table goes, so there is one to play at. */
+async function bringBackBlackjack(interaction, game) {
+  const old = game.table;
+  await interaction.deferReply();
+  showBlackjackTimeout(interaction, game);
+  const canDouble = game.player.length === 2 && game.bet > 0 && hasBalance(interaction.user.id, game.bet);
+  await interaction.editReply(await buildBlackjackMessage(interaction.user, game, canDouble));
+  await old?.deleteReply().catch(() => {});
+  const stake = game.bet > 0 ? `, with ${game.bet} 🍞 on it` : '';
+  await interaction.followUp({ content: `You were in the middle of this hand${stake}. Finish it, and the next one is yours.`, flags: MessageFlags.Ephemeral }).catch(() => {});
 }
 
 async function handleBlackjackButton(interaction) {
@@ -61,7 +74,7 @@ async function handleBlackjackButton(interaction) {
 
   if (action === 'replay') {
     if (getBlackjackGame(userId)) {
-      await interaction.reply({ content: '⚠️ You already have an active game! Finish it first.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      await interaction.reply({ content: '⚠️ You already have a hand open. `/blackjack` brings it here.', flags: MessageFlags.Ephemeral }).catch(() => {});
       return;
     }
     await interaction.deferUpdate();
@@ -385,6 +398,7 @@ function parseChallengeTarget(challengeId) {
 
 module.exports = {
   showBlackjackTimeout,
+  bringBackBlackjack,
   handleBlackjackButton,
   handleArcadeReplayButton,
   handleRPSButton,

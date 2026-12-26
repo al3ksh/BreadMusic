@@ -9,7 +9,7 @@ const originalDbPath = process.env.BREAD_DB_PATH;
 process.env.BREAD_DB_PATH = path.join(tempDir, 'bread.sqlite');
 
 const { closeDatabases } = require('../src/state/sqliteStore');
-const { handleBlackjackButton, handleArcadeReplayButton, handleRPSButton } = require('../src/games/buttons');
+const { bringBackBlackjack, showBlackjackTimeout, handleBlackjackButton, handleArcadeReplayButton, handleRPSButton } = require('../src/games/buttons');
 const { startGame, getGame, hit, doubleDown, expireGame } = require('../src/games/blackjack');
 const { addBalance, getBalance, checkGamblingCooldown, refundOpenStakes } = require('../src/games/economy');
 const { buildReplayComponents } = require('../src/games/arcadeControls');
@@ -40,6 +40,8 @@ function createInteraction({ customId, userId, username = 'player', users = {}, 
     deferUpdate: record('deferUpdate'),
     followUp: record('followUp'),
     editReply: record('editReply'),
+    deferReply: record('deferReply'),
+    deleteReply: record('deleteReply'),
     last() {
       return calls.at(-1);
     },
@@ -108,10 +110,33 @@ test('blackjack replay refuses to start over an active game', async () => {
   try {
     const interaction = createInteraction({ customId: `bj:replay:${userId}:0`, userId });
     await handleBlackjackButton(interaction);
-    assert.match(interaction.last().payload.content, /already have an active game/);
+    assert.match(interaction.last().payload.content, /already have a hand open\. `\/blackjack` brings it here/);
   } finally {
     expireGame(userId);
   }
+});
+
+test('a hand left open comes back with /blackjack, and the bread on it is taken once', async () => {
+  const userId = newUserId();
+  addBalance(userId, 100);
+  const game = startLiveGame(userId, 100);
+  const first = createInteraction({ userId });
+  showBlackjackTimeout(first, game);
+  const { createBlackjackCommands } = require('../src/commands/domains/games');
+  const [command] = createBlackjackCommands({
+    ...require('discord.js'), getBlackjackGame: getGame, bringBackBlackjack, getBalance, hasBalance: () => false,
+  });
+  const second = createInteraction({ userId });
+  await command.execute(second);
+  assert.deepEqual(second.calls.map(({ name }) => name), ['deferReply', 'editReply', 'followUp']);
+  assert.match(second.last().payload.content, /with 100 🍞 on it/);
+  assert.deepEqual(first.calls.map(({ name }) => name), ['deleteReply'], 'the old table goes');
+  assert.equal(getGame(userId), game);
+  assert.equal(getBalance(userId), 0);
+  expireGame(userId);
+  await new Promise((done) => { setTimeout(done, 300); });
+  assert.equal(second.last().name, 'editReply', 'the end is shown at the new table');
+  assert.equal(first.calls.length, 1);
 });
 
 test('blackjack replay with a bet the player cannot cover explains why', async () => {

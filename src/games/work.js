@@ -281,7 +281,7 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     const record = read(userId);
     const time = now();
     if (after !== undefined && record.shifts !== after) return { ok: false, reason: 'ignored' };
-    if (record.open && time < record.open.expiresAt) return { ok: false, reason: 'open', until: record.open.expiresAt };
+    if (record.open && time < record.open.expiresAt) return { ok: false, reason: 'open', view: view(record) };
     const energy = energyOf(record);
     if (energy.left < 1) return { ok: false, reason: 'tired', retryAt: energy.nextAt, energy, shifts: record.shifts };
     const kind = nextFrom(record, 'pile', Object.keys(DEALS));

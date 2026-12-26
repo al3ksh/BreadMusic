@@ -40,7 +40,7 @@ const {
   buildComponents: buildBlackjackComponents,
   getGame: getBlackjackGame,
 } = require('../games/blackjack');
-const { showBlackjackTimeout } = require('../games/buttons');
+const { bringBackBlackjack, showBlackjackTimeout } = require('../games/buttons');
 const {
   getBalance,
   claimHourly,
@@ -206,6 +206,7 @@ const commandContext = {
   deleteSelection,
   startBlackjack,
   showBlackjackTimeout,
+  bringBackBlackjack,
   buildBlackjackEmbed,
   buildBlackjackMessage,
   buildBlackjackComponents,

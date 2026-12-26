@@ -464,7 +464,7 @@ function commandFor(game) {
 }
 
 function press(customId, userId) {
-  const seen = { replies: [], updates: [], deferred: 0 };
+  const seen = { replies: [], updates: [], deferred: 0, deleted: 0 };
   return Object.assign(seen, {
     customId,
     user: { id: userId },
@@ -472,6 +472,7 @@ function press(customId, userId) {
     update: async (message) => seen.updates.push(message),
     editReply: async (message) => seen.updates.push(message),
     deferUpdate: async () => { seen.deferred += 1; },
+    deleteReply: async () => { seen.deleted += 1; },
   });
 }
 
@@ -581,7 +582,7 @@ test('the note goes away by itself, and an abandoned shift closes', async (t) =>
   assert.deepEqual(buttonsOf(slash.updates[1]).map(({ label }) => label), ['Next shift', 'Clock out']);
 });
 
-test('nobody can work somebody else\'s shift, and a second /work says one is open', async (t) => {
+test('nobody can work somebody else\'s shift, and a second /work brings the open one back', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const command = commandFor(fakes());
   const slash = press('', USER);
@@ -592,7 +593,12 @@ test('nobody can work somebody else\'s shift, and a second /work says one is ope
   assert.match(stranger.replies[0].content, /somebody else's shift/);
   const again = press('', USER);
   await command.execute(again);
-  assert.match(again.replies[0].content, /in the middle of a shift already\. It ends <t:\d+:R>/);
+  assert.deepEqual(again.replies[0], slash.replies[0], 'the same shift, where it was left');
+  assert.equal(slash.deleted, 1, 'the old card goes');
+  assert.equal(again.deleted, 0);
+  t.mock.timers.tick(OPEN_MS);
+  assert.deepEqual(slash.updates, [], 'nothing happens to a card that is gone');
+  assert.match(textOf(again.updates.at(-1)), /wandered off/);
 });
 
 test('one message carries shift after shift, and being tired says until when and offers the coffee', async (t) => {
