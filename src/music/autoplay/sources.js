@@ -7,7 +7,7 @@ const {
   tokenOverlap,
 } = require('./normalize');
 const { getDeezerClient } = require('./deezer');
-const { createSearchGate } = require('./searchGate');
+const { createSearchGate, createSearchMemory } = require('./searchGate');
 
 const SEARCH_TIMEOUT = 8000;
 const RETRIEVAL_BUDGET_MS = 9000;
@@ -34,25 +34,31 @@ async function searchWithTimeout(node, query, requester, timeoutMs = SEARCH_TIME
   }
 }
 
-/** One gate for each Lavalink, because each has an address of its own. @type {WeakMap<object, ReturnType<typeof createSearchGate>>} */
-const gates = new WeakMap();
-function gateOf(node) {
-  let gate = gates.get(node);
-  if (!gate) {
-    gate = createSearchGate({ onRest: (ms) => console.warn(`[Autoplay] Searches keep failing, none for ${ms / 60_000} minutes`) });
-    gates.set(node, gate);
+/** For each Lavalink, because each has an address of its own.
+ * @type {WeakMap<object, ReturnType<typeof createSearchGate> & ReturnType<typeof createSearchMemory>>} */
+const roads = new WeakMap();
+function roadOf(node) {
+  let road = roads.get(node);
+  if (!road) {
+    const gate = createSearchGate({ onRest: (ms) => console.warn(`[Autoplay] Searches keep failing, none for ${ms / 60_000} minutes`) });
+    road = { ...gate, ...createSearchMemory() };
+    roads.set(node, road);
   }
-  return gate;
+  return road;
 }
+
+/** The connection is back, so autoplay need not sit out the rest of its break. */
+const wakeSearches = (node) => { if (node) roadOf(node).wake(); };
 
 async function runSearch(node, query, requester, limit) {
   try {
-    const result = await gateOf(node).run(async () => {
+    const road = roadOf(node);
+    const tracks = await road.recall(query, requester, () => road.run(async () => {
       const found = await searchWithTimeout(node, query, requester);
       if (found?.loadType === 'error') throw new Error(found.exception?.message || 'search failed');
-      return found;
-    });
-    return { tracks: result?.tracks?.slice(0, limit) ?? [], error: null };
+      return found?.tracks ?? [];
+    }));
+    return { tracks: tracks.slice(0, limit), error: null };
   } catch (error) {
     return { tracks: [], error };
   }
@@ -400,6 +406,7 @@ function deezerSource({ node, requester, context, client = getDeezerClient() }) 
 
 module.exports = {
   RETRIEVAL_BUDGET_MS,
+  wakeSearches,
   searchTracks,
   resolveYouTubeId,
   fetchRadioMix,

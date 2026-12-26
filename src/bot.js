@@ -70,6 +70,7 @@ const { createNodeRecovery } = require('./music/nodeRecovery');
 const { createPlaybackRecovery } = require('./music/playbackRecovery');
 const { createPlaybackFallback } = require('./music/playbackFallback');
 const { createOutageRecovery, createProbe } = require('./music/outageRecovery');
+const { wakeSearches } = require('./music/autoplay/sources');
 const { getGeminiStatus } = require('./music/autoplayAi');
 const { createMonitor, setMonitor } = require('./monitoring');
 const {
@@ -653,8 +654,14 @@ const recoverPlaybackFailure = createPlaybackRecovery({
 
 const OUTAGE_MESSAGE = 'The connection dropped. The music carries on by itself as soon as it is back.';
 
+const probe = createProbe(getConnectedNode, { requester: () => client.user });
+
 const outages = createOutageRecovery({
-  canReach: createProbe(getConnectedNode, { requester: () => client.user }),
+  canReach: async () => {
+    const reached = await probe();
+    if (reached) wakeSearches(getConnectedNode());
+    return reached;
+  },
   isPlayerStopping,
   stays: (guildId) => Boolean(getConfig(guildId).stayInChannel),
   continueAutoplay: (player, lastTrack) => {

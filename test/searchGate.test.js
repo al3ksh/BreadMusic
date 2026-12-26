@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createSearchGate, AT_ONCE, FAILURES, REST_MS } = require('../src/music/autoplay/searchGate');
-const { searchTracks } = require('../src/music/autoplay/sources');
+const { createSearchGate, createSearchMemory, AT_ONCE, FAILURES, REST_MS, MEMORY_MS } = require('../src/music/autoplay/searchGate');
+const { searchTracks, wakeSearches } = require('../src/music/autoplay/sources');
 
 test('a few searches go out at a time, and all of them get their turn', async () => {
   const { run } = createSearchGate();
@@ -49,4 +49,41 @@ test('autoplay stops asking a node that answers with nothing but errors', async 
   const node = { connected: true, search: async () => { asked += 1; return { loadType: 'error', tracks: [], exception: { message: 'Sorry' } }; } };
   for (let index = 0; index < 20; index += 1) assert.deepEqual(await searchTracks(node, `song ${index}`), []);
   assert.equal(asked, FAILURES);
+
+  node.search = async () => ({ loadType: 'search', tracks: [{ encoded: 'a', info: { title: 'A' } }] });
+  assert.deepEqual(await searchTracks(node, 'later'), []);
+  wakeSearches(node);
+  assert.equal((await searchTracks(node, 'later')).length, 1, 'the connection is back, so there is nothing to wait for');
+});
+
+test('the same search is sent once, and nobody gets a track somebody else has changed', async () => {
+  let time = 0;
+  let asked = 0;
+  const mark = Symbol('track');
+  const { recall } = createSearchMemory({ now: () => time });
+  const ask = async () => {
+    asked += 1;
+    const track = { encoded: 'a', info: { title: 'A' }, requester: 'bot' };
+    Object.defineProperty(track, mark, { value: true });
+    return [track];
+  };
+  const [first, second] = await Promise.all([recall('q', 'ann', ask), recall('q', 'ben', ask)]);
+  assert.equal(asked, 1);
+  assert.deepEqual([first[0].requester, second[0].requester], ['ann', 'ben']);
+  first[0].info.title = 'changed';
+  const [third] = await recall('q', null, ask);
+  assert.equal(third.info.title, 'A');
+  assert.equal(third.requester, 'bot');
+  assert.equal(third[mark], true, 'the library still knows it for a track');
+  time += MEMORY_MS;
+  await recall('q', null, ask);
+  assert.equal(asked, 2);
+
+  let empty = 0;
+  const nothing = async () => { empty += 1; return []; };
+  await recall('none', null, nothing);
+  await recall('none', null, nothing);
+  await assert.rejects(recall('bad', null, async () => { throw new Error('no'); }), /no/);
+  assert.equal(empty, 2, 'only answers are remembered');
+  assert.equal((await recall('bad', null, ask)).length, 1);
 });

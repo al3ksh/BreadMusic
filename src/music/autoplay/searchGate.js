@@ -56,7 +56,63 @@ function createSearchGate({ now = Date.now, onRest = (/** @type {number} */ _ms)
     }
   }
 
-  return { run };
+  /** Something was reached another way, so whatever the failures were about is over. */
+  function wake() {
+    restUntil = 0;
+    failed = 0;
+    rest = REST_MS;
+  }
+
+  return { run, wake };
 }
 
-module.exports = { createSearchGate, AT_ONCE, FAILURES, REST_MS, LONGEST_REST_MS };
+/** Skipping through songs asks for the same few searches again and again; the answers do not change that fast. */
+const MEMORY_MS = 30 * MINUTE;
+const REMEMBERED = 200;
+
+/** The library marks its tracks with a hidden property, which a plain copy would lose. */
+const copyTrack = (track, requester) => {
+  /** @type {any} */
+  const copy = Object.defineProperties({}, Object.getOwnPropertyDescriptors(track));
+  if (track.info) copy.info = { ...track.info };
+  if (requester) copy.requester = requester;
+  return copy;
+};
+
+function createSearchMemory({ now = Date.now } = {}) {
+  /** @type {Map<string, { at: number, tracks: any[] }>} */
+  const found = new Map();
+  /** @type {Map<string, Promise<any[]>>} */
+  const asking = new Map();
+
+  /**
+   * Every caller gets copies, so nobody changes a track for the others.
+   * @param {string} query
+   * @param {any} requester
+   * @param {() => Promise<any[]>} ask
+   */
+  async function recall(query, requester, ask) {
+    const known = found.get(query);
+    let tracks = known && now() - known.at < MEMORY_MS ? known.tracks : null;
+    if (!tracks) {
+      if (!asking.has(query)) asking.set(query, ask().finally(() => asking.delete(query)));
+      tracks = await /** @type {Promise<any[]>} */ (asking.get(query));
+      found.delete(query);
+      if (tracks.length) found.set(query, { at: now(), tracks });
+      if (found.size > REMEMBERED) found.delete(found.keys().next().value ?? '');
+    }
+    return tracks.map((track) => copyTrack(track, requester));
+  }
+
+  return { recall };
+}
+
+module.exports = {
+  createSearchMemory,
+  MEMORY_MS,
+  createSearchGate,
+  AT_ONCE,
+  FAILURES,
+  REST_MS,
+  LONGEST_REST_MS,
+};
