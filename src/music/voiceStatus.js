@@ -1,6 +1,7 @@
 // @ts-check
 const { getConfig } = require('../state/guildConfig');
 const { formatTrackLabel } = require('./trackLabels');
+const { ownEmojiText } = require('../emojis');
 
 const statusCache = new Map();
 const guildChannelCache = new Map();
@@ -10,6 +11,16 @@ const pendingStatusRequests = new Map();
 const recentlyClearedChannels = new Map();
 
 const MAX_VISIBLE_STATUS_LENGTH = 100;
+const NOTE = '♪';
+const OWN_PICTURE = /<a?:bread_\w+:\d+>/;
+// Off after Discord turns a status with a picture down.
+let picturesAllowed = true;
+
+/** A picture and the words after it. Only the words are cut, because nobody sees how long the code of a picture is. */
+function withPicture(character, words) {
+  const icon = picturesAllowed ? ownEmojiText(character, NOTE) : NOTE;
+  return `${icon} ${truncate(words, MAX_VISIBLE_STATUS_LENGTH - 2)}`;
+}
 
 async function setVoiceTrackStatus(client, player, track) {
   if (!client?.rest || !player?.voiceChannelId || !track) return false;
@@ -28,7 +39,7 @@ async function setVoiceTrackStatus(client, player, track) {
     player.voiceChannelId,
   );
   const status = originalStatus
-    ? truncate(`${originalStatus} • ♪ Bread`, MAX_VISIBLE_STATUS_LENGTH)
+    ? `${truncate(originalStatus, MAX_VISIBLE_STATUS_LENGTH - ' • ♪ Bread'.length)} • ${withPicture('💿', 'Bread')}`
     : formatVoiceTrackStatus(track);
   const updated = await updateVoiceStatus(client, player.voiceChannelId, status);
   if (updated) guildChannelCache.set(player.guildId, player.voiceChannelId);
@@ -63,9 +74,9 @@ function forgetRecentlyCleared(channelId) {
 function formatVoiceTrackStatus(track) {
   const title = track?.info?.title || track?.localUpload?.fileName || 'Unknown track';
   const onAir = track?.radioStation?.nowPlaying;
-  if (onAir) return truncate(`♪ ${onAir} · ${title}`, MAX_VISIBLE_STATUS_LENGTH);
+  if (onAir) return withPicture('📻', `${onAir} · ${title}`);
   const label = isYouTubeTrack(track) ? title : formatTrackLabel(track);
-  return truncate(`♪ ${label}`, MAX_VISIBLE_STATUS_LENGTH);
+  return withPicture(track?.radioStation ? '📻' : '💿', label);
 }
 
 async function updateVoiceStatus(client, channelId, status) {
@@ -87,6 +98,11 @@ async function updateVoiceStatus(client, channelId, status) {
         );
       }
       return false;
+    }
+
+    if (error?.status === 400 && status && OWN_PICTURE.test(status)) {
+      picturesAllowed = false;
+      return updateVoiceStatus(client, channelId, status.replace(OWN_PICTURE, NOTE));
     }
 
     console.warn(
@@ -177,7 +193,8 @@ function finishStatusRequest(guildId, request, status) {
 function isBreadStatus(status) {
   return typeof status === 'string' && (
     status.includes('♪ Bread') ||
-    status.startsWith('♪ ')
+    status.startsWith('♪ ') ||
+    OWN_PICTURE.test(status)
   );
 }
 

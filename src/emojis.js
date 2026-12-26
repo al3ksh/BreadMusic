@@ -160,6 +160,12 @@ function drawMessage(body) {
   return drawn;
 }
 
+/** One of our pictures as text, for the few places that are not messages. Without the picture it is `otherwise`. */
+function ownEmojiText(character, otherwise) {
+  const emoji = emojiIds.get(nameByCharacter.get(plain(character)) ?? '');
+  return emoji ? markup(emoji) : otherwise;
+}
+
 // Turns the codes in a message read back from Discord into ordinary emojis, for places that show plain text.
 function plainEmojis(value) {
   return String(value).replace(/<a?:bread_(\w+):\d+>/g, (code, name) => characterByName.get(name) ?? '');
@@ -223,6 +229,7 @@ module.exports = {
   ICON_NAMES,
   playerEmoji,
   plainEmojis,
+  ownEmojiText,
   installOwnEmojis,
   syncOwnEmojis,
   PICTURES,
