@@ -7,6 +7,7 @@ const { breadRows, createCanvas, mix } = require('../src/games/pixelArt');
 const { textWidth, write } = require('../src/games/pixelText');
 const { lift, wear } = require('../src/games/afterlifeArt');
 const { rentScenes } = require('./scene-art/rent');
+const { FRAMES, welcomeFrame } = require('./scene-art/welcome');
 
 const CELL = 6;
 const WIDTH = 200;
@@ -527,7 +528,22 @@ async function build(name) {
   return `${name}.png ${(image.length / 1024).toFixed(1)} KB`;
 }
 
+/** The one scene that moves. It is kept as a GIF, which Discord plays by itself. */
+async function buildWelcome() {
+  const frames = await Promise.all(Array.from({ length: FRAMES }, (_, index) => {
+    const c = createCanvas(WIDTH, HEIGHT, INK);
+    welcomeFrame(c, index);
+    const svg = `<svg width="${WIDTH * CELL}" height="${HEIGHT * CELL}" xmlns="http://www.w3.org/2000/svg">${c.svg({ size: CELL })}</svg>`;
+    return sharp(Buffer.from(svg)).png().toBuffer();
+  }));
+  const image = await sharp(frames, { join: { animated: true } })
+    .gif({ loop: 0, delay: Array(FRAMES).fill(80), dither: 0, effort: 10 })
+    .toBuffer();
+  fs.writeFileSync(path.join(__dirname, '../assets/scenes/welcome.gif'), image);
+  return `welcome.gif ${(image.length / 1024).toFixed(1)} KB`;
+}
+
 const wanted = process.argv.slice(2);
-Promise.all((wanted.length ? wanted : Object.keys(scenes)).map(build))
+Promise.all((wanted.length ? wanted : [...Object.keys(scenes), 'welcome']).map((name) => (name === 'welcome' ? buildWelcome() : build(name))))
   .then((lines) => console.log(lines.join('\n')))
   .catch((error) => { console.error(error); process.exitCode = 1; });

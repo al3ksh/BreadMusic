@@ -43,6 +43,7 @@ const { BUTTON_PREFIX: BLACKJACK_BUTTON_PREFIX } = require('./games/blackjack');
 const { BUTTON_PREFIX: ARCADE_BUTTON_PREFIX } = require('./games/arcadeControls');
 const {
   handleAutoplay,
+  isAutoplayEnabled,
   scheduleAutoplayPrefetch,
   clearAutoplayState,
   addToRecentTracks,
@@ -52,6 +53,7 @@ const {
   autoplayEvents,
 } = require('./music/autoplay');
 const { installOwnEmojis, syncOwnEmojis } = require('./emojis');
+const { firstChannel, sendWelcome } = require('./welcome');
 const { flush: flushAutoplayProfiles } = require('./music/autoplay/profileStore');
 const { flush: flushLibrary } = require('./music/library');
 const { flush: flushAutoplayUserTaste } = require('./music/autoplay/userTaste');
@@ -67,6 +69,7 @@ const { attachSongClock } = require('./music/songClock');
 const { createNodeRecovery } = require('./music/nodeRecovery');
 const { createPlaybackRecovery } = require('./music/playbackRecovery');
 const { createPlaybackFallback } = require('./music/playbackFallback');
+const { createOutageRecovery, createProbe } = require('./music/outageRecovery');
 const { getGeminiStatus } = require('./music/autoplayAi');
 const { createMonitor, setMonitor } = require('./monitoring');
 const {
@@ -405,20 +408,13 @@ client.on(Events.InteractionCreate, safeEventHandler('InteractionCreate', async 
 }));
 
 client.on(Events.GuildCreate, safeEventHandler('GuildCreate', async (guild) => {
-  if (isGuildAllowed(config.guildAccess, guild.id)) return;
+  if (isGuildAllowed(config.guildAccess, guild.id)) {
+    await sendWelcome(guild, client);
+    return;
+  }
 
   console.warn(`[GuildAccess] Unauthorized guild joined: ${guild.name} (${guild.id})`);
-  const canSend = (candidate) =>
-    candidate?.isTextBased?.() &&
-    (typeof candidate.isSendable !== 'function' || candidate.isSendable());
-  const channel = canSend(guild.systemChannel)
-    ? guild.systemChannel
-    : guild.channels.cache.find(canSend);
-
-  if (!channel?.send) return;
-  await channel.send({
-    content: buildAccessDeniedMessage(config.guildAccess),
-  }).catch(() => {});
+  await firstChannel(guild)?.send({ content: buildAccessDeniedMessage(config.guildAccess) }).catch(() => {});
 }));
 
 client.on(Events.VoiceStateUpdate, safeEventHandler('VoiceStateUpdate', async (oldState, newState) => {
@@ -500,6 +496,7 @@ const auctions = createAuctionScheduler({
 client.lavalink.on('playerCreate', (player) => capLavalinkVolume(player));
 
 client.lavalink.on('trackStart', safeEventHandler('trackStart', async (player, track) => {
+  outages.handleStart(player);
   radioNowPlaying.watch(player);
   await syncGainStage(player).catch((error) => console.error('Failed to sync gain stage:', error.message));
   resumeAutoplayAfterPlaybackSuccess(player.guildId);
@@ -533,7 +530,8 @@ client.lavalink.on('trackError', safeEventHandler('trackError', async (player, t
     `[TrackError] Guild=${player.guildId} track=${track?.info?.title ?? 'unknown'} severity=${exception?.severity ?? 'unknown'} reason=${exception?.message ?? payload?.error ?? 'unknown'}`,
   );
   monitor.playback.failed(player.guildId, track, exception?.message ?? payload?.error);
-  await recoverPlaybackFailure({ player, track, payload, label: 'TrackError' });
+  await outages.handleFailure({ player, track, payload }, () =>
+    recoverPlaybackFailure({ player, track, payload, label: 'TrackError' }));
 }));
 
 client.lavalink.on('trackStuck', safeEventHandler('trackStuck', async (player, track, payload) => {
@@ -541,18 +539,14 @@ client.lavalink.on('trackStuck', safeEventHandler('trackStuck', async (player, t
     `[TrackStuck] Guild=${player.guildId} track=${track?.info?.title ?? 'unknown'} threshold=${payload?.thresholdMs ?? 'unknown'}`,
   );
   monitor.playback.failed(player.guildId, track, 'the song got stuck');
-  await recoverPlaybackFailure({
-    player,
-    track,
-    label: 'TrackStuck',
-    payload: {
-      ...payload,
-      message: `Track stuck after ${payload?.thresholdMs ?? 'an unknown duration'}ms`,
-    },
-  });
+  const stuck = { ...payload, message: `Track stuck after ${payload?.thresholdMs ?? 'an unknown duration'}ms` };
+  await outages.handleFailure({ player, track, payload: stuck }, () =>
+    recoverPlaybackFailure({ player, track, payload: stuck, label: 'TrackStuck' }));
 }));
 
 client.lavalink.on('queueEnd', safeEventHandler('queueEnd', async (player, track) => {
+  // Its songs are only put aside while the connection is checked.
+  if (outages.handleQueueEnd(player.guildId)) return;
   await savePlayerState(player).catch(() => {});
 
   radioNowPlaying.stop(player.guildId);
@@ -565,12 +559,14 @@ client.lavalink.on('queueEnd', safeEventHandler('queueEnd', async (player, track
     scheduleIdleLeave(player, client);
     await client.musicUI.refresh(player);
     handleVoiceStateUpdate(player, client);
+    if (isAutoplayEnabled(player.guildId)) await outages.handleSilence(player, track);
   }
   broadcastPlayerUpdate(player.guildId);
 }));
 
 client.lavalink.on('playerDestroy', safeEventHandler('playerDestroy', async (player) => {
   listening.forget(player.guildId);
+  outages.forget(player.guildId);
   radioNowPlaying.stop(player.guildId);
   clearEmptyChannelTimer(player.guildId);
   // Players destroyed by a shutdown are restored on start, so their autoplay session is kept.
@@ -653,6 +649,34 @@ const recoverPlaybackFailure = createPlaybackRecovery({
   scheduleIdleLeave: (player) => scheduleIdleLeave(player, client),
   broadcastPlayerUpdate,
   suspendAutoplay: blockAutoplayAfterPlaybackFailure,
+});
+
+const OUTAGE_MESSAGE = 'The connection dropped. The music carries on by itself as soon as it is back.';
+
+const outages = createOutageRecovery({
+  canReach: createProbe(getConnectedNode, { requester: () => client.user }),
+  isPlayerStopping,
+  stays: (guildId) => Boolean(getConfig(guildId).stayInChannel),
+  continueAutoplay: (player, lastTrack) => {
+    resumeAutoplayAfterPlaybackSuccess(player.guildId);
+    return handleAutoplay(player, lastTrack, client);
+  },
+  onOutage: async (player) => {
+    clearIdleTimer(player.guildId);
+    await savePlayerState(player).catch(() => {});
+    broadcastPlayerUpdate(player.guildId);
+    client.emit('breadPlayerNotice', { guildId: player.guildId, message: OUTAGE_MESSAGE, tone: 'warning' });
+    // Discord may be out of reach too, so nothing waits for these.
+    void clearVoiceTrackStatus(client, player).catch(() => {});
+    void client.musicUI.refresh(player).catch(() => {});
+    void client.musicUI.sendAutoplayNotice(player, OUTAGE_MESSAGE).catch(() => {});
+  },
+  onGiveUp: async (player, failed, payload) => {
+    if (failed) void client.musicUI.sendPlaybackError(player, failed, payload).catch(() => {});
+    scheduleIdleLeave(player, client);
+    await client.musicUI.refresh(player);
+    broadcastPlayerUpdate(player.guildId);
+  },
 });
 
 client

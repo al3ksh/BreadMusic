@@ -163,6 +163,7 @@ too, for anyone who catches enough falling bread.
 | **Web dashboard** | Live player and queue, your library, the sound panel, history, uploads, server settings, DJ roles and the economy, updated over SSE. |
 | **Shared control** | Dashboard access levels, a DJ role, vote skip that stays in sync across Discord, the Activity and the web. |
 | **Survives restarts** | Queues, history, settings and taste profiles live in SQLite and come back after a redeploy. |
+| **Waits out an outage** | When the internet drops, the queue is held instead of burnt through, and the music carries on from the same second once the connection is back. |
 
 ---
 
