@@ -6,8 +6,8 @@ const { card, row, text } = require('./cards');
 const { buildDashboardUrl } = require('./dashboard/url');
 const { createMentions } = require('./commands/help');
 
-const PICTURE = path.join(__dirname, '../assets/scenes/welcome.gif');
-const PICTURE_TEXT = 'A street party at night: a slice of toast with headphones behind the decks of a bakery called Bread, five breads, a goose and a raccoon dancing in front';
+const PICTURE = path.join(__dirname, '../assets/welcome.gif');
+const PICTURE_TEXT = 'Bread Music: a slice of toast with a play button for a heart, and notes drifting off along the staff under a night sky';
 
 const mentions = createMentions();
 

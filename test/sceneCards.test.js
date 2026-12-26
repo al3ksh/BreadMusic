@@ -16,7 +16,7 @@ const current = { flags: new MessageFlagsBitField(MessageFlags.IsComponentsV2) }
 
 test('every ready-made picture exists, is wide and light, and gets into the image that runs', async () => {
   const folder = path.join(__dirname, '../assets/scenes');
-  assert.deepEqual(fs.readdirSync(folder).filter((file) => file !== 'welcome.gif').sort(), Object.keys(SCENES).map((name) => `${name}.png`).sort());
+  assert.deepEqual(fs.readdirSync(folder).sort(), Object.keys(SCENES).map((name) => `${name}.png`).sort());
   for (const name of Object.keys(SCENES)) {
     const made = sceneCard(name, [text('Words')]);
     const [{ attachment }] = made.files;

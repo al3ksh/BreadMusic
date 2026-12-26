@@ -56,9 +56,10 @@ test('a server without a place to write, or a refusal from Discord, is no error'
 });
 
 test('the picture moves, repeats for ever and stays light', async () => {
-  const file = path.join(__dirname, '../assets/scenes/welcome.gif');
+  const file = path.join(__dirname, '../assets/welcome.gif');
   const { width, pageHeight, pages, loop } = await sharp(file, { animated: true }).metadata();
-  assert.deepEqual([width, pageHeight, pages, loop], [1200, 504, 16, 0]);
-  assert.ok(fs.statSync(file).size < 500_000);
-  assert.ok(buildWelcome('guild').files.length === 1);
+  assert.deepEqual([width, pageHeight, pages, loop], [900, 419, 30, 0]);
+  assert.ok(fs.statSync(file).size < 3_000_000);
+  assert.equal(path.resolve(buildWelcome('guild').files[0].attachment), path.resolve(file));
+  assert.match(fs.readFileSync(path.join(__dirname, '../Dockerfile'), 'utf8'), /COPY .*assets\/welcome\.gif/);
 });
