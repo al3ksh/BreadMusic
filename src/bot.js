@@ -32,6 +32,7 @@ const { collectTasteHints, createDmPersona, getDmPersonaStatus, getVoiceContext 
 const { DM_RECOMMEND_PREFIX, handleDmRecommendButton } = require('./utils/dmRecommendQueue');
 const { createPresenceRotation } = require('./utils/presenceRotation');
 const { PRESENCE } = require('./utils/presenceLines');
+const { createMessageTidy } = require('./utils/messageTidy');
 const { QUEUE_BUTTON_PREFIX } = require('./music/queueFormatter');
 const { applyPreferredSource } = require('./music/searchUtils');
 const { createSuggestions } = require('./music/suggestions');
@@ -246,6 +247,7 @@ client.once(Events.ClientReady, safeEventHandler('ClientReady', async (readyClie
   });
 
   recaps.run();
+  messageTidy.run();
   townPapers.run();
   auctions.run();
 
@@ -397,6 +399,8 @@ client.on(Events.InteractionCreate, safeEventHandler('InteractionCreate', async 
     }
   } catch (error) {
     await handleInteractionError(interaction, error);
+  } finally {
+    messageTidy.touch(interaction);
   }
 }));
 
@@ -471,6 +475,8 @@ const listening = createListening({
 listening.run();
 pruneHistory();
 setInterval(pruneHistory, 24 * 60 * 60 * 1000).unref();
+
+const messageTidy = createMessageTidy({ rest: client.rest });
 
 const recaps = createRecapScheduler({
   client,
@@ -825,6 +831,7 @@ async function gracefulShutdown(signal) {
   radioNowPlaying.stopAll();
   listening.stop();
   recaps.stop();
+  messageTidy.stop();
   townPapers.stop();
   auctions.stop();
   monitor.stop();

@@ -410,6 +410,9 @@ export function DashboardSettings({ guildId, onOpenSetup }: { guildId: string; o
       </Section>
 
       <Section title="Posts in Discord">
+        <Row label="Clean Up Old Answers" desc="Answers and finished games disappear a few minutes after the last click. The player, big wins, heists and auctions stay">
+          <ToggleSwitch label="Clean Up Old Answers" checked={config.tidyMessages !== false} onChange={(v) => setConfig({ ...config, tidyMessages: v })} />
+        </Row>
         <Row label="Player Text Channel" desc="Where the message with the current song and its buttons goes">
           <Select
             ariaLabel="Player Text Channel"

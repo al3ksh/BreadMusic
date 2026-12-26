@@ -90,6 +90,8 @@ export interface GuildConfig {
   fairQueue: boolean;
   maxQueuedPerUser: number;
   heistMole: boolean;
+  /** Missing when the API is older than the setting. */
+  tidyMessages?: boolean;
   recapChannelId: string | null;
   recapChannelName: string | null;
   /** Missing when the API is older than the setting. */

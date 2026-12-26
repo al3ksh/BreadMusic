@@ -6,7 +6,7 @@ const startingConfig = {
   maxVolume: 100, defaultVolume: 50, autoplay: false, persistentQueue: false, preferredSource: null,
   playerTextChannelId: null, playerTextChannelName: null, stayInChannel: false, afkTimeout: 150_000,
   twentyFourSevenChannelId: null, twentyFourSevenChannelName: null, voiceChannelStatus: false, fairQueue: false, maxQueuedPerUser: 0,
-  heistMole: false, recapChannelId: null, recapChannelName: null, townChannelId: null, townChannelName: null,
+  heistMole: false, tidyMessages: true, recapChannelId: null, recapChannelName: null, townChannelId: null, townChannelName: null,
 };
 
 /** The mocked dashboard, with roles, channels and settings which stay changed once saved. */

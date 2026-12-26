@@ -5,6 +5,7 @@ const { playerEmoji } = require('../../emojis');
 const { getRent, PAY } = require('../../games/rent');
 const { HANDS, HELPERS } = require('../../games/rentHelpers');
 const { SCENES, sceneCard } = require('../../games/sceneCard');
+const { keepMessage } = require('../../utils/messageTidy');
 const { withNotice } = require('../../utils/notice');
 
 const PREFIX = 'rent:';
@@ -165,6 +166,7 @@ const createRentCommands = (context) => {
           else await interaction.deferUpdate();
           return;
         }
+        if (result.survived) keepMessage(interaction);
         const next = show(ownerId, result, interaction.message);
         try {
           await interaction.update({ ...clearing(interaction.message), ...next });

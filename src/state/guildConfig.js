@@ -23,6 +23,7 @@ const { CommandError } = require('../utils/commandError');
  * @property {boolean} fairQueue
  * @property {number} maxQueuedPerUser
  * @property {boolean} heistMole
+ * @property {boolean} tidyMessages
  * @property {string | null} recapChannelId
  * @property {string | null} townChannelId
  */
@@ -53,6 +54,8 @@ const DEFAULT_CONFIG = {
   maxQueuedPerUser: 0,
   // In a /heist of three or more, one person may secretly be working for the bank.
   heistMole: false,
+  // Answers and finished games are deleted a few minutes after the last press on them.
+  tidyMessages: true,
   // Where the monthly recap card is posted; null keeps it off.
   recapChannelId: null,
   // Where the daily paper about the town's games is posted; null keeps it off.
@@ -184,6 +187,7 @@ function formatConfig(config) {
     `fairQueue: ${config.fairQueue ? 'yes' : 'no'}`,
     `maxQueuedPerUser: ${config.maxQueuedPerUser ? config.maxQueuedPerUser : 'no limit'}`,
     `heistMole: ${config.heistMole ? 'yes' : 'no'}`,
+    `tidyMessages: ${config.tidyMessages ? 'yes' : 'no'}`,
     `stayInChannel (24/7): ${config.stayInChannel ? 'yes' : 'no'}`,
     `afkTimeout: ${(config.afkTimeout / 60000).toFixed(1)} min`,
     `persistentQueue: ${config.persistentQueue ? 'yes' : 'no'}`,

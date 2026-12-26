@@ -26,6 +26,7 @@ const {
 } = require('./arcadeControls');
 const { recordArcadeGame } = require('./arcadeStats');
 const { withNotice } = require('../utils/notice');
+const { keepBigWin } = require('../utils/messageTidy');
 const {
   RPS_CHOICES,
   createChallenge,
@@ -109,6 +110,7 @@ async function handleBlackjackButton(interaction) {
   }
 
   const canDouble = updatedGame.player && updatedGame.player.length === 2 && !updatedGame.finished && updatedGame.bet > 0 && hasBalance(userId, updatedGame.bet);
+  if (updatedGame.finished) keepBigWin(interaction, updatedGame.bet, updatedGame.winnings);
   const message = await buildBlackjackMessage(interaction.user, updatedGame, canDouble);
 
   await interaction.editReply({ ...message, attachments: [] }).catch(() => {});
@@ -183,6 +185,7 @@ async function handleArcadeReplayButton(interaction) {
     bet: replay.bet,
     payout: result.winnings,
   });
+  keepBigWin(interaction, replay.bet, result.winnings);
   await interaction.editReply({
     ...message,
     attachments: [],

@@ -70,6 +70,9 @@ const createConfigCommands = (context) => {
           .addBooleanOption((option) =>
             option.setName('heist_mole').setDescription('Let one person in a /heist secretly work for the bank?'),
           )
+          .addBooleanOption((option) =>
+            option.setName('tidy_messages').setDescription('Delete answers and finished games a few minutes after the last click?'),
+          )
           .addIntegerOption((option) =>
             option
               .setName('max_queued_per_user')
@@ -187,6 +190,8 @@ const createConfigCommands = (context) => {
       if (fairQueue !== null) updates.fairQueue = fairQueue;
       const heistMole = interaction.options.getBoolean('heist_mole');
       if (heistMole !== null) updates.heistMole = heistMole;
+      const tidyMessages = interaction.options.getBoolean('tidy_messages');
+      if (tidyMessages !== null) updates.tidyMessages = tidyMessages;
       const maxQueued = interaction.options.getInteger('max_queued_per_user');
       if (maxQueued !== null) updates.maxQueuedPerUser = maxQueued;
       const recapChannel = interaction.options.getChannel('recap_channel');

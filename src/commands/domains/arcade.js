@@ -2,6 +2,7 @@
 const { betOption, readBet, suggestBet, shortOfBread, opponentShortOfBread } = require('../../games/bets');
 const { SLOTS_MAX_BET } = require('../../games/arcadeOdds');
 const { withNotice } = require('../../utils/notice');
+const { keepBigWin } = require('../../utils/messageTidy');
 
 function arcadeOutcome(result) {
   return result === 'win' ? 'win' : result === 'draw' ? 'draw' : 'loss';
@@ -62,6 +63,7 @@ const createArcadeCommands = (context) => {
         payout: result.winnings,
       });
       await interaction.deferReply();
+      keepBigWin(interaction, bet, result.winnings);
       try {
         const message = await buildSlotsMessage(
           interaction.user.username,
@@ -125,6 +127,7 @@ const createArcadeCommands = (context) => {
         payout: result.winnings,
       });
       await interaction.deferReply();
+      keepBigWin(interaction, bet, result.winnings);
       try {
         const message = await buildRouletteMessage(
           interaction.user.username,
@@ -192,6 +195,7 @@ const createArcadeCommands = (context) => {
         payout: result.winnings,
       });
       await interaction.deferReply();
+      keepBigWin(interaction, bet, result.winnings);
       try {
         const message = await buildCoinflipMessage(
           interaction.user.username,
