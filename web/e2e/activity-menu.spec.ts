@@ -22,6 +22,7 @@ async function openActivity(page: Page, initial: Track | null = track('one', 'Fi
     library: [] as { path: string; body: Record<string, unknown> }[],
     saved: {} as Record<string, { likedKey: string | null; playlists: string[] }>,
     artworkDelay: 0,
+    page: null as ((at: number) => object) | null,
     push: () => {},
   };
   const status = () => ({
@@ -101,7 +102,7 @@ async function openActivity(page: Page, initial: Track | null = track('one', 'Fi
   const push = async () => {
     const frame = page.frames().find((entry) => entry.url().includes('/activity?'))!;
     await frame.waitForFunction(() => '__push' in window);
-    await frame.evaluate((data) => (window as unknown as { __push: (data: string) => void }).__push(data), JSON.stringify({ status: status(), queue: queue() }));
+    await frame.evaluate((data) => (window as unknown as { __push: (data: string) => void }).__push(data), JSON.stringify({ status: status(), queue: state.page ? state.page(0) : queue() }));
   };
   return { activity, state, push };
 }
@@ -147,6 +148,115 @@ test('a right click on a queued track plays it, moves it up or saves it', async 
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await expect(panel).toBeVisible();
+});
+
+test('the menu fades out before it goes, and the next one does not wait for that', async ({ page }) => {
+  const { activity } = await openActivity(page);
+  await activity.getByRole('button', { name: /^Queue/ }).first().click();
+  const panel = activity.getByRole('complementary', { name: 'queue panel' });
+  const row = (name: string) => panel.locator('.activity-queue-row', { hasText: name });
+  const menu = activity.getByRole('menu');
+  await row('Third song').click({ button: 'right' });
+  await expect(menu).toBeVisible();
+
+  // Followed in the page: the way out is over before a test could ask about it.
+  const way = await menu.evaluate((element) => new Promise<{ name: string; faded: boolean; clickable: boolean; opacity: number }>((resolve) => {
+    const seen = { name: '', faded: false, clickable: true, opacity: 1 };
+    const look = () => {
+      if (!element.isConnected) return resolve(seen);
+      if (element.classList.contains('is-closing')) {
+        const style = getComputedStyle(element);
+        const opacity = Number(style.opacity);
+        seen.name = style.animationName;
+        seen.clickable = style.pointerEvents !== 'none';
+        if (opacity > 0 && opacity < 1) seen.faded = true;
+        seen.opacity = opacity;
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+    element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  }));
+  expect(way).toMatchObject({ name: 'activity-menu-out', faded: true, clickable: false });
+  expect(way.opacity).toBeLessThan(0.2);
+
+  await row('Third song').click({ button: 'right' });
+  await expect(menu).toBeFocused();
+  await page.keyboard.press('Escape');
+  await row('Second song').click({ button: 'right' });
+  await expect(activity.getByRole('menu', { name: 'Options for Second song' })).toBeFocused();
+  await page.waitForTimeout(400);
+  await expect(activity.locator('.activity-menu')).toHaveCount(1);
+});
+
+test('a long queue stays where it was scrolled when a track moves up, goes away or the song changes', async ({ page }) => {
+  const { activity, state, push } = await openActivity(page);
+  const PAGE = 25;
+  state.queue = Array.from({ length: 90 }, (_, index) => track(`long-${index}`, `Song ${String(index).padStart(2, '0')}`));
+  const revision = () => state.queue.map((entry) => entry.uri).join();
+  const queuePage = (at: number) => ({
+    current: state.current, tracks: state.queue.slice(at * PAGE, (at + 1) * PAGE), total: state.queue.length,
+    page: at, totalPages: Math.ceil(state.queue.length / PAGE), revision: revision(),
+  });
+  await page.route('**/queue?page=*', async (route) => {
+    await new Promise((resolve) => { setTimeout(resolve, 150); });
+    return json(route, queuePage(Number(new URL(route.request().url()).searchParams.get('page'))));
+  });
+  state.page = queuePage;
+  await push();
+  await activity.getByRole('button', { name: /^Queue/ }).first().click();
+  const panel = activity.getByRole('complementary', { name: 'queue panel' });
+  const rows = panel.locator('.activity-queue-row');
+  for (const count of [50, 75]) {
+    await panel.getByRole('button', { name: /^Load more/ }).click();
+    await expect(rows).toHaveCount(count);
+  }
+  const body = panel.locator('.activity-drawer-body');
+  const row = (name: string) => panel.locator('.activity-queue-row', { hasText: name });
+  await body.evaluate((element) => { element.scrollTop = element.querySelectorAll<HTMLElement>('.activity-queue-row')[55].offsetTop; });
+  const scrolled = () => body.evaluate((element) => element.scrollTop);
+  // The lowest it gets while the change comes in, and not only where it ends up.
+  const lowest = async (change: () => Promise<unknown>) => {
+    await body.evaluate((element) => {
+      const seen = { low: element.scrollTop, on: true };
+      (window as unknown as { __seen: typeof seen }).__seen = seen;
+      const look = () => { seen.low = Math.min(seen.low, element.scrollTop); if (seen.on) requestAnimationFrame(look); };
+      look();
+    });
+    await change();
+    await push();
+    await page.waitForTimeout(900);
+    await expect(rows).toHaveCount(75);
+    return body.evaluate(() => { const { __seen: seen } = window as unknown as { __seen: { low: number; on: boolean } }; seen.on = false; return seen.low; });
+  };
+  const height = await row('Song 58').evaluate((element) => element.getBoundingClientRect().height);
+  const near = height * 2.5;
+
+  // The first visible one is the row a browser likes to follow when it moves.
+  const first = await body.evaluate((element) => {
+    const top = element.getBoundingClientRect().top;
+    return [...element.querySelectorAll('.activity-queue-row')].find((entry) => entry.getBoundingClientRect().bottom > top + 4)!.querySelector('strong')!.textContent!;
+  });
+  for (const name of ['Song 60', first]) {
+    // Opened first: getting to the row may scroll the list a little, like a person would.
+    await row(name).click({ button: 'right' });
+    const before = await scrolled();
+    const low = await lowest(async () => {
+      await activity.getByRole('menuitem', { name: 'Play next' }).click();
+      const at = state.queue.findIndex((entry) => entry.title === name);
+      state.queue = [state.queue[at], ...state.queue.filter((_, index) => index !== at)];
+    });
+    expect(low).toBeGreaterThan(before - near);
+    expect(Math.abs(await scrolled() - before)).toBeLessThan(near);
+    await expect(rows.first()).toContainText(name);
+  }
+
+  // The next song starts.
+  const before = await scrolled();
+  const low = await lowest(async () => { state.current = state.queue[0]; state.queue = state.queue.slice(1); });
+  expect(low).toBeGreaterThan(before - near);
+  await expect(rows.first()).toContainText('Song 60');
+  await expect(rows.nth(74).locator('.activity-queue-index')).toHaveText('75');
 });
 
 test('a track that is saved already says so in its menu', async ({ page }) => {

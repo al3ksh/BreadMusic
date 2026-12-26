@@ -40,7 +40,7 @@ export type ActivityMenuContent = {
 
 type Saved = { likedKey: string | null; playlists: string[] };
 type Build = () => ActivityMenuContent;
-type OpenMenu = ActivityMenuContent & { id: number; x: number; y: number; edge?: number };
+type OpenMenu = ActivityMenuContent & { id: number; x: number; y: number; edge?: number; closing?: boolean };
 
 type MenuApi = {
   /** Right click, the menu key or a long press opens the menu. */
@@ -66,6 +66,8 @@ type MenuOptions = {
 
 const LONG_PRESS_MS = 450;
 const MARGIN = 8;
+/** The slower way out in the styles, the one for touch, and a few frames for a late start. */
+const CLOSE_MS = 210;
 
 const MenuContext = createContext<MenuApi | null>(null);
 export const ActivityMenuProvider = MenuContext.Provider;
@@ -110,7 +112,15 @@ export function useActivityMenuHost({ request, onLibraryChange, openLink, notify
     ids.current += 1;
     setOpen({ ...build(), id: ids.current, x, y, edge });
   }, []);
-  const close = useCallback(() => setOpen(null), []);
+  const close = useCallback(() => setOpen((menu) => (menu && !menu.closing ? { ...menu, closing: true } : menu)), []);
+
+  // Stays for its way out. Another menu opened in the meantime takes its place at once.
+  const closingId = open?.closing ? open.id : 0;
+  useEffect(() => {
+    if (!closingId) return undefined;
+    const timer = window.setTimeout(() => setOpen((menu) => (menu?.id === closingId ? null : menu)), CLOSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [closingId]);
 
   const cancelPress = useCallback(() => window.clearTimeout(press.current.timer), []);
   useEffect(() => cancelPress, [cancelPress]);
@@ -199,7 +209,8 @@ function MenuLayer({ menu, close, request, onLibraryChange, notify }: Omit<MenuO
   const ref = useRef<HTMLDivElement | null>(null);
   const [playlistsFor, setPlaylistsFor] = useState(menu.playlistsFor ?? '');
   const [asked, setAsked] = useState('');
-  const [spot, setSpot] = useState<{ left: number; top: number; up: boolean } | null>(null);
+  const [spot, setSpot] = useState<{ left: number; top: number; transformOrigin: string } | null>(null);
+  const closing = Boolean(menu.closing);
   const [saved, setSaved] = useState<Saved | null>(null);
   const plain = menu.groups.map((group) => group.filter((item): item is ActivityMenuItem => Boolean(item))).filter((group) => group.length);
   const asksFor = playlistsFor || plain.flat().find((item) => item.likeFor || item.playlistsFor);
@@ -239,12 +250,12 @@ function MenuLayer({ menu, close, request, onLibraryChange, notify }: Omit<MenuO
     const place = () => {
       const { offsetWidth: width, offsetHeight: height } = element;
       const left = menu.edge === undefined && menu.x + width + MARGIN <= window.innerWidth ? menu.x : menu.x - width;
-      const up = menu.y + height + MARGIN > window.innerHeight;
-      setSpot({
+      const at = {
         left: Math.max(MARGIN, Math.min(left, window.innerWidth - width - MARGIN)),
         top: Math.max(MARGIN, Math.min(menu.y, window.innerHeight - height - MARGIN)),
-        up,
-      });
+      };
+      // It grows out of the finger or the pointer, wherever that is along its edge.
+      setSpot({ ...at, transformOrigin: `${menu.x - at.left}px ${menu.y - at.top}px` });
     };
     place();
     const observer = new ResizeObserver(place);
@@ -257,19 +268,22 @@ function MenuLayer({ menu, close, request, onLibraryChange, notify }: Omit<MenuO
   }, [menu]);
 
   // Focus moves into the menu once it is placed (it is hidden before that) and goes back to where it was.
-  const placed = spot !== null;
+  const active = spot !== null && !closing;
   useEffect(() => {
-    if (!placed) return undefined;
+    if (!active) return undefined;
     const before = document.activeElement;
-    ref.current?.focus({ preventScroll: true });
+    const element = ref.current;
+    element?.focus({ preventScroll: true });
     return () => {
       // Unless what was picked opened a field that has the focus now, like renaming.
-      const free = !document.activeElement || document.activeElement === document.body;
+      const now = document.activeElement;
+      const free = !now || now === document.body || element?.contains(now);
       if (free && before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
     };
-  }, [placed]);
+  }, [active]);
 
   useEffect(() => {
+    if (closing) return undefined;
     const inside = (event: Event) => ref.current?.contains(event.target as Node);
     const press = (event: globalThis.PointerEvent) => {
       if (inside(event)) return;
@@ -290,7 +304,7 @@ function MenuLayer({ menu, close, request, onLibraryChange, notify }: Omit<MenuO
       window.removeEventListener('resize', resize);
       window.removeEventListener('blur', close);
     };
-  }, [close]);
+  }, [close, closing]);
 
   const select = (item: ActivityMenuItem) => {
     if (item.playlistsFor) {
@@ -346,11 +360,12 @@ function MenuLayer({ menu, close, request, onLibraryChange, notify }: Omit<MenuO
   return (
     <div
       ref={ref}
-      className={`activity-menu${spot?.up ? ' is-up' : ''}`}
+      className={`activity-menu${closing ? ' is-closing' : ''}`}
+      inert={closing}
       role="menu"
       aria-label={playlistsFor ? 'Add to playlist' : `Options for ${menu.title}`}
       tabIndex={-1}
-      style={spot ? { left: spot.left, top: spot.top } : { left: 0, top: 0, visibility: 'hidden' }}
+      style={spot ?? { left: 0, top: 0, visibility: 'hidden' }}
       onKeyDown={handleKey}
       onPointerDown={quiet}
       onClick={quiet}

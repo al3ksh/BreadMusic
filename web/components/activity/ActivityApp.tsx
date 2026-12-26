@@ -210,6 +210,35 @@ const EMPTY_STATUS: PlayerStatus = {
   sessionHistory: [],
 };
 
+/**
+ * An update brings only the first page. The rows below it that were loaded before stay under it
+ * until they are read again, so the list keeps its length and whoever scrolled down stays there.
+ */
+function withLoadedTail(current: QueueSnapshot | null, incoming: QueueSnapshot): QueueSnapshot {
+  const page = incoming.tracks;
+  if (!current || !page.length || current.tracks.length <= page.length) return incoming;
+  const last = page[page.length - 1].uri;
+  let cut = page.length;
+  let distance = Infinity;
+  current.tracks.forEach((track, index) => {
+    const away = Math.abs(index + 1 - page.length);
+    if (track.uri === last && away < distance) {
+      cut = index + 1;
+      distance = away;
+    }
+  });
+  // A track that moved up from further down is on the page now, so its old row goes.
+  const movedUp = new Map<string | null | undefined, number>();
+  for (const { uri } of page) movedUp.set(uri, (movedUp.get(uri) ?? 0) + 1);
+  for (const { uri } of current.tracks.slice(0, cut)) movedUp.set(uri, (movedUp.get(uri) ?? 0) - 1);
+  const tail = current.tracks.slice(cut).filter(({ uri }) => {
+    const left = movedUp.get(uri) ?? 0;
+    if (left > 0) movedUp.set(uri, left - 1);
+    return left <= 0;
+  });
+  return { ...incoming, tracks: [...page, ...tail].slice(0, Math.min(incoming.total, current.tracks.length)) };
+}
+
 function formatMs(ms: number) {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
   const minutes = Math.floor(totalSeconds / 60);
@@ -289,7 +318,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   const queueRevisionRef = useRef('empty');
   const queueRestoreIdRef = useRef(0);
   const [queueLoadingMore, setQueueLoadingMore] = useState(false);
-  const [queueRestore, setQueueRestore] = useState<{ id: number; revision: string; throughPage: number } | null>(null);
+  const [queueRestore, setQueueRestore] = useState<{ id: number; revision: string; throughPage: number; firstPage: number } | null>(null);
   // Kept out of state: it moves twice a second, and only a bar and a clock have to follow.
   const [songTime] = useState(createSongTime);
   const setPosition = songTime.set;
@@ -446,15 +475,16 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
         });
       } else if (incomingQueue.page === 0 && sameRevision && desiredPage > 0) {
         // A restore is already rebuilding the requested pages for this revision.
-        setQueue(incomingQueue);
+        setQueue((current) => withLoadedTail(current, incomingQueue));
       } else if (incomingQueue.page === 0 && !sameRevision && desiredPage > 0) {
         queueLoadedPageRef.current = 0;
         queueDesiredPageRef.current = desiredPage;
-        setQueue(incomingQueue);
+        setQueue((current) => withLoadedTail(current, incomingQueue));
         setQueueRestore({
           id: ++queueRestoreIdRef.current,
           revision: incomingQueue.revision,
           throughPage: desiredPage,
+          firstPage: incomingQueue.tracks.length,
         });
       } else {
         queueLoadedPageRef.current = incomingQueue.page;
@@ -493,6 +523,8 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
       } catch (error) {
         if (cancelled || restore.id !== queueRestoreIdRef.current) return;
         setQueueRestore(null);
+        // The tail was only a guess. Load more continues from the page that is certain.
+        setQueue((current) => current && { ...current, tracks: current.tracks.slice(0, restore.firstPage) });
         notify(error instanceof Error ? error.message : 'Could not restore loaded queue tracks', 'error');
       }
     }
@@ -1625,8 +1657,10 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
   // before the queue update arrives over the event stream.
   const handleQueueRemove = useCallback(async (index: number) => {
     if (!canDj) return;
+    const revision = queueRevisionRef.current;
     const removed = await playerAction('remove', { start: index });
-    if (!removed) return;
+    // The new list can be here before the answer, and then this row is another track already.
+    if (!removed || queueRevisionRef.current !== revision) return;
     setQueue((current) => current && {
       ...current,
       tracks: current.tracks.filter((_, trackIndex) => trackIndex !== index),

@@ -5187,14 +5187,35 @@ html.activity-vt::view-transition-new(root) {
   font-size: 13px;
   user-select: none;
   -webkit-touch-callout: none;
-  animation: activity-menu-in 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: activity-menu-in 170ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
 
-.activity-menu.is-up { --menu-from: 6px; }
+.activity-menu.is-closing {
+  opacity: 0;
+  pointer-events: none;
+  animation: activity-menu-out 130ms ease-in both;
+}
+
+/* A finger covers part of it and a phone drops the first frames, so there it takes a bit longer.
+   CLOSE_MS in ActivityMenu.tsx has to outlast the way out. */
+@media (pointer: coarse) {
+  .activity-menu { --menu-scale: 0.88; animation-duration: 240ms; }
+  .activity-menu.is-closing { animation-duration: 160ms; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activity-menu,
+  .activity-menu.is-closing { animation: none; }
+}
 
 @keyframes activity-menu-in {
-  from { opacity: 0; transform: translateY(var(--menu-from, -6px)) scale(0.98); }
+  from { opacity: 0; transform: scale(var(--menu-scale, 0.94)); }
   to { opacity: 1; transform: none; }
+}
+
+@keyframes activity-menu-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(0.96); }
 }
 
 .activity-menu-title {
