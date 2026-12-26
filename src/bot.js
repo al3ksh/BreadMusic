@@ -4,7 +4,6 @@ const {
   Collection,
   GatewayIntentBits,
   Events,
-  ActivityType,
   MessageFlags,
   Options,
   Partials,
@@ -32,6 +31,7 @@ const { createDmResponder } = require('./utils/dmResponder');
 const { collectTasteHints, createDmPersona, getDmPersonaStatus, getVoiceContext } = require('./utils/dmPersona');
 const { DM_RECOMMEND_PREFIX, handleDmRecommendButton } = require('./utils/dmRecommendQueue');
 const { createPresenceRotation } = require('./utils/presenceRotation');
+const { PRESENCE } = require('./utils/presenceLines');
 const { QUEUE_BUTTON_PREFIX } = require('./music/queueFormatter');
 const { applyPreferredSource } = require('./music/searchUtils');
 const { createSuggestions } = require('./music/suggestions');
@@ -141,126 +141,10 @@ const handleDirectMessage = createDmResponder({
   getVoiceContext: (userId) => getVoiceContext(client, userId),
 });
 
-const activityRotation = [
-  { type: ActivityType.Listening, name: "/play • your requests" },
-  { type: ActivityType.Watching,  name: "/play • soundcheck" },
-  { type: ActivityType.Playing,   name: "/play • beats" },
-
-  { type: ActivityType.Watching,  name: "/help • all commands" },
-  { type: ActivityType.Listening, name: "/play • your excuses" },
-  { type: ActivityType.Playing,   name: "/play • pretending to be a DJ" },
-  { type: ActivityType.Watching,  name: "/play • the queue that never ends" },
-  { type: ActivityType.Playing,   name: "/dashboard • live controls" },
-
-  { type: ActivityType.Listening, name: "/play • memes being uploaded" },
-  { type: ActivityType.Watching,  name: "/dashboard • live player" },
-  { type: ActivityType.Playing,   name: "/play • teaching cats to DJ" },
-  { type: ActivityType.Watching,  name: "/play • debugging in production" },
-  { type: ActivityType.Listening, name: "/help • need a hand?" },
-  { type: ActivityType.Watching,  name: "/dashboard • your queue" },
-
-  { type: ActivityType.Listening, name: "/play • buffering... forever" },
-  { type: ActivityType.Playing,   name: "/help • no manual required" },
-  { type: ActivityType.Watching,  name: "/dashboard • take the wheel" },
-  { type: ActivityType.Listening, name: "/help • commands, no ceremony" },
-  { type: ActivityType.Playing,   name: "/play • finding your next song" },
-
-  { type: ActivityType.Playing,   name: "/play • no skips, only consequences" },
-  { type: ActivityType.Listening, name: "/play • autoplay has opinions" },
-  { type: ActivityType.Playing,   name: "/play • pressing play emotionally" },
-  { type: ActivityType.Watching,  name: "/play • queueing your character arc" },
-  { type: ActivityType.Listening, name: "/play • source? trust me" },
-  { type: ActivityType.Watching,  name: "/play • seekable in theory" },
-  { type: ActivityType.Playing,   name: "/play • the vibe is buffering" },
-  { type: ActivityType.Listening, name: "/play • skip responsibly" },
-  { type: ActivityType.Playing,   name: "/play • playlist? say less" },
-  { type: ActivityType.Watching,  name: "/play • one more song" },
-  { type: ActivityType.Playing,   name: "/play • skip button speedrun any%" },
-  { type: ActivityType.Listening, name: "/play • your DJ arc begins" },
-  { type: ActivityType.Watching,  name: "/play • the queue grows stronger" },
-  { type: ActivityType.Playing,   name: "/play • certified banger incoming" },
-  { type: ActivityType.Listening, name: "/play • shazam could never" },
-  { type: ActivityType.Watching,  name: "/play • volume at illegal levels" },
-  { type: ActivityType.Playing,   name: "/play • bass drop liability" },
-  { type: ActivityType.Listening, name: "/play • the algorithm fears us" },
-
-  { type: ActivityType.Playing,   name: "Activity • shared aux unlocked" },
-  { type: ActivityType.Watching,  name: "Activity • the queue has witnesses" },
-  { type: ActivityType.Listening, name: "Activity • buttons with consequences" },
-  { type: ActivityType.Playing,   name: "Activity • the aux cord is public" },
-  { type: ActivityType.Watching,  name: "Activity • one queue, many DJs" },
-  { type: ActivityType.Listening, name: "Activity • music, but social" },
-  { type: ActivityType.Playing,   name: "Activity • no DJ degree required" },
-  { type: ActivityType.Watching,  name: "Activity • click play, blame the DJ" },
-  { type: ActivityType.Listening, name: "Activity • synced with the chaos" },
-  { type: ActivityType.Playing,   name: "Activity • server-wide soundcheck" },
-  { type: ActivityType.Watching,  name: "Activity • queueing together" },
-  { type: ActivityType.Listening, name: "Activity • music with witnesses" },
-  { type: ActivityType.Playing,   name: "Activity • the aux is a shared burden" },
-  { type: ActivityType.Listening, name: "Activity • eavesdropping on the vibe" },
-  { type: ActivityType.Watching,  name: "Activity • DJing without leaving spawn" },
-  { type: ActivityType.Playing,   name: "Activity • your playlist's villain arc" },
-  { type: ActivityType.Listening, name: "Activity • group project, but fun" },
-  { type: ActivityType.Watching,  name: "Activity • 24/7, no bathroom breaks" },
-  { type: ActivityType.Playing,   name: "Activity • touch grass, keep the queue" },
-
-  { type: ActivityType.Listening, name: "/dashboard • controlling the chaos" },
-  { type: ActivityType.Playing,   name: "/dashboard • queue management simulator" },
-  { type: ActivityType.Watching,  name: "/dashboard • live controls, questionable decisions" },
-  { type: ActivityType.Listening, name: "/dashboard • control issues, resolved" },
-  { type: ActivityType.Playing,   name: "/dashboard • knobs without the booth" },
-  { type: ActivityType.Watching,  name: "/dashboard • browser-based DJ decisions" },
-  { type: ActivityType.Watching,  name: "/dashboard • DJ powers from the couch" },
-  { type: ActivityType.Playing,   name: "/dashboard • drag, drop and pray" },
-  { type: ActivityType.Listening, name: "/dashboard • faders without a desk" },
-  { type: ActivityType.Watching,  name: "/dashboard • your queue, but fancy" },
-  { type: ActivityType.Playing,   name: "/dashboard • remote control energy" },
-
-  { type: ActivityType.Playing,   name: "/lyrics • karaoke without the rent" },
-  { type: ActivityType.Watching,  name: "/lyrics • words pending" },
-  { type: ActivityType.Listening, name: "/lyrics • singing is optional" },
-  { type: ActivityType.Playing,   name: "/lyrics • reading between the beats" },
-  { type: ActivityType.Watching,  name: "/lyrics • subtitles for your shower concert" },
-  { type: ActivityType.Listening, name: "/lyrics • vocals not included" },
-  { type: ActivityType.Playing,   name: "/lyrics • words before the beat drops" },
-  { type: ActivityType.Watching,  name: "/lyrics • mishear in HD" },
-  { type: ActivityType.Listening, name: "/lyrics • words at 0.5x speed" },
-  { type: ActivityType.Playing,   name: "/lyrics • duet with the ceiling" },
-  { type: ActivityType.Watching,  name: "/lyrics • sing like nobody's watching" },
-
-  { type: ActivityType.Playing,   name: "/help • ask nicely" },
-  { type: ActivityType.Listening, name: "/help • professionally confused" },
-  { type: ActivityType.Watching,  name: "/help • answers sold separately" },
-  { type: ActivityType.Playing,   name: "/help • plot twist: documentation" },
-  { type: ActivityType.Playing,   name: "/help • the manual speedrun" },
-  { type: ActivityType.Listening, name: "/help • answers within seconds" },
-  { type: ActivityType.Watching,  name: "/help • google, but friendlier" },
-  { type: ActivityType.Watching,  name: "/stats • keeping receipts" },
-  { type: ActivityType.Listening, name: "/stats • counting the damage" },
-  { type: ActivityType.Watching,  name: "/stats • playback paperwork" },
-  { type: ActivityType.Playing,   name: "/stats • your listening alibi" },
-  { type: ActivityType.Listening, name: "/stats • numbers with rhythm" },
-  { type: ActivityType.Watching,  name: "/stats • evidence of one more song" },
-  { type: ActivityType.Playing,   name: "/stats • quantifying the vibe" },
-  { type: ActivityType.Watching,  name: "/stats • your villain origin story" },
-  { type: ActivityType.Playing,   name: "/stats • damage report ready" },
-  { type: ActivityType.Listening, name: "/stats • the receipts are audited" },
-  { type: ActivityType.Watching,  name: "/stats • graphs go brrr" },
-  { type: ActivityType.Playing,   name: "/stats • wrapped before wrapped" },
-];
-
 let activityIntervalId;
 
 function startActivityRotation() {
-  if (!activityRotation.length) return;
-  const nextActivity = createPresenceRotation(activityRotation, [
-    '/play',
-    '/dashboard',
-    '/help',
-    'Activity',
-    '/lyrics',
-    '/stats',
-  ]);
+  const nextActivity = createPresenceRotation(PRESENCE);
 
   const applyPresence = () => {
     if (isShuttingDown) return;
@@ -272,7 +156,6 @@ function startActivityRotation() {
         activities: [{
           name: current.name,
           type: current.type,
-          url: current.url,
         }],
       });
     } catch (error) {

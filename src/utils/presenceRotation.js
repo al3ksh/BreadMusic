@@ -8,15 +8,16 @@ function shuffle(entries, random) {
   return shuffled;
 }
 
-function createPresenceRotation(entries, categoryPrefixes, random = Math.random) {
-  const categories = categoryPrefixes
-    .map((prefix) => ({
-      prefix,
-      entries: entries.filter((entry) => entry.name.startsWith(prefix)),
-      deck: [],
-      previousName: '',
-    }))
-    .filter((category) => category.entries.length > 0);
+/**
+ * Takes one line from each list in turn, and every line of a list before any of them again.
+ * @template {{ name: string }} Entry
+ * @param {Entry[][]} lists
+ * @param {() => number} [random]
+ */
+function createPresenceRotation(lists, random = Math.random) {
+  const categories = lists
+    .filter((entries) => entries.length > 0)
+    .map((entries) => ({ entries, deck: /** @type {Entry[]} */ ([]), previousName: '' }));
   let categoryIndex = 0;
 
   return function nextPresence() {
