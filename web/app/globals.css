@@ -2927,11 +2927,31 @@ html.activity-vt-outage::view-transition-new(root) {
   cursor: pointer;
 }
 
+.activity-drawer-header .activity-queue-clear {
+  display: inline-flex;
+  width: auto;
+  align-items: center;
+  gap: 6px;
+  margin: 0 -8px 0 auto;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.activity-drawer-header .activity-queue-clear:disabled { cursor: default; opacity: 0.5; }
+
 @media (hover: hover) and (pointer: fine) {
   .activity-drawer-header button:hover {
     color: #f1f2f8;
     background: #252527;
   }
+}
+
+.activity-drawer-header .activity-queue-clear.is-sure {
+  color: #ffd5dc;
+  background: rgba(196, 62, 86, 0.32);
 }
 
 .activity-drawer-body {

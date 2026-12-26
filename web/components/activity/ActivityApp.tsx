@@ -46,7 +46,7 @@ import { ActivityAutoplayBadge } from '@/components/activity/ActivityAutoplayBad
 import { ActivityHeartButton } from '@/components/activity/ActivityHeartButton';
 import { ActivityPanelNav } from '@/components/activity/ActivityPanelNav';
 import { ActivityHistoryPanel } from '@/components/activity/ActivityHistoryPanel';
-import { ActivityQueuePanel } from '@/components/activity/ActivityQueuePanel';
+import { ActivityQueueClear, ActivityQueuePanel } from '@/components/activity/ActivityQueuePanel';
 import { ActivitySearchPanel } from '@/components/activity/ActivitySearchPanel';
 import { ActivityRadioPanel } from '@/components/activity/ActivityRadioPanel';
 import type { LibraryEntry, LibraryTrackMode, RadioStation } from '@/components/activity/ActivityLibraryPanel';
@@ -1668,6 +1668,19 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
     });
   }, [canDj, playerAction]);
 
+  const handleQueueClear = useCallback(async () => {
+    const revision = queueRevisionRef.current;
+    const result = await playerAction('clearqueue');
+    if (!result) return;
+    if (queueRevisionRef.current === revision) {
+      queueLoadedPageRef.current = 0;
+      queueDesiredPageRef.current = 0;
+      setQueueRestore(null);
+      setQueue((current) => current && { ...current, tracks: [], total: 0, page: 0, totalPages: 0 });
+    }
+    notify('Queue cleared', 'success');
+  }, [notify, playerAction]);
+
   const playQueuedNow = useCallback((index: number, uri: string) => playerAction('jump', { index, uri }), [playerAction]);
   const playQueuedNext = useCallback((index: number) => playerAction('move', { from: index, to: 0 }), [playerAction]);
 
@@ -2140,6 +2153,9 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
                           : status.currentTrack?.title || 'Current track'}
                   </span>
                 </div>
+                {activePanel === 'queue' && queueView === 'queue' && canDj && Boolean(queue?.total) && (
+                  <ActivityQueueClear total={queue?.total ?? 0} disabled={Boolean(actionBusy)} onClear={handleQueueClear} />
+                )}
                 <button type="button" onClick={closePanel} aria-label="Close panel"><X size={18} /></button>
               </div>
 

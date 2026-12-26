@@ -1,5 +1,5 @@
 import { ChevronDown, Dices, Disc3, GripVertical, Infinity as Endless, ListStart, Play, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CSSProperties, Dispatch, SetStateAction } from 'react';
 import type { AutoplayNextTrack, QueueTrack } from '@/lib/api';
 import { formatAutoplaySource } from '@/components/dashboard/DashboardAutoplay';
@@ -137,6 +137,34 @@ export function ActivityQueuePanel({
         </button>
       )}
     </div>
+  );
+}
+
+/** Everything that waits goes, the song that plays stays. It cannot be taken back, so it asks once more. */
+export function ActivityQueueClear({ total, disabled, onClear }: { total: number; disabled: boolean; onClear: () => void | Promise<unknown> }) {
+  const [asked, setAsked] = useState(false);
+
+  useEffect(() => {
+    if (!asked) return undefined;
+    const timer = window.setTimeout(() => setAsked(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [asked]);
+
+  return (
+    <button
+      type="button"
+      className={`activity-queue-clear${asked ? ' is-sure' : ''}`}
+      disabled={disabled}
+      onClick={() => {
+        setAsked(!asked);
+        if (asked) void onClear();
+      }}
+      onBlur={() => setAsked(false)}
+      title={asked ? undefined : 'Clear the queue'}
+    >
+      <Trash2 size={14} aria-hidden="true" />
+      {asked ? `Remove all ${total}?` : 'Clear'}
+    </button>
   );
 }
 

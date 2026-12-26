@@ -86,12 +86,15 @@ test('the cover leads on an upright phone', async ({ page }) => {
   await expect(cover).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.activity-intro')).toHaveCount(0, { timeout: 20_000 });
 
-  const [art, controls, nav] = await Promise.all([
-    cover.boundingBox(),
-    page.locator('.activity-dock').boundingBox(),
-    page.locator('.activity-panel-nav').boundingBox(),
-  ]);
-  expect(art!.width).toBeGreaterThan(280);
-  expect(controls!.y).toBeGreaterThan(art!.y + art!.height);
-  expect(controls!.y + controls!.height).toBeLessThanOrEqual(nav!.y + 1);
+  // They slide in after the intro, each at its own pace.
+  await expect(async () => {
+    const [art, controls, nav] = await Promise.all([
+      cover.boundingBox(),
+      page.locator('.activity-dock').boundingBox(),
+      page.locator('.activity-panel-nav').boundingBox(),
+    ]);
+    expect(art!.width).toBeGreaterThan(280);
+    expect(controls!.y).toBeGreaterThan(art!.y + art!.height);
+    expect(controls!.y + controls!.height).toBeLessThanOrEqual(nav!.y + 1);
+  }).toPass({ timeout: 5000 });
 });

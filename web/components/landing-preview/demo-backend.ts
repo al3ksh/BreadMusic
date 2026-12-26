@@ -444,6 +444,7 @@ export function createDemoBackend(host: DemoHost, originalFetch: typeof fetch = 
         apply({ type: 'remove', index: start });
         return { success: true, removed: 1 };
       }
+      case 'clearqueue': apply({ type: 'clear' }); return { success: true };
       case 'join': return { success: true };
       case 'sound': {
         const next = body.sound as SoundState | undefined;

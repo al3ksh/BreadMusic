@@ -43,7 +43,7 @@ function advance(state: DemoState, natural = false): DemoState {
   }
   return post({ ...state, current, queue, autoplayCursor, paused: false, position: 0, previous: remember(state) }, { kind: 'player' });
 }
-export type DemoAction = { type: 'command'; value: string; random?: number; silent?: boolean } | { type: 'tick' } | { type: 'reset' } | { type: 'resolved'; tracks: DemoTrack[]; command?: string; mode?: 'now' | 'next' | 'queue' } | { type: 'error'; message: string; command?: string } | { type: 'remove'; index: number } | { type: 'move'; from: number; to: number } | { type: 'seek'; position: number } | { type: 'preset'; preset: string } | { type: 'saveStation'; id: string } | { type: 'like'; track: DemoTrack; liked: boolean } | { type: 'taste'; track: DemoTrack; liked: boolean } | { type: 'undislike'; title: string; artist: string } | { type: 'block'; artist: string } | { type: 'unblock'; artist: string };
+export type DemoAction = { type: 'command'; value: string; random?: number; silent?: boolean } | { type: 'tick' } | { type: 'reset' } | { type: 'resolved'; tracks: DemoTrack[]; command?: string; mode?: 'now' | 'next' | 'queue' } | { type: 'error'; message: string; command?: string } | { type: 'remove'; index: number } | { type: 'clear' } | { type: 'move'; from: number; to: number } | { type: 'seek'; position: number } | { type: 'preset'; preset: string } | { type: 'saveStation'; id: string } | { type: 'like'; track: DemoTrack; liked: boolean } | { type: 'taste'; track: DemoTrack; liked: boolean } | { type: 'undislike'; title: string; artist: string } | { type: 'block'; artist: string } | { type: 'unblock'; artist: string };
 // Activity actions run as commands but answer in the Activity itself, so their private replies stay out of the chat.
 export function demoReducer(state: DemoState, action: DemoAction): DemoState {
   if (action.type === 'command' && action.silent) {
@@ -60,6 +60,7 @@ function reduce(state: DemoState, action: DemoAction): DemoState {
   }
   if (action.type === 'error') return post(state, { kind: 'text', text: `⚠️ ${action.message}`, command: action.command, private: true });
   if (action.type === 'remove') return { ...state, queue: state.queue.filter((_, index) => index !== action.index) };
+  if (action.type === 'clear') return { ...state, queue: [] };
   if (action.type === 'move') {
     if (![action.from, action.to].every(index => Number.isInteger(index) && index >= 0 && index < state.queue.length)) return state;
     const queue = [...state.queue]; queue.splice(action.to, 0, queue.splice(action.from, 1)[0]);

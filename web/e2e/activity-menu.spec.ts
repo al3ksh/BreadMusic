@@ -259,6 +259,30 @@ test('a long queue stays where it was scrolled when a track moves up, goes away 
   await expect(rows.nth(74).locator('.activity-queue-index')).toHaveText('75');
 });
 
+test('the whole queue goes in two clicks, and only when it is asked twice', async ({ page }) => {
+  const { activity, state } = await openActivity(page);
+  await activity.getByRole('button', { name: /^Queue/ }).first().click();
+  const panel = activity.getByRole('complementary', { name: 'queue panel' });
+  const rows = panel.locator('.activity-queue-row');
+  await expect(rows.first()).toBeVisible();
+  const total = state.queue.length;
+
+  await panel.getByRole('button', { name: 'Clear', exact: true }).click();
+  const sure = panel.getByRole('button', { name: `Remove all ${total}?` });
+  await expect(sure).toBeInViewport({ ratio: 1 });
+  // Going elsewhere takes the question back.
+  await panel.getByRole('tab', { name: 'Queue' }).click();
+  await expect(sure).toHaveCount(0);
+  expect(state.actions.some(({ action }) => action === 'clearqueue')).toBe(false);
+
+  await panel.getByRole('button', { name: 'Clear', exact: true }).click();
+  await sure.click();
+  await expect.poll(() => state.actions.at(-1)?.action).toBe('clearqueue');
+  await expect(rows).toHaveCount(0);
+  await expect(panel.getByText('Queue is empty')).toBeVisible();
+  await expect(panel.locator('.activity-queue-clear')).toHaveCount(0);
+});
+
 test('a track that is saved already says so in its menu', async ({ page }) => {
   const { activity, state } = await openActivity(page);
   state.saved['https://www.youtube.com/watch?v=three'] = { likedKey: 'id:three', playlists: ['pl-1'] };
@@ -466,8 +490,10 @@ for (const [name, width, height] of [['a medium window', 760, 560], ['a phone on
     const drawer = activity.locator('.activity-drawer');
     const nav = activity.getByRole('navigation', { name: 'Player panels' });
     const box = async (locator: Locator) => (await locator.boundingBox())!;
+    // The seek bar glides on for as long as the song plays, so it does not count.
     const still = () => expect.poll(() => activity.locator('.activity-workspace').evaluate((el) => el.getAnimations({ subtree: true })
-      .filter((animation) => animation.playState === 'running' && animation.effect?.getComputedTiming().iterations !== Infinity).length)).toBe(0);
+      .filter((animation) => animation.playState === 'running' && animation.effect?.getComputedTiming().iterations !== Infinity
+        && !((animation.effect as KeyframeEffect).target as Element).closest('[class*="seek"]')).length)).toBe(0);
 
     await still();
     const before = await box(cover);

@@ -31,6 +31,7 @@ test('resolved tracks share player, queue, seek capability and reorder state', (
   state = command(state, '/seek 1:00'); assert.equal(state.position, 0);
   state = demoReducer(state, { type: 'remove', index: 0 }); assert.equal(state.queue.length, 1);
   state = demoReducer(state, { type: 'resolved', tracks: [track], mode: 'now' }); assert.equal(state.position, 0);
+  const playing = state.current; state = demoReducer(state, { type: 'clear' }); assert.equal(state.queue.length, 0); assert.equal(state.current, playing);
   const copy = initialState(); assert.equal(copy.queue.length, 2);
 });
 test('play queues without restarting or unpausing; historical queue replies stay snapshots', () => {
