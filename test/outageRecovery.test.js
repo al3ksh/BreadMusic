@@ -169,7 +169,7 @@ test('it gives up after a while, unless told to stay in the channel', async (t) 
   await second.pass(60 * 60_000);
   assert.equal(second.world.gaveUp, 0);
   second.world.online = true;
-  await second.pass(60_000);
+  await second.pass(3 * 60_000);
   assert.equal(second.player.queue.current.info.title, 'song1');
 });
 

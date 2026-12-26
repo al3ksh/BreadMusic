@@ -9,10 +9,11 @@ const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const PROBES = ['ytsearch:music', 'scsearch:music'];
 const PROBE_TIMEOUT = 8 * SECOND;
-const WAITS = [5, 10, 15, 20, 30].map((seconds) => seconds * SECOND);
+// Further apart each time: when it is YouTube that turned us away, asking often keeps it that way.
+const WAITS = [5, 10, 20, 40, 60].map((seconds) => seconds * SECOND);
 /** How long to keep trying where the bot is not told to stay in the channel. */
 const GIVE_UP_AFTER = 10 * MINUTE;
-const SLOW_WAIT = MINUTE;
+const SLOW_WAIT = 3 * MINUTE;
 /** A song that fails this soon after a comeback still belongs to the same outage. */
 const SAME_OUTAGE = 30 * SECOND;
 /** The end of a failed song follows its failure at once; past this it is not coming. */

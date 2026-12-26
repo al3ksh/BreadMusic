@@ -7,6 +7,7 @@ const {
   tokenOverlap,
 } = require('./normalize');
 const { getDeezerClient } = require('./deezer');
+const { createSearchGate } = require('./searchGate');
 
 const SEARCH_TIMEOUT = 8000;
 const RETRIEVAL_BUDGET_MS = 9000;
@@ -33,9 +34,24 @@ async function searchWithTimeout(node, query, requester, timeoutMs = SEARCH_TIME
   }
 }
 
+/** One gate for each Lavalink, because each has an address of its own. @type {WeakMap<object, ReturnType<typeof createSearchGate>>} */
+const gates = new WeakMap();
+function gateOf(node) {
+  let gate = gates.get(node);
+  if (!gate) {
+    gate = createSearchGate({ onRest: (ms) => console.warn(`[Autoplay] Searches keep failing, none for ${ms / 60_000} minutes`) });
+    gates.set(node, gate);
+  }
+  return gate;
+}
+
 async function runSearch(node, query, requester, limit) {
   try {
-    const result = await searchWithTimeout(node, query, requester);
+    const result = await gateOf(node).run(async () => {
+      const found = await searchWithTimeout(node, query, requester);
+      if (found?.loadType === 'error') throw new Error(found.exception?.message || 'search failed');
+      return found;
+    });
     return { tracks: result?.tracks?.slice(0, limit) ?? [], error: null };
   } catch (error) {
     return { tracks: [], error };
