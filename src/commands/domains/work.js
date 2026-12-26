@@ -2,6 +2,10 @@
 const { clearing, row, text } = require('../../cards');
 const { sceneCard } = require('../../games/sceneCard');
 const { getWork, INGREDIENTS, PASTRIES, INTRUDERS, OPEN_MS, TILL_ROUNDS, PACK, RECIPE, PANTRY, COFFEE } = require('../../games/work');
+const { amountOf, capital, streetsFrom, PHONE_RULES, QUEUE_RULES, ROAD, CAKE, TALK, NEED_KINDS } = require('../../games/shifts');
+const {
+  OLD_ENDS, PHONE_END, QUEUE, QUEUE_END, DELIVERY_END, CAKE_PARTS, CAKE_END, NEEDS, COMPLAINT_END,
+} = require('../../games/shiftStories');
 const { withNotice } = require('../../utils/notice');
 
 const PREFIX = 'work:';
@@ -12,11 +16,21 @@ const readingTime = (count) => (count + 2) * 1000;
 
 const named = (index) => `${INGREDIENTS[index].emoji} ${INGREDIENTS[index].name}`;
 
-const TITLES = { order: 'The order', oven: 'The oven', till: 'The till', pack: 'The box', recipe: 'The lost recipe', pantry: 'Something in the pantry' };
+const TITLES = {
+  order: 'The order', oven: 'The oven', till: 'The till', pack: 'The box', recipe: 'The lost recipe', pantry: 'Something in the pantry',
+  phone: 'The phone', queue: 'The queue', delivery: 'The delivery', cake: 'The wedding cake', complaint: 'The complaint',
+};
 const soon = (ms) => `<t:${Math.ceil(ms / 1000)}:R>`;
 const battery = ({ left, max }) => `${'⚡'.repeat(left)}${'▫️'.repeat(max - left)}`;
 const mixed = (guess) => guess.map((index) => INGREDIENTS[index].emoji).join(' ');
-const Someone = (index) => `${INTRUDERS[index].name[0].toUpperCase()}${INTRUDERS[index].name.slice(1)}`;
+/** One of several endings, always the same one for the same shift. */
+const tell = (list, { mood = 0 }, values = {}) => list[mood % list.length].replace(/\{(\w+)\}/g, (match, key) => values[key] ?? match);
+/** The same words for the middle of a sentence and for the start of one. */
+const both = (key, words) => ({ [key]: words, [capital(key)]: capital(words) });
+const quoted = (words) => `"${words.replaceAll('"', '\'')}"`;
+const aJob = (title) => `${/^[AEIOU]/.test(title) ? 'an' : 'a'} ${title}`;
+const inWords = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
+const person = ({ who }, seat) => QUEUE[who[seat]];
 
 const createWorkCommands = (context) => {
   const {
@@ -112,6 +126,87 @@ const createWorkCommands = (context) => {
         rows: rowsOf(cells),
       };
     },
+    phone({ caller, said, items, heard, leavesAt }, button) {
+      const choices = items.map((index, item) => row(...Array.from({ length: PHONE_RULES.most + 1 }, (_, count) => {
+        const chosen = heard[item] === count;
+        return button(`one${item}:${count}`, String(count), chosen ? ButtonStyle.Success : ButtonStyle.Secondary).setEmoji(PASTRIES[index].emoji).setDisabled(chosen);
+      })));
+      return {
+        lines: [`☎️ ${caller}.`, said.map((line) => `> ${line}`).join('\n'), `-# How many of each do they want in the end? They hang up ${soon(leavesAt)}.`],
+        rows: [...choices, row(button('send:0', 'Read it back', ButtonStyle.Primary).setDisabled(heard.includes(null)))],
+      };
+    },
+    queue(game, button) {
+      const { line, said, called, tried, note } = game;
+      const seats = [...line].sort((one, two) => one - two);
+      const history = tried.map((one, turn) => `${turn + 1}. ${one.line.map((seat) => person(game, seat).emoji).join(' ')} · ${one.right} in the right place`).join('\n');
+      return {
+        lines: [
+          'One counter, four customers, four versions of who was first. **Exactly one of them is lying.**',
+          said.map(({ by, words }) => `${person(game, by).emoji} **${capital(person(game, by).name)}:** ${quoted(words)}`).join('\n'),
+          tried.length > 0 && `${note}\n${history}`,
+          `**Try ${tried.length + 1} of ${QUEUE_RULES.worth.length}:** ${called.map((seat) => person(game, seat).emoji).join(' ')}${' ▫️'.repeat(line.length - called.length)}`,
+          '-# Call them up in the order they came in.',
+        ],
+        rows: [
+          row(...seats.map((seat) => button(`call:${seat}`, capital(person(game, seat).name), ButtonStyle.Secondary).setEmoji(person(game, seat).emoji).setDisabled(called.includes(seat)))),
+          ...(called.length ? [row(button('undo:0', 'Take one back', ButtonStyle.Secondary))] : []),
+        ],
+      };
+    },
+    delivery(game, button) {
+      const { van, door, goose, rocks, loaves, fuel, to, said } = game;
+      const streets = streetsFrom(game, van);
+      const look = (cell) => {
+        if (cell === van) return ['🚚', ButtonStyle.Secondary];
+        if (cell === goose) return ['🪿', ButtonStyle.Danger];
+        if (cell === door) return ['🏠', ButtonStyle.Success];
+        return [rocks.includes(cell) ? '🪨' : '', streets.includes(cell) ? ButtonStyle.Primary : ButtonStyle.Secondary];
+      };
+      const cells = Array.from({ length: ROAD.width * ROAD.height }, (_, cell) => {
+        const [emoji, style] = look(cell);
+        const made = button(`drive:${cell}`, emoji ? '' : '·', style).setDisabled(!streets.includes(cell));
+        return emoji ? made.setEmoji(emoji) : made;
+      });
+      return {
+        lines: [
+          `Three loaves for ${to}. The goose wants them too.`,
+          said,
+          `${'🍞'.repeat(loaves)}${'▫️'.repeat(ROAD.loaves - loaves)} · petrol for ${fuel} more ${fuel === 1 ? 'street' : 'streets'}`,
+          '-# 🚚 drives one street at a time to 🏠. After every move 🪿 takes one step towards you, sideways if it can, otherwise up or down. It cannot get past 🪨, and neither can you.',
+        ],
+        rows: rowsOf(cells),
+      };
+    },
+    cake({ couple, parts, weights, sides, lean }, button) {
+      const step = sides.length;
+      const heavy = (index) => `${CAKE_PARTS[parts[index]]} (${weights[index]})`;
+      const rest = parts.map((_, index) => index).slice(step + 1);
+      const side = lean < 0 ? 'left' : 'right';
+      return {
+        lines: [
+          `${couple}. They want everything on the cake.`,
+          `${'▫️'.repeat(CAKE.tilt + lean)}🎂${'▫️'.repeat(CAKE.tilt - lean)}\n${lean ? `The ${side} side is heavier by **${Math.abs(lean)}**.` : 'It stands dead straight.'}`,
+          `**Next: ${heavy(step)}**${rest.length ? `\nThen: ${rest.map(heavy).join(' · ')}` : ''}`,
+          `-# The numbers are the weight. More than ${CAKE.tilt} heavier on one side and it all comes down. The middle weighs on neither side, but it has room for one thing.`,
+        ],
+        rows: [row(
+          button(`put${step}:0`, 'Left', ButtonStyle.Primary),
+          button(`put${step}:1`, sides.includes(1) ? 'Middle is taken' : 'Middle', ButtonStyle.Secondary).setDisabled(sides.includes(1)),
+          button(`put${step}:2`, 'Right', ButtonStyle.Primary),
+        )],
+      };
+    },
+    complaint({ about, hints, round, said }, button) {
+      return {
+        lines: [
+          said || `A bag lands on the counter. ${quoted(about)}`,
+          `**${round + 1}/${TALK.rounds}** · ${quoted(hints[round])}`,
+          '-# It is never about the bread. What do they really want to hear?',
+        ],
+        rows: [row(...NEED_KINDS.map((need, index) => button(`say${round}:${index}`, NEEDS[need].label, ButtonStyle.Secondary).setEmoji(NEEDS[need].emoji)))],
+      };
+    },
   };
 
   function screen(userId, { id, game, rank, rush, streak, energy }) {
@@ -129,36 +224,60 @@ const createWorkCommands = (context) => {
   }
 
   const ENDINGS = {
-    order({ wanted, right, wrong }) {
-      const list = wanted.map(named).join(', ');
-      if (right === wanted.length) return `Every bit of it, in the right order: ${list}. They leave without a word, which is the highest praise there is.`;
-      return `${named(wrong)}? It was ${list}. They eat it anyway, looking at you.`;
+    order(game) {
+      const { good, bad } = OLD_ENDS.order;
+      const list = both('list', game.wanted.map(named).join(', '));
+      return game.right === game.wanted.length ? tell(good, game, list) : tell(bad, game, { ...list, wrong: named(game.wrong) });
     },
-    oven({ waited, burnsAt }) {
-      const missed = burnsAt - 1 - waited;
-      if (missed < 0) return 'It is black. You sell it as charcoal, by the bag.';
-      if (missed === 0) return 'Perfect. One more minute and it would have been charcoal.';
-      if (waited === 0) return 'You take the dough out again. It is still dough. Somebody buys it as a pillow.';
-      return `Good bread. It could have had ${missed === 1 ? 'another minute' : `${missed} more minutes`}, but only the oven knew.`;
+    oven(game) {
+      const { burnt, perfect, raw, early } = OLD_ENDS.oven;
+      const missed = game.burnsAt - 1 - game.waited;
+      if (missed < 0) return tell(burnt, game);
+      if (missed === 0) return tell(perfect, game);
+      return tell(game.waited ? early : raw, game, { minutes: missed === 1 ? 'another minute' : `${missed} more minutes` });
     },
-    till({ points, said }) {
-      if (points === TILL_ROUNDS) return `${said} The till adds up to the crumb. Nobody can remember that ever happening.`;
-      return `${said} ${points ? 'The till is a little off. It usually is.' : 'The till is off by a number you would rather not say.'}`;
+    till(game) {
+      const { perfect, some, none } = OLD_ENDS.till;
+      return `${game.said} ${tell(game.points === TILL_ROUNDS ? perfect : game.points ? some : none, game)}`;
     },
-    pack({ wanted, picked, late, slips }) {
-      const { many } = PASTRIES[wanted];
-      if (picked.length < PACK.wanted) return `That is not a box of ${many}. That is a box of opinions. The driver takes it and says nothing.`;
-      if (late) return `All ${PACK.wanted} ${many}, and no van. You run after it for two streets with the box over your head.`;
-      return slips ? `The van gets its ${many}, and a surprise. Somebody will write in about it.` : `${PACK.wanted} ${many}, not a crumb out of place. The driver nods. Drivers never nod.`;
+    pack(game) {
+      const { opinions, late, surprise, perfect } = OLD_ENDS.pack;
+      const list = game.picked.length < PACK.wanted ? opinions : game.late ? late : game.slips ? surprise : perfect;
+      return tell(list, game, { many: PASTRIES[game.wanted].many, count: PACK.wanted });
     },
-    recipe({ secret, solved, guesses }) {
-      if (!solved) return `It was ${secret.map(named).join(', ')}. What you made instead has started to hum.`;
-      return `${secret.map(named).join(', ')}. ${guesses.length <= 2 ? 'You got it as if somebody had whispered it to you. The kitchen is a little cold.' : 'One bite, and the whole kitchen goes quiet. That is the one.'}`;
+    recipe(game) {
+      const { failed, quick, solved } = OLD_ENDS.recipe;
+      return tell(!game.solved ? failed : game.guesses.length <= 2 ? quick : solved, game, both('list', game.secret.map(named).join(', ')));
     },
-    pantry({ who, found, looked }) {
-      const { emoji } = INTRUDERS[who];
-      if (!found) return `${emoji} ${Someone(who)} walks past you with a bag of flour, holds the door for you, and leaves.`;
-      return `${emoji} ${Someone(who)}! ${looked.length <= 2 ? 'You walked straight up to them. They are impressed, and also full.' : 'Caught with a mouth full of flour. They ask whether you are hiring.'}`;
+    pantry(game) {
+      const { gone, quick, found } = OLD_ENDS.pantry;
+      const { emoji, name } = INTRUDERS[game.who];
+      return `${emoji} ${tell(!game.found ? gone : game.looked.length <= 2 ? quick : found, game, both('who', name))}`;
+    },
+    phone(game) {
+      const { items, counts, heard, late } = game;
+      const right = counts.every((count, item) => heard[item] === count);
+      const order = inWords(items.flatMap((index, item) => (counts[item] ? [amountOf(counts[item], index)] : [])));
+      return tell(!right ? PHONE_END.bad : late ? PHONE_END.late : PHONE_END.good, game, both('order', order));
+    },
+    queue(game) {
+      const order = inWords(game.line.map((seat) => person(game, seat).name));
+      return tell(game.solved ? QUEUE_END.good : QUEUE_END.bad, game, { order, ...both('liar', person(game, game.liar).name) });
+    },
+    delivery(game) {
+      const { good, bitten, poor, eaten, cold } = DELIVERY_END;
+      if (!game.loaves) return tell(eaten, game);
+      if (!game.arrived) return tell(cold, game);
+      return tell(game.loaves === ROAD.loaves ? good : game.loaves === ROAD.loaves - 1 ? bitten : poor, game);
+    },
+    cake(game) {
+      const { good, leaning, crooked, fallen } = CAKE_END;
+      const off = Math.abs(game.lean);
+      return tell(game.fallen ? fallen : !off ? good : off <= 2 ? leaning : crooked, game);
+    },
+    complaint(game) {
+      const { good, half, bad } = COMPLAINT_END;
+      return `${game.said}\n\n${tell(game.points === TALK.rounds ? good : game.points === TALK.rounds - 1 ? half : bad, game)}`;
     },
   };
 
@@ -179,8 +298,8 @@ const createWorkCommands = (context) => {
     const { line, rows } = after(userId, result);
     if (expired) return message(TITLES[game.kind], ['You wandered off in the middle of the shift, and somebody else had to finish it.', 'No pay this time.', line], rank.title, rows);
     const career = promoted
-      ? `**You are now a ${rank.title}.** A perfect shift pays ${rank.pay} from here.`
-      : counted && nextTitle && `That was a good shift. ${left} more and you are a ${nextTitle}.`;
+      ? `**You are now ${aJob(rank.title)}.** A perfect shift pays ${rank.pay} from here.`
+      : counted && nextTitle && `That was a good shift. ${left} more and you are ${aJob(nextTitle)}.`;
     const extra = [rush && 'double for the rush', bonus > 1 && `${Math.round((bonus - 1) * 100)}% extra for ${streak} good shifts in a row`].filter(Boolean).join(', ');
     return message(TITLES[game.kind], [ENDINGS[game.kind](game), `**+${pay} 🍞**${extra ? ` (${extra})` : ''} You have ${balance} 🍞.`, career, line], rank.title, rows);
   }
@@ -193,7 +312,7 @@ const createWorkCommands = (context) => {
     return message('Day over', [
       mood,
       `**${shifts} ${shifts === 1 ? 'shift' : 'shifts'}**, ${good} of them good. **+${earned} 🍞** in total, and you have ${balance} 🍞.`,
-      nextTitle && `${left} more good ${left === 1 ? 'shift' : 'shifts'} and you are a ${nextTitle}.`,
+      nextTitle && `${left} more good ${left === 1 ? 'shift' : 'shifts'} and you are ${aJob(nextTitle)}.`,
       battery(energy),
     ], rank.title);
   }

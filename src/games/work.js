@@ -3,6 +3,7 @@
 const { FileStore } = require('../state/fileStore');
 const { secureRandom } = require('../utils/secureRandom');
 const defaultEconomy = require('./economy');
+const { createShifts, scores: SCORES, PASTRIES } = require('./shifts');
 
 /** A shift takes one energy, and one comes back in this time. */
 const REST_MS = 60 * 60 * 1000;
@@ -125,14 +126,6 @@ const GOODS = [
 const REAL_NOTE = '100 CRUMBS';
 const FAKE_NOTES = ['100 CRUNBS', '100 CRUMBZ', '1OO CRUMBS', '100 CRUMPS', '100 CRUBMS', '10 0CRUMBS'];
 
-const PASTRIES = [
-  { emoji: '🥐', many: 'croissants' },
-  { emoji: '🥨', many: 'pretzels' },
-  { emoji: '🥯', many: 'bagels' },
-  { emoji: '🥖', many: 'baguettes' },
-  { emoji: '🍩', many: 'donuts' },
-  { emoji: '🧁', many: 'cupcakes' },
-];
 const INTRUDERS = [
   { name: 'a mouse', emoji: '🐭' },
   { name: 'a raccoon', emoji: '🦝' },
@@ -145,6 +138,7 @@ const rankIndex = (good) => RANKS.reduce((found, rank, index) => (good >= rank.a
 
 /** @param {{ kind: string, [key: string]: any }} game */
 function scoreOf(game) {
+  if (SCORES[game.kind]) return SCORES[game.kind](game);
   if (game.kind === 'order') return game.right / game.wanted.length;
   if (game.kind === 'till') return game.points / TILL_ROUNDS;
   if (game.kind === 'pack') return Math.max(0, (game.picked.length - game.slips * 0.5) / PACK.wanted) * (game.late ? PACK.late : 1);
@@ -265,7 +259,8 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     return { kind: 'till', rounds, round: 0, points: 0, since: now(), said: '' };
   }
 
-  const DEALS = { order: dealOrder, oven: dealOven, till: dealTill, pack: dealPack, recipe: dealRecipe, pantry: dealPantry };
+  const newer = createShifts({ below, pick, between, shuffle, now });
+  const DEALS = { order: dealOrder, oven: dealOven, till: dealTill, pack: dealPack, recipe: dealRecipe, pantry: dealPantry, ...newer.deals };
 
   const view = (record) => ({
     id: record.open.id, expiresAt: record.open.expiresAt, game: record.open.game, rush: Boolean(record.open.rush),
@@ -300,7 +295,9 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     tire(record, 1);
     record.shifts += 1;
     record.last = kind;
-    record.open = { id: `${time.toString(36)}-${record.shifts}`, expiresAt: time + OPEN_MS, rush, game: DEALS[kind](RANKS[rankIndex(record.good)]) };
+    // `mood` settles which of the endings it gets, so a card drawn twice says the same thing.
+    const game = { ...DEALS[kind](RANKS[rankIndex(record.good)]), mood: below(1000) };
+    record.open = { id: `${time.toString(36)}-${record.shifts}`, expiresAt: time + OPEN_MS, rush, game };
     store.set(userId, record);
     return { ok: true, view: view(record) };
   }
@@ -383,6 +380,7 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
 
   /** What each press does. Returns whether the shift is over, or null when the press means nothing now. */
   const PRESSES = {
+    ...newer.presses,
     order(game, action, value) {
       if (action === 'ready') {
         if (game.hidden) return null;

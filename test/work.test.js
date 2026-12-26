@@ -11,6 +11,7 @@ const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bread-work-'));
 process.chdir(tempDir);
 
 const { createWork, scoreOf, INGREDIENTS, RANKS, REAL_NOTE, REST_MS, ENERGY, OPEN_MS, PATIENCE_MS, BASE_SHARE, PACK, PANTRY, COFFEE, STREAK_MS } = require('../src/games/work');
+const { holds, linesWithOneLiar, safeRoute, straightCakes, CAKE, NEED_KINDS, PHONE_RULES, ROAD } = require('../src/games/shifts');
 const { createWorkCommands } = require('../src/commands/domains/work');
 const { closeDatabases } = require('../src/state/sqliteStore');
 const { buttonsOf, textOf } = require('./helpers/cards');
@@ -47,7 +48,7 @@ function fakes({ random = seeded(), good = 0 } = {}) {
   const work = createWork({ store, economy, now: () => clock.time, random });
   /** Starts shifts until one of this kind comes up. */
   const shift = (kind) => {
-    for (let turn = 0; turn < 100; turn += 1) {
+    for (let turn = 0; turn < 500; turn += 1) {
       clock.time += REST_MS;
       const { view } = work.start(USER);
       // A rush pays double, which would only get in the way of the sums here.
@@ -70,19 +71,27 @@ function perfect({ work }, { id, game }) {
   if (game.kind === 'pack') return game.tray.flatMap((index, cell) => (index === game.wanted ? [work.act(USER, id, 'pack', cell)] : [])).at(-1);
   if (game.kind === 'recipe') return game.secret.map((index) => work.act(USER, id, 'mix', index)).at(-1);
   if (game.kind === 'pantry') return work.act(USER, id, 'look', game.at);
+  if (game.kind === 'phone') {
+    game.counts.forEach((count, item) => work.act(USER, id, `one${item}`, count));
+    return work.act(USER, id, 'send', 0);
+  }
+  if (game.kind === 'queue') return game.line.slice(0, 3).map((seat) => work.act(USER, id, 'call', seat)).at(-1);
+  if (game.kind === 'delivery') return safeRoute(game).map((cell) => work.act(USER, id, 'drive', cell)).at(-1);
+  if (game.kind === 'cake') return straightCakes(game.weights)[0].map((side, step) => work.act(USER, id, `put${step}`, side)).at(-1);
+  if (game.kind === 'complaint') return game.needs.map((need, round) => work.act(USER, id, `say${round}`, NEED_KINDS.indexOf(need))).at(-1);
   return game.rounds.map(({ answer }, round) => work.act(USER, id, `say${round}`, answer)).at(-1);
 }
 
 test('shifts come one after another until the energy is gone, never the same game twice in a row', () => {
   const { work, clock } = fakes();
   const kinds = [];
-  for (let turn = 0; turn < 90; turn += 1) {
+  for (let turn = 0; turn < 200; turn += 1) {
     const started = work.start(USER);
     kinds.push(started.view.game.kind);
     assert.equal(work.start(USER).reason, 'open');
     clock.time += REST_MS;
   }
-  assert.equal(new Set(kinds).size, 6);
+  assert.equal(new Set(kinds).size, 11);
   assert.ok(kinds.every((kind, index) => kind !== kinds[index - 1]));
 
   const at = clock.time;
@@ -174,7 +183,7 @@ test('the pantry: the number is the way there, so nobody has to guess', () => {
   }
 });
 
-for (const kind of ['order', 'oven', 'till', 'pack', 'recipe', 'pantry']) {
+for (const kind of ['order', 'oven', 'till', 'pack', 'recipe', 'pantry', 'phone', 'queue', 'delivery', 'cake', 'complaint']) {
   test(`a perfect shift at the ${kind} pays in full, and only once`, () => {
     const game = fakes();
     const view = game.shift(kind);
@@ -189,6 +198,97 @@ for (const kind of ['order', 'oven', 'till', 'pack', 'recipe', 'pantry']) {
     assert.deepEqual(game.money.paid, [RANKS[0].pay]);
   });
 }
+
+test('the phone: only the last word counts, everything has to be answered, and a lost caller costs', () => {
+  const { work, shift, clock } = fakes();
+  for (let turn = 0; turn < 60; turn += 1) {
+    const { game } = shift('phone');
+    assert.ok(game.counts.every((count) => Number.isInteger(count) && count >= 0 && count <= PHONE_RULES.most) && game.counts.some(Boolean));
+    assert.ok(game.said.length >= 5 && game.said.every((line) => /^[A-Z]/.test(line) && !/[{}]|undefined/.test(line)), game.said.join(' '));
+    assert.ok(game.said.slice(0, -2).every((line) => !/as many|same as/i.test(line)), 'nothing changes after "as many as"');
+  }
+  const { id, game } = shift('phone');
+  work.act(USER, id, 'one0', game.counts[0]);
+  assert.equal(work.act(USER, id, 'one0', game.counts[0]).reason, 'ignored');
+  assert.equal(work.act(USER, id, 'one0', 9).reason, 'ignored');
+  assert.equal(work.act(USER, id, 'send', 0).reason, 'ignored');
+  work.act(USER, id, 'one1', game.counts[1]);
+  work.act(USER, id, 'one2', game.counts[2]);
+  clock.time += PHONE_RULES.ms + 1;
+  assert.equal(work.act(USER, id, 'send', 0).score, PHONE_RULES.late);
+});
+
+test('the queue: one liar, one order that fits, and no way to be sure of two', () => {
+  const { work, shift } = fakes();
+  for (let turn = 0; turn < 60; turn += 1) {
+    const { line, liar, claims } = shift('queue').game;
+    assert.deepEqual(linesWithOneLiar(claims), [line]);
+    assert.deepEqual(claims.filter((claim) => !holds(claim, line)).map(({ by }) => by), [liar]);
+    assert.equal(new Set(claims.map(({ by }) => by)).size, 4);
+  }
+  const { id, game } = shift('queue');
+  assert.equal(work.act(USER, id, 'undo', 0).reason, 'ignored');
+  const [a, b, c, d] = game.line;
+  work.act(USER, id, 'call', a);
+  assert.equal(work.act(USER, id, 'call', a).reason, 'ignored');
+  work.act(USER, id, 'call', b);
+  assert.deepEqual(work.act(USER, id, 'call', d).view.game.tried, [{ line: [a, b, d, c], right: 2 }]);
+  assert.equal(perfect({ work }, { id, game }).score, 0.8);
+});
+
+test('the delivery: always possible, never by accident, and the goose bites', () => {
+  const { work, shift } = fakes();
+  for (let turn = 0; turn < 60; turn += 1) {
+    const { game } = shift('delivery');
+    assert.ok(safeRoute(game).length < game.fuel);
+    assert.equal(new Set([game.van, game.door, game.goose, ...game.rocks]).size, 3 + ROAD.rocks);
+  }
+  let bitten;
+  while (!bitten) {
+    const { id, game } = shift('delivery');
+    let state = game;
+    let result;
+    // Straight at the goose, as long as there is a road.
+    while (!result?.done) {
+      const near = [state.van + 1, state.van - 1, state.van + ROAD.width, state.van - ROAD.width];
+      const steps = near.map((cell) => ({ cell, result: null })).sort((one, two) => Math.abs(one.cell - state.goose) - Math.abs(two.cell - state.goose));
+      for (const { cell } of steps) {
+        result = work.act(USER, id, 'drive', cell);
+        if (result.ok) break;
+      }
+      assert.ok(result.ok, 'there is always a way to go on');
+      state = result.view?.game ?? result.game;
+      assert.ok(![state.door, state.van, ...state.rocks].includes(state.goose));
+    }
+    if (!result.game.loaves) bitten = result;
+  }
+  assert.equal(bitten.score, 0);
+});
+
+test('the cake: it can always stand straight, a double press puts up one thing, and too much on one side ends it', () => {
+  const { work, shift } = fakes();
+  for (let turn = 0; turn < 60; turn += 1) assert.ok(straightCakes(shift('cake').game.weights).length > 1);
+  const { id, game } = shift('cake');
+  assert.equal(work.act(USER, id, 'put0', 1).view.game.lean, 0);
+  assert.equal(work.act(USER, id, 'put0', 1).reason, 'ignored');
+  assert.equal(work.act(USER, id, 'put1', 1).reason, 'ignored', 'the middle has room for one');
+  let result;
+  for (let step = 1; !result?.done; step += 1) result = work.act(USER, id, `put${step}`, 0);
+  assert.ok(result.game.lean < -CAKE.tilt || result.game.sides.length === game.weights.length);
+  assert.equal(result.score, result.game.fallen ? 0 : CAKE.worth[-result.game.lean]);
+});
+
+test('the complaint: every round wants something else, and an old button does nothing', () => {
+  const { work, shift } = fakes();
+  const { id, game } = shift('complaint');
+  assert.equal(new Set(game.needs).size, game.needs.length);
+  const right = game.needs.map((need) => NEED_KINDS.indexOf(need));
+  assert.equal(work.act(USER, id, 'say0', right[0]).view.game.points, 1);
+  assert.equal(work.act(USER, id, 'say0', right[0]).reason, 'ignored');
+  assert.equal(work.act(USER, id, 'say1', 9).reason, 'ignored');
+  work.act(USER, id, 'say1', right[0]);
+  assert.equal(work.act(USER, id, 'say2', right[2]).score, 0.75);
+});
 
 test('the order: nothing counts before the note is gone, a slip is forgiven, a mistake ends it', () => {
   const { work, shift } = fakes();
@@ -233,7 +333,7 @@ test('the till: slow counts half, wrong counts nothing, an old button does nothi
 test('the till always has four different sums with one right answer, and one round of notes', () => {
   const { work, clock } = fakes();
   let seen = 0;
-  for (let turn = 0; turn < 1500; turn += 1) {
+  for (let turn = 0; turn < 3000; turn += 1) {
     clock.time += REST_MS;
     const { game } = work.start(USER).view;
     if (game.kind !== 'till') continue;
@@ -305,13 +405,13 @@ test('every shift can be played to the end with its buttons, and says nothing it
   const game = fakes({ random });
   const command = commandFor(game);
   const ended = new Set();
-  for (let turn = 0; turn < 150; turn += 1) {
+  for (let turn = 0; turn < 400; turn += 1) {
     game.clock.time += REST_MS;
     const slash = press('', USER);
     await command.execute(slash);
     let message = slash.replies[0];
     for (let step = 0; !buttonsOf(message).some(({ custom_id }) => /:(next|coffee):/.test(custom_id)); step += 1) {
-      assert.ok(step < 80, 'a shift is short');
+      assert.ok(step < 200, 'a shift is short');
       const buttons = buttonsOf(message);
       assert.equal(new Set(buttons.map(({ custom_id }) => custom_id)).size, buttons.length);
       assert.ok(buttons.every(({ custom_id, label }) => custom_id.length <= 100 && (label === undefined || label.length <= 80)));
@@ -322,10 +422,12 @@ test('every shift can be played to the end with its buttons, and says nothing it
       message = click.updates[0];
     }
     const text = textOf(message);
-    assert.ok(!/undefined|NaN|null|\[object|\u2014/.test(text), text);
+    assert.ok(!/undefined|NaN|null|\[object|\u2014|\{\w+\}| a [AEIOU]/.test(text), text);
     ended.add(titleOf(message));
   }
-  assert.deepEqual([...ended].sort(), ['Something in the pantry', 'The box', 'The lost recipe', 'The order', 'The oven', 'The till']);
+  assert.deepEqual([...ended].sort(), [
+    'Something in the pantry', 'The box', 'The complaint', 'The delivery', 'The lost recipe', 'The order', 'The oven', 'The phone', 'The queue', 'The till', 'The wedding cake',
+  ]);
 });
 
 test('the recipe: every mark stands behind its own ingredient, and what is not in it cannot be picked again', async (t) => {
