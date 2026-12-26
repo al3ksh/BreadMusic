@@ -26,7 +26,7 @@ const createStatsCommands = (context) => {
       componentPrefix: COMPONENT_PREFIX,
       data: new SlashCommandBuilder()
         .setName('stats')
-        .setDescription('Bread statistics as an image: overview, top, this month, sources, rhythm and Arcade.')
+        .setDescription('Bread statistics as an image: overview, top, this month, sources, rhythm, Arcade and recent games.')
         .addUserOption((option) => option.setName('member').setDescription('Only this member (defaults to the whole server)'))
         .addStringOption((option) =>
           option

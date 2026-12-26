@@ -13,7 +13,7 @@ const RANGES = {
   all: 'All time',
 };
 // These views have a period of their own, so the range buttons would do nothing there.
-const FIXED_RANGE_LABELS = { arcade: 'All time', month: 'This month' };
+const FIXED_RANGE_LABELS = { arcade: 'All time', month: 'This month', games: 'Last bets' };
 const VIEW_KEYS = Object.keys(VIEWS);
 
 function normalizeView(view) {
@@ -133,6 +133,13 @@ async function loadModel({ guild, guildId, target, view, range, getBalance, mont
       name: await resolveName(guild, player.userId),
     })));
     return { ...base, stats, players, playerCount: stats.playerCount };
+  }
+
+  if (view === 'games') {
+    const { recent = [] } = isMember ? data.getArcadeStats(target.user.id, guildId) : data.getGuildArcadeStats(guildId, 1);
+    // On a member's own card the name is already at the top.
+    const named = isMember ? recent : await Promise.all(recent.map(async (one) => ({ ...one, name: await resolveName(guild, one.userId) })));
+    return { ...base, recent: named, now: Date.now() };
   }
 
   if (view === 'month') {

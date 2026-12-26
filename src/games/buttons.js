@@ -24,7 +24,7 @@ const {
   parseReplayCustomId,
   restoreReplayToken,
 } = require('./arcadeControls');
-const { recordArcadeGame } = require('./arcadeStats');
+const { betNote, recordArcadeGame } = require('./arcadeStats');
 const { withNotice } = require('../utils/notice');
 const { keepBigWin } = require('../utils/messageTidy');
 const {
@@ -184,6 +184,7 @@ async function handleArcadeReplayButton(interaction) {
     outcome: result.isWin ? 'win' : 'loss',
     bet: replay.bet,
     payout: result.winnings,
+    note: betNote(replay.game, replay.option, result),
   });
   keepBigWin(interaction, replay.bet, result.winnings);
   await interaction.editReply({

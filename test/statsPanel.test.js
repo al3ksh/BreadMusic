@@ -125,6 +125,24 @@ test('server arcade view ranks players by name', async () => {
   assert.match(svg, /Slots/);
 });
 
+test('recent games say who bet what, what came up and what it did to the balance', async () => {
+  const at = Date.now() - 5 * 60_000;
+  const recent = [
+    { userId: 'u1', game: 'blackjack', outcome: 'loss', bet: 100, payout: 0, note: 'K 2 (12) against K A (21)', at },
+    { userId: 'u2', game: 'rps-duel', outcome: 'draw', bet: 40, payout: 40, note: '', at: at - 3 * 3_600_000 },
+    { userId: 'u1', game: 'coinflip', outcome: 'win', bet: 1000, payout: 2000, note: 'on heads, it was heads', at: at - 3 * 86_400_000 },
+  ];
+  const data = fakeData({ getGuildArcadeStats: () => ({ recent }), getArcadeStats: () => ({ recent }) });
+  const named = { name: 'G', members: { cache: new Map([['u1', { displayName: 'Lucky' }]]), fetch: async () => null } };
+  const server = buildView('games', await loadModel({ guild: named, guildId: 'g', target: null, view: 'games', range: 'all', data }));
+  assert.match(server.text, /\*\*Blackjack\*\* · Lost · Lucky · K 2 \(12\) against K A \(21\) · bet 100 · 5 min ago · \*\*−100\*\*/);
+  assert.match(server.text, /RPS duel\*\* · Draw · Unknown player · bet 40 · 3 h ago · \*\*0\*\*/);
+  assert.match(server.text, /Coinflip.*3 days ago · \*\*\+1,000\*\*/);
+  const own = buildView('games', await loadModel({ guild: named, guildId: 'g', target: member, view: 'games', range: 'all', data }));
+  assert.doesNotMatch(own.text, /Lucky/);
+  assert.doesNotMatch(server.svg + own.svg, /undefined|NaN/);
+});
+
 test('artwork fetch only allows public https hosts', async () => {
   assert.equal(isSafeArtworkUrl('https://i.ytimg.com/vi/x/hqdefault.jpg'), true);
   assert.equal(isSafeArtworkUrl('http://i.ytimg.com/x.jpg'), false);

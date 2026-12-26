@@ -393,7 +393,7 @@ every member counts as a DJ.
 | Everything else | |
 | --- | --- |
 | `/lyrics [query]` | Lyrics for the current track or `artist - title` |
-| `/stats` | Overview, top, monthly recap, sources, rhythm and arcade views as an image |
+| `/stats` | Overview, top, monthly recap, sources, rhythm, arcade and recent games as an image |
 | `/slots` · `/roulette` · `/blackjack` · `/rps` · `/dice` · `/coinflip` | The Arcade. Bets take a number or `all`, and slots up to 500 a spin |
 | `/work` · `/hourly` · `/balance` · `/leaderboard` · `/bank` | Your BREAD |
 | `/afterlife` | A shift at the desk where the dead check in: read the file, check the list, stamp up, down or back home. The list is the same for everybody and changes every three hours. The people never are |

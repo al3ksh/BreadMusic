@@ -5,6 +5,9 @@ const { getTown } = require('./town');
 /** A win this big makes the local paper. */
 const NEWSWORTHY_WIN = 1000;
 
+/** How many of the last games are kept per member and server. Only games with a bet: nobody looks for an old /8ball. */
+const RECENT_GAMES = 10;
+
 const arcadeStore = new FileStore('arcade-stats.json', {});
 
 function emptyStats() {
@@ -17,6 +20,8 @@ function emptyStats() {
     totalPayout: 0,
     biggestPayout: 0,
     byGame: {},
+    /** @type {any[]} */
+    recent: [],
     updatedAt: null,
   };
 }
@@ -24,6 +29,7 @@ function emptyStats() {
 function normalizeStats(value) {
   const stats = { ...emptyStats(), ...(value || {}) };
   stats.byGame = { ...(value?.byGame || {}) };
+  stats.recent = [...(value?.recent || [])];
   return stats;
 }
 
@@ -44,6 +50,12 @@ function applyEvent(stats, event) {
   return stats;
 }
 
+/** What was bet on and what came up, for the list of recent games. */
+function betNote(game, choice, result) {
+  if (game === 'roulette') return `on ${choice}, it was ${result.spinResult} ${result.color}`;
+  return game === 'coinflip' ? `on ${choice}, it was ${result.result}` : '';
+}
+
 function recordArcadeGame(event) {
   if (!event?.userId || !event?.game) return;
   const globalKey = `global:${event.userId}`;
@@ -51,7 +63,12 @@ function recordArcadeGame(event) {
 
   if (event.guildId) {
     const guildKey = `guild:${event.guildId}:${event.userId}`;
-    arcadeStore.set(guildKey, applyEvent(normalizeStats(arcadeStore.get(guildKey, null)), event));
+    const stats = applyEvent(normalizeStats(arcadeStore.get(guildKey, null)), event);
+    if (event.bet > 0) {
+      const { game, outcome, bet, payout = 0, note = '' } = event;
+      stats.recent = [{ game, outcome, bet, payout, note, at: Date.now() }, ...stats.recent].slice(0, RECENT_GAMES);
+    }
+    arcadeStore.set(guildKey, stats);
     const won = (event.payout || 0) - (event.bet || 0);
     if (event.name && won >= NEWSWORTHY_WIN) {
       getTown().record(event.guildId, { type: 'jackpot', userId: event.userId, name: event.name, game: event.game, amount: won });
@@ -75,16 +92,20 @@ function getGuildArcadeStats(guildId, limit = 5) {
     players.push({ userId: key.slice(prefix.length), ...stats });
     for (const field of ['games', 'wins', 'losses', 'draws', 'totalWagered', 'totalPayout']) totals[field] += stats[field];
     totals.biggestPayout = Math.max(totals.biggestPayout, stats.biggestPayout);
+    totals.recent.push(...stats.recent.map((one) => ({ ...one, userId: key.slice(prefix.length) })));
     for (const [game, gameStats] of Object.entries(stats.byGame)) {
       const merged = totals.byGame[game] || { games: 0, wins: 0 };
       totals.byGame[game] = { games: merged.games + (gameStats.games || 0), wins: merged.wins + (gameStats.wins || 0) };
     }
   }
   players.sort((a, b) => (b.totalPayout - b.totalWagered) - (a.totalPayout - a.totalWagered) || b.games - a.games);
+  totals.recent = totals.recent.sort((a, b) => b.at - a.at).slice(0, RECENT_GAMES);
   return { ...totals, players: players.slice(0, limit), playerCount: players.length };
 }
 
 module.exports = {
+  RECENT_GAMES,
+  betNote,
   getGuildArcadeStats,
   getArcadeStats,
   recordArcadeGame,

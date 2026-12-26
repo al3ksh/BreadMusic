@@ -13,6 +13,7 @@ const VIEWS = {
   sources: { label: 'Sources', description: 'Links, search, uploads, autoplay and platforms', emoji: '🔗' },
   rhythm: { label: 'Rhythm', description: 'Busiest hours and weekdays', emoji: '🕒' },
   arcade: { label: 'Arcade', description: 'Games, wins and BREAD', emoji: '🎰' },
+  games: { label: 'Recent games', description: 'The last ten bets, with what came of them', emoji: '🧾' },
 };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -521,7 +522,53 @@ function arcadeView(model) {
   return { svg, text };
 }
 
-const BUILDERS = { overview: overviewView, top: topView, month: monthView, sources: sourcesView, rhythm: rhythmView, arcade: arcadeView };
+const GAME_NAMES = { 'rps-duel': 'RPS duel' };
+const OUTCOMES = { win: ['Won', COLORS.good], loss: ['Lost', COLORS.bad], draw: ['Draw', COLORS.muted] };
+
+function agoLabel(ms) {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 48 ? `${hours} h ago` : `${Math.floor(hours / 24)} days ago`;
+}
+
+function gamesView(model) {
+  const games = model.recent.map((one) => {
+    const [word, color] = OUTCOMES[one.outcome] ?? OUTCOMES.draw;
+    return { ...one, word, color, title: GAME_NAMES[one.game] ?? capitalize(one.game), net: one.payout - one.bet, ago: agoLabel(model.now - one.at) };
+  });
+  let body = emptyPane(LEFT, TOP, RIGHT - LEFT, BOTTOM - TOP, 'No bets here yet.', 'Games are listed from now on. Try /blackjack or /coinflip.');
+  if (games.length) {
+    const step = 50;
+    const x = LEFT + 28;
+    const right = RIGHT - 28;
+    body = `${glass(LEFT, TOP, RIGHT - LEFT, BOTTOM - TOP)}${games.map((one, index) => {
+      const y = TOP + 46 + index * step;
+      return `${index ? `<rect x="${x}" y="${y - 32}" width="${right - x}" height="1" fill="#ffffff" fill-opacity="0.07"/>` : ''}
+        ${words(x, y, one.title, { size: 21, weight: 700, width: 150 })}
+        ${words(x + 150, y, one.word, { size: 19, weight: 700, color: one.color })}
+        ${one.name ? words(x + 216, y, one.name, { size: 18, weight: 700, color: COLORS.soft, width: 160 }) : ''}
+        ${words(x + (one.name ? 388 : 216), y, one.note, { size: 18, color: COLORS.muted, width: 330 })}
+        ${words(right - 260, y, `bet ${formatCount(one.bet)}`, { size: 18, color: COLORS.muted, align: 'end' })}
+        ${words(right - 124, y, one.ago, { size: 17, color: COLORS.muted, align: 'end' })}
+        ${words(right, y, signed(one.net), { size: 22, weight: 800, color: one.net > 0 ? COLORS.good : one.net < 0 ? COLORS.bad : COLORS.muted, align: 'end' })}`;
+    }).join('')}`;
+  }
+  const svg = frame({
+    eyebrow: `Bread stats · Last ${games.length > 1 ? `${games.length} bets` : 'bets'}`,
+    title: 'Recent games',
+    scope: scopeOf(model),
+    subject: model.subject,
+    tint: '#b07a2e',
+    body,
+    footer: 'On the right: what each game added or took once the bet was paid.',
+  });
+  const text = games.map((one) => `**${one.title}** · ${[one.word, one.name, one.note, `bet ${one.bet}`, one.ago].filter(Boolean).join(' · ')} · **${signed(one.net)}**`).join('\n') || 'No bets here yet.';
+  return { svg, text };
+}
+
+const BUILDERS = { overview: overviewView, top: topView, month: monthView, sources: sourcesView, rhythm: rhythmView, arcade: arcadeView, games: gamesView };
 
 function buildView(view, model) {
   const builder = BUILDERS[view] ?? overviewView;

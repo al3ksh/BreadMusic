@@ -89,6 +89,9 @@ function formatHand(cards, revealAll) {
   return cards.map(formatCard).join(' ');
 }
 
+/** Both hands with what they came to, so an old game can be checked. */
+const handNote = (cards) => `${cards.map(({ rank }) => rank).join(' ')} (${handValue(cards)})`;
+
 function recordFinishedGame(userId, game) {
   if (!game.finished || game.statsRecorded) return;
   game.statsRecorded = true;
@@ -99,6 +102,7 @@ function recordFinishedGame(userId, game) {
     outcome: game.outcome,
     bet: game.bet,
     payout: game.winnings,
+    note: `${handNote(game.player)} against ${handNote(game.dealer)}`,
   });
 }
 

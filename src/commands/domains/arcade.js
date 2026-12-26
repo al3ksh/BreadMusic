@@ -1,6 +1,7 @@
 // @ts-check
 const { betOption, readBet, suggestBet, shortOfBread, opponentShortOfBread } = require('../../games/bets');
 const { SLOTS_MAX_BET } = require('../../games/arcadeOdds');
+const { betNote } = require('../../games/arcadeStats');
 const { withNotice } = require('../../utils/notice');
 const { keepBigWin } = require('../../utils/messageTidy');
 
@@ -125,6 +126,7 @@ const createArcadeCommands = (context) => {
         outcome: result.isWin ? 'win' : 'loss',
         bet,
         payout: result.winnings,
+        note: betNote('roulette', betType, result),
       });
       await interaction.deferReply();
       keepBigWin(interaction, bet, result.winnings);
@@ -193,6 +195,7 @@ const createArcadeCommands = (context) => {
         outcome: result.isWin ? 'win' : 'loss',
         bet,
         payout: result.winnings,
+        note: betNote('coinflip', choice, result),
       });
       await interaction.deferReply();
       keepBigWin(interaction, bet, result.winnings);

@@ -104,7 +104,7 @@ const HELP_CATEGORIES = [
       { name: '/health', value: 'For moderators: is Bread all right here, and what to fix if not.' },
       { name: '/privacy', value: 'See what Bread keeps about you, and delete it.' },
       { name: '/dashboard', value: 'Open the web dashboard for this server.' },
-      { name: '/stats', value: 'Listening, sources, rhythm and Arcade stats as an image.' },
+      { name: '/stats', value: 'Listening, sources, rhythm, Arcade and your last bets as an image.' },
       { name: '/config', value: 'Manage guild settings (or use the dashboard).' },
     ],
   },
