@@ -58,24 +58,32 @@ const createRentCommands = (context) => {
     return [
       text([
         `## Month ${month + 1} of ${months}`,
-        `Rent **${amount(due)}** · in the tin **${amount(tin)}** · ${many(throws, 'throw', 'throws')} left`,
+        `Rent **${amount(due)}** · you have **${amount(tin)}** · ${throws === 1 ? 'last throw' : `${throws} throws left`}`,
         `${bar(tin / due)}${before ? ` last throw: ${before.hand}, ${amount(before.total)}` : ''}`,
       ].join('\n')),
       divider(),
       text([
         `# ${dice.map((die) => FACES[die]).join(' ')}`,
         `### ${score.hand}: ${score.points} × ${score.multiplier} = ${amount(score.total)}`,
-        covered ? '✅ That covers the rent.' : throws === 1 ? `❌ ${amount(due - after)} short, and this is the last throw.` : `-# ${amount(due - after)} more to find after this one.`,
+        covered ? '✅ That covers the rent.' : throws === 1 ? `❌ ${amount(due - after)} short, and this is the last throw.${rerolls ? ' Reroll something.' : ''}` : `-# Take it and you still need ${amount(due - after)} from ${throws === 2 ? 'the last throw' : `${throws - 1} more throws`}.`,
       ].join('\n')),
       lodgers.length > 0 && text(lodgerLines(lodgers, score.did)),
+      month === 0 && text([
+        '**How it works**',
+        '1. Press the dice you want to keep. They turn green.',
+        '2. Reroll the rest. You can do that twice in every throw. Dice that match or run in a row multiply your points.',
+        '3. Take the points. All throws of a month add up, and together they have to reach the rent.',
+      ].join('\n')),
       text([
         `-# ${HANDS.map(({ name, worth }) => (name === score.hand ? `**${name} ×${worth}**` : `${name} ×${worth}`)).join(' · ')}`,
-        month === 0 && '-# Press the dice you want to keep and reroll the rest. The throws of a month together have to cover the rent.',
-      ].filter(Boolean).join('\n')),
+      ].join('\n')),
       row(...dice.map((_, index) => dieButton(button, view, index))),
       row(
-        button('roll', rerolls ? `${kept.length ? 'Reroll the rest' : 'Reroll all'} (${rerolls})` : 'No rerolls left', ButtonStyle.Primary).setDisabled(!rerolls || kept.length === dice.length),
-        button('score', covered ? 'Pay the rent' : 'Score it', covered ? ButtonStyle.Success : ButtonStyle.Secondary),
+        button('roll', !rerolls ? 'No rerolls left' : kept.length === dice.length ? 'All dice are kept' : `${kept.length ? 'Reroll the rest' : 'Reroll all'} (${rerolls})`, ButtonStyle.Primary).setDisabled(!rerolls || kept.length === dice.length),
+        // Taking too little on the last throw ends the game, so it waits until there is nothing left to try.
+        covered ? button('score', 'Pay the rent', ButtonStyle.Success)
+          : throws > 1 ? button('score', `Take ${amount(score.total)} points`, ButtonStyle.Secondary)
+            : button('score', rerolls ? `${amount(due - after)} short` : 'Face the landlord', rerolls ? ButtonStyle.Secondary : ButtonStyle.Danger).setDisabled(rerolls > 0),
       ),
     ];
   }

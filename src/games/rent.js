@@ -7,7 +7,8 @@ const { secureRandom } = require('../utils/secureRandom');
 const { windowAt, windowStart } = require('./afterlife');
 const { HANDS, HELPERS, RAISES, EVICTED, SURVIVED } = require('./rentHelpers');
 
-const RENTS = [110, 210, 340, 540, 850, 1300];
+/** Somebody who keeps pairs and rerolls the rest gets past the second month in nineteen games out of twenty. */
+const RENTS = [60, 120, 220, 390, 680, 1100];
 /** What a game pays, by the months that were paid in it. */
 const PAY = [0, 30, 70, 130, 210, 320, 500];
 const DICE = 5;

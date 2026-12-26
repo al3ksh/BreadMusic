@@ -217,7 +217,7 @@ test('/rent plays from the first throw to the street, and uploads a picture only
   let shown;
   await command.execute({ user: { id: USER }, reply: async (payload) => { shown = payload; } });
   assert.equal(sceneOf(shown), 'attachment://rent1.png');
-  assert.match(textOf(shown), /## Month 1 of 6\nRent \*\*110\*\* · in the tin \*\*0\*\* · 2 throws left/);
+  assert.match(textOf(shown), /## Month 1 of 6\nRent \*\*60\*\* · you have \*\*0\*\* · 2 throws left[\s\S]*How it works/);
   const dice = allButtons(shown).slice(0, 5);
   assert.ok(dice.every(({ label, emoji }) => /^[1-6]$/.test(label) && !emoji), 'numbers until Discord has our dice');
 
@@ -241,13 +241,23 @@ test('/rent plays from the first throw to the street, and uploads a picture only
 
   [, next] = await press(idOf(next, 'Move in'), onDiscord);
   assert.match(textOf(next), /## Month 2 of 6/);
-  edit(game, (open) => { open.throws = 1; open.tin = -9999; });
-  [, next] = await press(idOf(next, 'Score it'), onDiscord);
+  edit(game, (open) => { open.throws = 1; open.tin = 0; open.lodgers = []; open.dice = [1, 1, 2, 3, 5]; });
+  // One press must not lose a game that still has rerolls in it.
+  const tooLittle = () => allButtons(next).find((button) => button.custom_id?.endsWith(':score'));
+  [, next] = await press(allButtons(next)[0].custom_id, onDiscord);
+  assert.match(tooLittle().label, /short$/);
+  assert.equal(tooLittle().disabled, true);
+  edit(game, (open) => { open.rerolls = 1; open.kept = [0, 1, 2, 3]; });
+  [, next] = await press(idOf(next, 'Reroll'), onDiscord);
+  assert.equal(tooLittle().label, 'Face the landlord');
+  assert.equal(tooLittle().disabled, false);
+  assert.doesNotMatch(textOf(next), /How it works/);
+  [, next] = await press(tooLittle().custom_id, onDiscord);
   assert.equal(sceneOf(next), 'attachment://rentout.png');
   assert.match(textOf(next), /## Out after 1 month[\s\S]*\+30 🍞/);
   [, next] = await press(idOf(next, 'Play again'), onDiscord);
   assert.match(textOf(next), /## Month 1 of 6/);
-  assert.match((await press(idOf(next, 'Score it'), onDiscord, '900000000000000002'))[1].content, /Somebody else lives here/);
+  assert.match((await press(idOf(next, 'Take'), onDiscord, '900000000000000002'))[1].content, /Somebody else lives here/);
   assert.match((await press(`rent:${USER}:zz:1:score`, onDiscord))[1].content, /lease is over/);
 });
 
