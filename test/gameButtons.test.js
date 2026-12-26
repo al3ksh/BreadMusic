@@ -272,7 +272,7 @@ test('a second challenge to the same player waits for the first', async () => {
 
 test('two fast replay clicks take one blackjack stake', async (t) => {
   // One fixed deck without a natural: a hand that ends at once would rightly let the second click deal again.
-  t.mock.method(Math, 'random', () => 0.7);
+  t.mock.method(require('node:crypto'), 'randomInt', (below) => Math.floor(below * 0.7));
   const userId = newUserId();
   addBalance(userId, 1000);
   const click = () => createInteraction({ customId: `bj:replay:${userId}:100`, userId });

@@ -279,6 +279,15 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     if (record.tired || record.coffeeAt) store.set(userId, { ...record, tired: 0, coffeeAt: 0 });
   }
 
+  /** One energy back, for somebody who did well elsewhere. Says whether there was room for it. */
+  function refresh(userId) {
+    const record = read(userId);
+    if (tiredNow(record) <= 0) return false;
+    tire(record, -1);
+    store.set(userId, record);
+    return true;
+  }
+
   /**
    * @param {string} userId
    * @param {number} [after] the shift the "next" button was shown under, so a double press starts one shift
@@ -462,7 +471,7 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     return { ok: true, done: false, view: view(record) };
   }
 
-  return { start, act, expire, coffee, clockOut, job, clearCooldown, energy: (userId) => energyOf(read(userId)) };
+  return { start, act, expire, coffee, clockOut, job, clearCooldown, refresh, energy: (userId) => energyOf(read(userId)) };
 }
 
 /** @type {ReturnType<typeof createWork> | undefined} */

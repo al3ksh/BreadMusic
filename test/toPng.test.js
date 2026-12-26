@@ -44,3 +44,19 @@ test('it makes a real picture', async () => {
   const image = await toPng('<svg width="4" height="4" xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4" fill="red"/></svg>');
   assert.equal(image.subarray(1, 4).toString(), 'PNG');
 });
+
+test('the cells of a pixel picture give the same image as its SVG', async () => {
+  const { toPng } = require('../src/games/toPng');
+  const { createCanvas, breadRows } = require('../src/games/pixelArt');
+  const sharp = require('sharp');
+  const canvas = createCanvas(20, 16, '#4a4670');
+  canvas.sprite(3, 2, breadRows('toast'));
+  const cells = canvas.pixels({ size: 4 });
+  const raw = (png) => sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const [one, two] = await Promise.all([toPng(cells).then(raw), toPng(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="64">${canvas.svg({ size: 4 })}</svg>`).then(raw)]);
+  assert.deepEqual([one.info.width, one.info.height], [80, 64]);
+  assert.ok(one.data.equals(two.data));
+  // The same cells are drawn once.
+  assert.equal(toPng(cells), toPng(canvas.pixels({ size: 4 })));
+  assert.notEqual(toPng(cells), toPng(canvas.pixels({ size: 5 })));
+});

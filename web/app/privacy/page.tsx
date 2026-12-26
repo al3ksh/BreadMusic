@@ -66,8 +66,9 @@ export default function PrivacyPage() {
             <p className="mt-2">
               BREAD is play currency. It cannot be bought with money or cashed out. If you use its games, Bread
               keeps what they need under your Discord user ID: savings, breads you bought or were given and by
-              whom, your bakery, shares and what you paid for them, lottery tickets, your rank at work, and when you
-              last worked or tried a crime, a robbery or a heist.
+              whom, your bakery, shares and what you paid for them, lottery tickets, your rank at work, your
+              shift at the afterlife desk and what you have already seen there, and when you last worked or tried a
+              crime, a robbery or a heist. Your stamp on the person everybody gets is counted without your name.
             </p>
             <p className="mt-2">
               Others on a server can rob you in the game, play harmless pranks on you or mention you in its paper.

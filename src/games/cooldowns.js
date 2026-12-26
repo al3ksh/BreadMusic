@@ -6,14 +6,16 @@ const heist = require('./heist');
 const robbery = require('./robbery');
 const { getCrime } = require('./crime');
 const { getWork } = require('./work');
+const { getAfterlife } = require('./afterlife');
 
 /**
- * Lets a player do everything again right now: /hourly, /work, /crime, /rob and /heist.
+ * Lets a player do everything again right now: /hourly, /work, /afterlife, /crime, /rob and /heist.
  * @param {string} userId
  */
 function clearPlayerCooldowns(userId) {
   economy.clearHourlyCooldown(userId);
   getWork().clearCooldown(userId);
+  getAfterlife().clearCooldown(userId);
   getCrime().clearCooldown(userId);
   robbery.clearCooldown(userId);
   heist.clearPlayerCooldown(userId);

@@ -8,11 +8,33 @@ const AT_ONCE = 2;
 const KEPT = 24;
 
 /**
- * @param {{ draw?: (svg: string) => Promise<Buffer>, atOnce?: number, kept?: number }} [options]
+ * SVG, or the plain cells of a pixel picture, which only have to be made larger.
+ * @typedef {string | { width: number, height: number, size: number, data: Buffer }} Drawing
+ */
+
+// Smaller files take five times as long, which a Raspberry Pi notices and nobody in a chat does.
+const PNG = { compressionLevel: 6 };
+
+/** @param {Drawing} drawing */
+function drawPng(drawing) {
+  if (typeof drawing === 'string') return sharp(Buffer.from(drawing)).png(PNG).toBuffer();
+  const { width, height, size, data } = drawing;
+  return sharp(data, { raw: { width, height, channels: 3 } }).resize(width * size, height * size, { kernel: 'nearest' }).png(PNG).toBuffer();
+}
+
+/** @param {Drawing} drawing */
+function keyOf(drawing) {
+  const hash = createHash('sha1');
+  if (typeof drawing === 'string') hash.update(drawing);
+  else hash.update(`${drawing.width} ${drawing.height} ${drawing.size} `).update(drawing.data);
+  return hash.digest('base64');
+}
+
+/**
+ * @param {{ draw?: (drawing: any) => Promise<Buffer>, atOnce?: number, kept?: number }} [options]
  */
 function createPngQueue({
-  // Smaller files take five times as long, which a Raspberry Pi notices and nobody in a chat does.
-  draw = (svg) => sharp(Buffer.from(svg)).png({ compressionLevel: 6 }).toBuffer(),
+  draw = drawPng,
   atOnce = AT_ONCE,
   kept = KEPT,
 } = {}) {
@@ -22,11 +44,11 @@ function createPngQueue({
   const recent = new Map();
   let busy = 0;
 
-  async function inTurn(svg) {
+  async function inTurn(drawing) {
     if (busy >= atOnce) await new Promise((go) => { waiting.push(() => go(undefined)); });
     else busy += 1;
     try {
-      return await draw(svg);
+      return await draw(drawing);
     } finally {
       // The place goes straight to the next in line, so nobody new can slip in between.
       const next = waiting.shift();
@@ -35,10 +57,10 @@ function createPngQueue({
     }
   }
 
-  /** @param {string} svg @returns {Promise<Buffer>} */
-  return function toPng(svg) {
-    const key = createHash('sha1').update(svg).digest('base64');
-    const picture = recent.get(key) || inTurn(svg);
+  /** @param {Drawing} drawing @returns {Promise<Buffer>} */
+  return function toPng(drawing) {
+    const key = keyOf(drawing);
+    const picture = recent.get(key) || inTurn(drawing);
     recent.delete(key);
     recent.set(key, picture);
     picture.catch(() => { if (recent.get(key) === picture) recent.delete(key); });

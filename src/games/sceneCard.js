@@ -9,6 +9,7 @@ const SCENES = {
   rob: 'A masked slice of bread sneaking up on somebody with a full bag on Safe Street, watched by a bush in a police hat',
   crime: 'A police line-up: four breads and a goose called Honk',
   work: 'A bakery with a hot oven, full shelves and somebody in a chef hat with a burnt tray',
+  afterlife: 'The dead queueing at a desk between two lifts, one going up and one going down, with a goose in charge',
   alley: 'A stall in a dark alley, a seller with his coat open and a sign that says Openish',
   bank: 'The Bread Bank: a round vault door, a teller and somebody with a piggy bank',
   lottery: 'The Bread Lottery: a stage, a glass ball full of numbers and a chest of coins',

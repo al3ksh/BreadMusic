@@ -105,7 +105,26 @@ function createCanvas(width, height, fill = '') {
     return `<g transform="translate(${x} ${y}) scale(${size})" shape-rendering="crispEdges">${paths}</g>`;
   }
 
-  return { width, height, dot, rect, box, sprite, glow, fade, at, recolor, stamp, svg };
+  /**
+   * The cells themselves, for a picture that is nothing but cells: toPng makes it from these several times faster than
+   * from SVG. Every cell needs a colour.
+   */
+  function pixels({ size = 1 } = {}) {
+    const data = Buffer.alloc(cells.length * 3);
+    /** @type {Map<string, number>} */
+    const known = new Map();
+    cells.forEach((color, index) => {
+      let value = known.get(color);
+      if (value === undefined) {
+        value = Number.parseInt(color.slice(1) || '0', 16);
+        known.set(color, value);
+      }
+      data.writeUIntBE(value, index * 3, 3);
+    });
+    return { width, height, size, data };
+  }
+
+  return { width, height, dot, rect, box, sprite, glow, fade, at, recolor, stamp, svg, pixels };
 }
 
 const breadRows = (id) => (BREADS.find((bread) => bread.id === id) || BREADS[0]).rows;

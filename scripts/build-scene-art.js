@@ -5,6 +5,7 @@ const path = require('node:path');
 const sharp = require('sharp');
 const { breadRows, createCanvas, mix } = require('../src/games/pixelArt');
 const { textWidth, write } = require('../src/games/pixelText');
+const { lift, wear } = require('../src/games/afterlifeArt');
 
 const CELL = 6;
 const WIDTH = 200;
@@ -325,6 +326,38 @@ const scenes = {
     c.rect(69, 67, 6, 3, '#2a1e28');
     for (const [x, y] of [[64, 63], [63, 60], [65, 57], [72, 62], [73, 58]]) c.rect(x, y, 2, 2, '#8d7f8c');
     c.sprite(6, 70, RACCOON.map((r) => r), { palette: RACCOON_COLORS });
+  },
+  // Two lifts, one queue, and the goose has seen your file.
+  afterlife(c) {
+    const FOOT = 74;
+    c.fade(0, 0, WIDTH, FOOT, ['#4a4670', '#6a6690', '#8d88ac']);
+    for (let x = 0; x < WIDTH; x += 16) c.rect(x, 0, 1, FOOT, '#5a5680');
+    c.rect(0, FOOT, WIDTH, HEIGHT - FOOT, '#57527a');
+    for (let y = FOOT; y < HEIGHT; y += 5) for (let x = ((y - FOOT) / 5 % 2) * 8; x < WIDTH; x += 16) c.rect(x, y, 8, 5, '#4b4669');
+    c.rect(0, FOOT, WIDTH, 1, INK);
+    lift(c, 3, 'up', true);
+    lift(c, 169, 'down', true);
+    c.glow(17, 48, 30, '#fff2b0', 0.4);
+    c.glow(183, 52, 30, '#ff7a3c', 0.45);
+    // Now serving. It has been serving for a while.
+    c.box(66, 4, 68, 20, '#262634', INK);
+    write(c, 'Now serving', 100, 7, { font: 'small', align: 'middle', color: '#8d86a0' });
+    write(c, '4817203', 100, 14, { align: 'middle', color: '#ff8a72' });
+    const pale = (color) => mix(color, '#cfe4ff', 0.16);
+    for (const [id, worn, x] of [['rye', 'curls', 35], ['bagel', 'cap', 57], ['croissant', 'tophat', 119], ['donut', 'party', 142]]) {
+      c.sprite(x, FOOT - 25, breadRows(id), { scale: 2, tint: pale });
+      wear(c, worn, x, FOOT - 25, 2);
+    }
+    // The desk, three stamps and the management.
+    c.sprite(93, 41, GOOSE, { palette: GOOSE_COLORS });
+    c.box(78, 54, 44, 26, '#7a4a2c', INK);
+    c.rect(79, 55, 42, 3, '#c98a57');
+    c.rect(78, 58, 44, 1, INK);
+    c.box(86, 63, 28, 11, '#fbf3dc', INK);
+    write(c, 'Next', 100, 66, { font: 'small', align: 'middle', color: '#8f2430' });
+    for (const [x, color] of [[80, '#4caf6a'], [110, '#e0483f'], [116, '#5a86e8']]) { c.rect(x + 1, 48, 2, 3, '#c98a57'); c.box(x, 50, 5, 5, color, INK); }
+    // Somebody's file did not make it to the desk.
+    for (const [x, y] of [[44, 78], [138, 79], [150, 77]]) { c.box(x, y, 8, 5, '#fbf3dc', INK); c.rect(x + 2, y + 2, 4, 1, '#b0a4b8'); }
   },
   // Cash only. Obviously.
   alley(c) {

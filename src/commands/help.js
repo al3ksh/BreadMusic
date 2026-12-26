@@ -74,6 +74,7 @@ const HELP_CATEGORIES = [
     commands: [
       { name: '/hourly', value: 'Claim hourly reward.' },
       { name: '/work', value: 'Shifts at the bakery, each a small game, until you are tired. Good ones get you promoted.' },
+      { name: '/afterlife', value: 'Send the dead up, down or back home. New rules every three hours.' },
       { name: '/balance', value: 'Your card: BREAD, bank, job, bakery, what you carry and your plot.' },
       { name: '/leaderboard', value: 'See who has the most BREAD here.' },
       { name: '/shop', value: 'New breads for the running game, for you or as a gift.' },

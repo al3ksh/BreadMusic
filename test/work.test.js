@@ -578,3 +578,12 @@ test('someone who follows the smell earns well at the oven, and guessing earns l
   assert.ok(nose < 0.95);
 });
 
+test('a good shift elsewhere gives one energy back, but never more than there is room for', () => {
+  const { work } = fakes();
+  assert.equal(work.refresh(USER), false);
+  const { view } = work.start(USER);
+  assert.equal(work.energy(USER).left, view.energy.left);
+  assert.equal(work.refresh(USER), true);
+  assert.equal(work.energy(USER).left, ENERGY);
+  assert.equal(work.refresh(USER), false);
+});

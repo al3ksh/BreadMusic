@@ -156,6 +156,7 @@ const { createShopCommands } = require('./domains/shop');
 const { createBakeryCommands } = require('./domains/bakery');
 const { createBankCommands } = require('./domains/bank');
 const { createWorkCommands } = require('./domains/work');
+const { createAfterlifeCommands } = require('./domains/afterlife');
 const { createCrimeCommands } = require('./domains/crime');
 const { createRobberyCommands } = require('./domains/robbery');
 const { createHeistCommands } = require('./domains/heist');
@@ -292,6 +293,7 @@ const commands = [
   ...createBakeryCommands(commandContext),
   ...createBankCommands(commandContext),
   ...createWorkCommands(commandContext),
+  ...createAfterlifeCommands(commandContext),
   ...createCrimeCommands(commandContext),
   ...createRobberyCommands(commandContext),
   ...createHeistCommands(commandContext),
@@ -308,7 +310,7 @@ const commands = [
 // the people on it, and Discord only offers it there.
 const DM_COMMANDS = new Set([
   'help', 'ping', 'health', 'privacy', 'playlist',
-  'balance', 'hourly', 'work', 'crime', 'bakery', 'bank', 'plot', 'shop', 'alley', 'market', 'lottery',
+  'balance', 'hourly', 'work', 'afterlife', 'crime', 'bakery', 'bank', 'plot', 'shop', 'alley', 'market', 'lottery',
   'blackjack', 'slots', 'roulette', 'coinflip', 'rps', '8ball', 'roll',
 ]);
 for (const { data } of commands) data.setDMPermission(DM_COMMANDS.has(data.name));

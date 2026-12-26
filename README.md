@@ -395,6 +395,7 @@ every member counts as a DJ.
 | `/stats` | Overview, top, monthly recap, sources, rhythm and arcade views as an image |
 | `/slots` · `/roulette` · `/blackjack` · `/rps` · `/dice` · `/coinflip` | The Arcade. Bets take a number or `all`, and slots up to 500 a spin |
 | `/work` · `/hourly` · `/balance` · `/leaderboard` · `/bank` | Your BREAD |
+| `/afterlife` | A shift at the desk where the dead check in: read the file, check the list, stamp up, down or back home. The list is the same for everybody and changes every three hours. The people never are |
 | `/shop` · `/bakery` · `/market` · `/lottery` | Ways to spend it, grow it or lose it slowly |
 | `/heist` | Two to eight people rob a bank together: secret pieces of the code, a shared alarm, and the front page of The Daily Crumb at the end. Three sizes, from 100 to 2,000 BREAD to join, and nobody knows how full the vault is |
 | `/plot` | A piece of land behind the town and 24 things to put on it, from plastic flamingos to a second moon. None of them does anything. Stay in debt for three days and the bailiff takes one until you pay |

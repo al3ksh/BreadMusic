@@ -79,7 +79,7 @@ export function EconomyPlayers({ guildId, onChanged }: { guildId: string; onChan
         method: 'POST',
         body: JSON.stringify(player ? { userId: player.userId } : { everyone: true }),
       });
-      toast.success('Waits reset', `${player ? player.displayName : 'Everybody'} can use /hourly, /work, /crime, /rob and /heist again now.`);
+      toast.success('Waits reset', `${player ? player.displayName : 'Everybody'} can use /hourly, /work, /afterlife, /crime, /rob and /heist again now.`);
     } catch (err) {
       toast.error('Waits were not reset', err instanceof Error ? err.message : 'Try again in a moment.');
     } finally {
