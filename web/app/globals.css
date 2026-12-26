@@ -4386,9 +4386,12 @@ html.activity-vt-game .activity-track-swap {
 
 .activity-up-next {
   position: relative;
-  display: block;
+  display: grid;
   width: fit-content;
   max-width: 100%;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
   padding: 6px 0;
   color: #85879a;
   background: none;
@@ -4411,20 +4414,27 @@ html.activity-vt-game .activity-track-swap {
   font-weight: 600;
 }
 
-.activity-up-next svg {
-  display: inline-block;
-  vertical-align: -2px;
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease;
+/* As round and as wide as the face of who asked for the song above it, so the words line up. */
+.activity-up-next-arrow {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  color: #a29ce5;
+  background: rgba(162, 156, 229, 0.16);
+  border-radius: 50%;
 }
 
-/* The next cover, for whoever points at the line. The arrow turns down, a stripe runs down from
-   the words and the cover comes out from behind it. */
+.activity-up-next-arrow svg { transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* The next cover, for whoever points at the line. The arrow turns down, a stripe runs down from it
+   and the cover comes out from behind that, under the words. */
 .activity-up-next-cover {
   position: absolute;
   top: 100%;
   left: 0;
-  width: calc(clamp(68px, 23cqh, 132px) + 13px);
-  padding-left: 13px;
+  width: calc(clamp(68px, 23cqh, 132px) + 26px);
+  padding-left: 26px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 140ms ease;
@@ -4434,7 +4444,7 @@ html.activity-vt-game .activity-track-swap {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 0;
+  left: 9px;
   width: 2px;
   background: #a29ce5;
   border-radius: 2px;
@@ -4457,14 +4467,19 @@ html.activity-vt-game .activity-track-swap {
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
 }
 
-.activity-up-next:focus-visible svg { color: #a29ce5; transform: rotate(90deg); }
+/* No room for it between the title and the controls. */
+@media (max-width: 599px) and (orientation: portrait) {
+  .activity-up-next-cover { display: none; }
+}
+
+.activity-up-next:focus-visible svg { transform: rotate(90deg); }
 .activity-up-next:focus-visible .activity-up-next-cover,
 .activity-up-next:focus-visible .activity-up-next-cover > * { opacity: 1; }
 .activity-up-next:focus-visible .activity-up-next-cover::before,
 .activity-up-next:focus-visible .activity-up-next-cover > * { transform: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .activity-up-next svg,
+  .activity-up-next-arrow svg,
   .activity-up-next-cover::before,
   .activity-up-next-cover > * { transition: none; }
 }
@@ -4705,7 +4720,7 @@ html.activity-vt-game .activity-track-swap {
   .activity-dock .activity-control-button:hover:not(:disabled) { color: #fff; background: rgba(255, 255, 255, 0.07); }
   .activity-dock .activity-primary-controls .activity-control-button.primary:hover:not(:disabled) { background: #665fa8; }
   .activity-dock .activity-control-button[aria-label='Stop']:hover:not(:disabled) { color: #ff8d86; background: rgba(231, 76, 60, 0.12); }
-  .activity-up-next:hover svg { color: #a29ce5; transform: rotate(90deg); }
+  .activity-up-next:hover svg { transform: rotate(90deg); }
   .activity-up-next:hover .activity-up-next-cover,
   .activity-up-next:hover .activity-up-next-cover > * { opacity: 1; }
   .activity-up-next:hover .activity-up-next-cover::before,
