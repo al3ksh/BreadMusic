@@ -628,7 +628,7 @@ test('the day at work adds up what was paid, and a long night starts a new one',
   const { shifts, good, earned } = game.work.clockOut(USER, second.shifts);
   assert.deepEqual([shifts, good, earned], [2, 2, first.pay + second.pay]);
   play();
-  game.clock.time += 7 * REST_MS;
+  game.clock.time += 7 * 60 * 60 * 1000;
   const late = play();
   assert.equal(game.work.clockOut(USER, late.shifts).shifts, 1);
 });

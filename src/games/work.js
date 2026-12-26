@@ -7,7 +7,7 @@ const { createShifts, scores: SCORES, PASTRIES } = require('./shifts');
 const { createTill } = require('./till');
 
 /** A shift takes one energy, and one comes back in this time. */
-const REST_MS = 60 * 60 * 1000;
+const REST_MS = 40 * 60 * 1000;
 const ENERGY = 5;
 const OPEN_MS = 3 * 60 * 1000;
 /** Good shifts in a row pay a little more each, as long as the breaks between them are short. */

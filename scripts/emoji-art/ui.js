@@ -7,6 +7,15 @@ const square = (light, base, dark) => [
   '.LXXXXXXXXX.', 'LLXXXXXXXXXD', ...Array(8).fill('LXXXXXXXXXXD'), 'XXXXXXXXXXDD', '.DDDDDDDDDD.',
 ].map((row) => row.replaceAll('X', base).replaceAll('L', light).replaceAll('D', dark));
 
+/** One side of a die, 13 cells wide, with spots big enough to count on a button. */
+const SPOTS = [[], [4], [2, 6], [2, 4, 6], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+const die = (number) => Array.from({ length: 13 }, (_, y) => Array.from({ length: 13 }, (__, x) => {
+  if ((x === 0 || x === 12) && (y === 0 || y === 12)) return '.';
+  const spot = x % 4 && y % 4 && SPOTS[number].includes(Math.floor(y / 4) * 3 + Math.floor(x / 4));
+  if (spot) return number === 1 ? 'R' : 'K';
+  return x === 12 || y === 12 ? 'S' : 'W';
+}).join(''));
+
 module.exports = {
   bread: [
     '...tttttttt...', '.ttEEEEEEEEtt.', 'tEEeeeeeeeeEEt', 'tEeeeeeeeeeeEt', 'tEEeeeeeeeeEEt', '.tEeeeeeeeeEt.', '.tEeqeeeeqeEt.',
@@ -107,6 +116,7 @@ module.exports = {
   empty: [
     '.dddddddddd.', 'd..........d', 'd..........d', 'd..........d', 'd..........d', 'd..........d', 'd..........d', 'd..........d', 'd..........d', 'd..........d', 'd..........d', '.dddddddddd.',
   ].map((row) => row.replaceAll('.', 'D')).map((row, at) => (at === 0 || at === 11 ? `.${row.slice(1, -1)}.` : row)),
+  die1: die(1), die2: die(2), die3: die(3), die4: die(4), die5: die(5), die6: die(6),
   dot_red: disc('P', 'R', 'r'), dot_green: disc('L', 'G', 'g'), dot_yellow: disc('H', 'Y', 'y'), dot_blue: disc('C', 'B', 'b'),
   dot_purple: disc('S', 'A', 'a'), dot_white: disc('W', 'w', 'M'), dot_black: disc('M', 'd', 'D'),
   block_red: square('P', 'R', 'r'), block_orange: square('Y', 'O', 'o'), block_yellow: square('H', 'Y', 'y'), block_dark: square('d', 'D', 'N'),

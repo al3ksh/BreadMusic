@@ -31,6 +31,7 @@ const PICTURES = {
   // Money and games
   '🍞': 'bread', '💰': 'bag', '🪙': 'coin', '👜': 'handbag', '🤷': 'shrug', '🚨': 'siren', '🧾': 'receipt', '🌟': 'star',
   '🔔': 'bell', '💎': 'gem', '7️⃣': 'seven', '🎰': 'slots', '🎡': 'roulette', '🃏': 'cards', '🎲': 'dice', '🎱': 'ball8',
+  '⚀': 'die1', '⚁': 'die2', '⚂': 'die3', '⚃': 'die4', '⚄': 'die5', '⚅': 'die6',
   '🎮': 'gamepad', '⚔️': 'swords', '🪨': 'rock', '📄': 'paper', '✂️': 'scissors', '🤝': 'handshake', '😢': 'sad',
   '👑': 'crown', '🥈': 'medal2', '🥉': 'medal3', '🏆': 'trophy', '🎉': 'party', '⏰': 'clock', '⏳': 'hourglass',
   '✅': 'check', '❌': 'cross', '❔': 'question', '👉': 'pointer', '▫️': 'empty', '⚡': 'energy', '✨': 'sparkles',

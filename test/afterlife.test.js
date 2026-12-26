@@ -366,7 +366,7 @@ test('the whole shift on cards: the list, seven files, seven stamps and the repo
       assert.match(textOf(card), soul.shared ? /first clerk/ : /Right\.\*\* Line \d: /);
       if (at < SOULS) await press('Next');
     }
-    assert.match(textOf(card), /Shift over: 6 of 6 right[\s\S]*\+140 🍞/);
+    assert.match(textOf(card), /Shift over: 6 of 6 right[\s\S]*\+300 🍞/);
     assert.equal(buttonsOf(card).length, 0);
 
     const again = interactionFor();

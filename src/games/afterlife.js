@@ -18,7 +18,7 @@ const WINDOW_OFFSET = HOUR;
 const VERDICTS = /** @type {const} */ (['up', 'down', 'back']);
 const SOULS = 6;
 const LOOKS = 3;
-const PAY = 140;
+const PAY = 300;
 /** Turning up and getting everything wrong still pays this share. */
 const BASE_SHARE = 0.2;
 /** This many right ones are a good shift, which gives back one energy at the bakery. */

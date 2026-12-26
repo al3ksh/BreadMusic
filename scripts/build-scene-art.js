@@ -6,6 +6,7 @@ const sharp = require('sharp');
 const { breadRows, createCanvas, mix } = require('../src/games/pixelArt');
 const { textWidth, write } = require('../src/games/pixelText');
 const { lift, wear } = require('../src/games/afterlifeArt');
+const { rentScenes } = require('./scene-art/rent');
 
 const CELL = 6;
 const WIDTH = 200;
@@ -513,6 +514,8 @@ const scenes = {
     crowd.forEach((id, index) => c.sprite(3 + index * 16 + (index % 2), HEIGHT - 10 + (index % 3), breadRows(id), { tint: (color) => mix(color, '#2a1630', 0.28) }));
   },
 };
+
+Object.assign(scenes, rentScenes);
 
 /** @param {string} name */
 async function build(name) {
