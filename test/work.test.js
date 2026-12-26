@@ -554,11 +554,11 @@ test('the cake says what it is about, what each button does to the scales, and w
   await put(good, 3, 1);
   await put(good, 4, 2);
   await put(good, 5, 0);
-  assert.match(textOf(await put(good, 6, 2)), /Left 13, right 10: 3 apart, so 40% of the pay\./);
+  assert.match(textOf(await put(good, 6, 2)), /Left 13, right 10: 3 apart\.\n+\*\*\+50 🍞\*\* \(55% of a perfect shift\)/);
 
   const bad = deal();
   await put(bad, 0, 0);
-  assert.match(textOf(await put(bad, 1, 0)), /Left 10, right 0: 10 apart, and it only stands up to 5\./);
+  assert.match(textOf(await put(bad, 1, 0)), /Left 10, right 0: 10 apart, and it only stands up to 5\.\n+\*\*\+23 🍞\*\* \(25% of a perfect shift\)/);
 });
 
 test('the note goes away by itself, and an abandoned shift closes', async (t) => {

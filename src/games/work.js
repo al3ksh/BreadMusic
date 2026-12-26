@@ -317,7 +317,8 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
     const score = expired ? 0 : scoreOf(game);
     const streak = streakOf(record);
     const bonus = score >= GOOD_SCORE ? 1 + STREAK_BONUS * Math.min(streak, STREAK_MAX) : 1;
-    const pay = expired ? 0 : Math.round(RANKS[before].pay * (BASE_SHARE + (1 - BASE_SHARE) * score) * bonus * (rush ? 2 : 1));
+    const share = BASE_SHARE + (1 - BASE_SHARE) * score;
+    const pay = expired ? 0 : Math.round(RANKS[before].pay * share * bonus * (rush ? 2 : 1));
     if (score >= GOOD_SCORE) record.good += 1;
     record.streak = score >= GOOD_SCORE ? streak + 1 : 0;
     record.streakAt = now();
@@ -332,6 +333,8 @@ function createWork({ store = new FileStore('work.json', {}), economy = defaultE
       expired,
       game,
       score,
+      // How much of a perfect shift this one was worth, before the rush and the streak.
+      share,
       pay,
       counted: score >= GOOD_SCORE,
       balance: pay ? economy.addBalance(userId, pay) : economy.getBalance(userId),

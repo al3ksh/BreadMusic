@@ -60,7 +60,7 @@ const createWorkCommands = (context) => {
       const { customer, counter, wanted, right, hidden } = game;
       if (!hidden) {
         return {
-          lines: [`${customer}. They would like, in this order:`, wanted.map((index, place) => `${place + 1}. ${named(index)}`).join('\n'), '-# Remember it. The note is about to be thrown away.'],
+          lines: [`${customer}. They would like, in this order:`, wanted.map((index, place) => `${place + 1}. ${named(index)}`).join('\n'), '-# Remember it. The note is about to be thrown away, and then you pick it all from memory, in the same order.'],
           rows: [row(button('ready:0', 'Got it', ButtonStyle.Primary))],
         };
       }
@@ -69,13 +69,21 @@ const createWorkCommands = (context) => {
         return button(`add:${index}`, INGREDIENTS[index].name, done ? ButtonStyle.Success : ButtonStyle.Secondary).setEmoji(INGREDIENTS[index].emoji).setDisabled(done);
       });
       return {
-        lines: [`${customer}. The note is gone. What was it again?`, wanted.map((index, place) => (place < right ? INGREDIENTS[index].emoji : '▫️')).join(' ')],
+        lines: [
+          `${customer}. The note is gone. What was it again?`,
+          wanted.map((index, place) => (place < right ? INGREDIENTS[index].emoji : '▫️')).join(' '),
+          '-# Press them in the order from the note. The first wrong one ends the shift, and you are paid for the ones before it.',
+        ],
         rows: [row(...buttons.slice(0, 4)), row(...buttons.slice(4))],
       };
     },
     oven({ waited, smell }, button) {
       return {
-        lines: [smell, `-# ${waited ? `${waited} ${waited === 1 ? 'minute' : 'minutes'} in. ` : ''}The longer it bakes, the better it sells, until it burns.`],
+        lines: [
+          smell,
+          waited > 0 && `${waited} ${waited === 1 ? 'minute' : 'minutes'} in.`,
+          '-# Take it out in the last minute before it burns. A little too early still sells, burnt does not. Smoke usually means now, but not always.',
+        ],
         rows: [row(
           button(`wait:${waited}`, 'One more minute', ButtonStyle.Secondary),
           button(`take:${waited}`, 'Take it out', ButtonStyle.Primary),
@@ -85,7 +93,7 @@ const createWorkCommands = (context) => {
     till({ rounds, round, said, since }, button) {
       const { customer, question, options, ms } = rounds[round];
       return {
-        lines: [said, `**${round + 1}/${TILL_ROUNDS}** · ${customer}.`, question, `-# The queue starts to sigh ${soon(since + ms)}. Until then an answer counts in full.`],
+        lines: [said, `**${round + 1}/${TILL_ROUNDS}** · ${customer}.`, question, `-# The queue starts to sigh ${soon(since + ms)}. After that a right answer only counts half.`],
         rows: [row(...options.map((option, index) => button(`say${round}:${index}`, option, ButtonStyle.Secondary)))],
       };
     },
@@ -94,7 +102,11 @@ const createWorkCommands = (context) => {
       const cells = tray.map((index, cell) => button(`pack:${cell}`, '', picked.includes(cell) ? ButtonStyle.Success : missed.includes(cell) ? ButtonStyle.Danger : ButtonStyle.Secondary)
         .setEmoji(PASTRIES[index].emoji).setDisabled(picked.includes(cell) || missed.includes(cell)));
       return {
-        lines: [`The van leaves ${soon(leavesAt)}. It wants **all ${PACK.wanted} ${many}** ${emoji} and nothing else.`, `${emoji.repeat(picked.length)}${'▫️'.repeat(PACK.wanted - picked.length)}`],
+        lines: [
+          `The van leaves ${soon(leavesAt)}. It wants **all ${PACK.wanted} ${many}** ${emoji} and nothing else.`,
+          `${emoji.repeat(picked.length)}${'▫️'.repeat(PACK.wanted - picked.length)}`,
+          `-# Press every ${emoji}. After ${PACK.slips + 1} wrong ones the shift is over, and once the van has left the box is worth less.`,
+        ],
         rows: rowsOf(cells),
       };
     },
@@ -103,10 +115,10 @@ const createWorkCommands = (context) => {
       const out = new Set(guesses.flatMap((one) => one.guess).filter((index) => !secret.includes(index)));
       return {
         lines: [
-          `Grandma's recipe burned down with the old kitchen. It was **${RECIPE.length} of these ${RECIPE.from}**, in the right order.`,
+          `Grandma's recipe burned down with the old kitchen. **Find out which ${RECIPE.length} of these ${RECIPE.from} it was, and in which order.**`,
           tried,
           `**Try ${guesses.length + 1} of ${RECIPE.tries}:** ${mixed(guess)}${' ▫️'.repeat(RECIPE.length - guess.length)}`,
-          `-# ${guesses.length ? '🟢 belongs right there · 🟡 belongs in it, but in another place · ⚫ not in the recipe' : 'Pick any three and taste. After that you see which of them are right.'}`,
+          `-# ${guesses.length ? '🟢 belongs right there · 🟡 belongs in it, but in another place · ⚫ not in the recipe' : 'Pick any three to begin with. After every try you see which of them are right. The first three tries pay the same.'}`,
         ],
         rows: [
           row(...from.map((index) => button(`mix:${index}`, INGREDIENTS[index].name, ButtonStyle.Secondary).setEmoji(INGREDIENTS[index].emoji).setDisabled(guess.includes(index) || out.has(index)))),
@@ -122,8 +134,8 @@ const createWorkCommands = (context) => {
       const last = looked.at(-1);
       return {
         lines: [
-          last ? `Not there. The chewing comes from **${last.steps} ${last.steps === 1 ? 'shelf' : 'shelves'} away**.` : 'Somebody is eating the flour, and nobody on the staff eats it raw. Where are they?',
-          `-# Look ${looked.length + 1} of ${PANTRY.tries}. The number says how many steps away they are, up, down and sideways.`,
+          last ? `Not there. The chewing comes from **${last.steps} ${last.steps === 1 ? 'shelf' : 'shelves'} away**.` : 'Somebody is eating the flour, and nobody on the staff eats it raw. **Find the shelf they are on.**',
+          `-# Look ${looked.length + 1} of ${PANTRY.tries}. Press a shelf to look there. If it is the wrong one, its number says how many steps away they are, up, down and sideways.`,
         ],
         rows: rowsOf(cells),
       };
@@ -134,8 +146,13 @@ const createWorkCommands = (context) => {
         return button(`one${item}:${count}`, String(count), chosen ? ButtonStyle.Success : ButtonStyle.Secondary).setEmoji(PASTRIES[index].emoji).setDisabled(chosen);
       })));
       return {
-        lines: [`☎️ ${caller}.`, said.map((line) => `> ${line}`).join('\n'), `-# How many of each do they want in the end? They hang up ${soon(leavesAt)}.`],
-        rows: [...choices, row(button('send:0', 'Read it back', ButtonStyle.Primary).setDisabled(heard.includes(null)))],
+        lines: [
+          `☎️ ${caller}.`,
+          said.map((line) => `> ${line}`).join('\n'),
+          '**How many of each do they want in the end?**',
+          `-# Pick a number in every row, 0 counts too, and then send the order. They hang up ${soon(leavesAt)}, and after that it pays less.`,
+        ],
+        rows: [...choices, row(button('send:0', 'Send the order', ButtonStyle.Primary).setDisabled(heard.includes(null)))],
       };
     },
     queue(game, button) {
@@ -148,7 +165,7 @@ const createWorkCommands = (context) => {
           said.map(({ by, words }) => `${person(game, by).emoji} **${capital(person(game, by).name)}:** ${quoted(words)}`).join('\n'),
           tried.length > 0 && `${note}\n${history}`,
           `**Try ${tried.length + 1} of ${QUEUE_RULES.worth.length}:** ${called.map((seat) => person(game, seat).emoji).join(' ')}${' ▫️'.repeat(line.length - called.length)}`,
-          '-# Call them up in the order they came in.',
+          '-# Work out who came first and press them in that order. Whoever is left goes last.',
         ],
         rows: [
           row(...seats.map((seat) => button(`call:${seat}`, capital(person(game, seat).name), ButtonStyle.Secondary).setEmoji(person(game, seat).emoji).setDisabled(called.includes(seat)))),
@@ -172,10 +189,10 @@ const createWorkCommands = (context) => {
       });
       return {
         lines: [
-          `Three loaves for ${to}. The goose wants them too.`,
+          `Three loaves for ${to}. **Get them to 🏠.** Every time 🪿 catches you, it eats one.`,
           said,
           `${'🍞'.repeat(loaves)}${'▫️'.repeat(ROAD.loaves - loaves)} · petrol for ${fuel} more ${fuel === 1 ? 'street' : 'streets'}`,
-          '-# 🚚 drives one street at a time to 🏠. After every move 🪿 takes one step towards you, sideways if it can, otherwise up or down. It cannot get past 🪨, and neither can you.',
+          '-# You are 🚚, and the blue squares are where you can go. After every move 🪿 takes one step towards you, sideways if it can, otherwise up or down. It cannot get past 🪨, and neither can you.',
         ],
         rows: rowsOf(cells),
       };
@@ -211,7 +228,7 @@ const createWorkCommands = (context) => {
         lines: [
           said || `A bag lands on the counter. ${quoted(about)}`,
           `**${round + 1}/${TALK.rounds}** · ${quoted(hints[round])}`,
-          '-# It is never about the bread. What do they really want to hear?',
+          '-# It is never about the bread. Read between the lines and press what they want from you. They never want the same thing twice.',
         ],
         rows: [row(...NEED_KINDS.map((need, index) => button(`say${round}:${index}`, NEEDS[need].label, ButtonStyle.Secondary).setEmoji(NEEDS[need].emoji)))],
       };
@@ -285,7 +302,7 @@ const createWorkCommands = (context) => {
       const [left, right] = cakeSides(game);
       const why = game.fallen
         ? `${off} apart, and it only stands up to ${CAKE.tilt}`
-        : off ? `${off} apart, so ${Math.round(CAKE.worth[off] * 100)}% of the pay` : 'the same, so full pay';
+        : off ? `${off} apart` : 'the same';
       return `${tell(game.fallen ? fallen : !off ? good : off <= 2 ? leaning : crooked, game)}\n-# Left ${left}, right ${right}: ${why}.`;
     },
     complaint(game) {
@@ -307,14 +324,15 @@ const createWorkCommands = (context) => {
   }
 
   function ending(userId, result) {
-    const { game, expired, pay, balance, counted, promoted, rank, left, nextTitle, rush, streak, bonus } = result;
+    const { game, expired, share, pay, balance, counted, promoted, rank, left, nextTitle, rush, streak, bonus } = result;
     const { line, rows } = after(userId, result);
     if (expired) return message(TITLES[game.kind], ['You wandered off in the middle of the shift, and somebody else had to finish it.', 'No pay this time.', line], rank.title, rows);
     const career = promoted
       ? `**You are now ${aJob(rank.title)}.** A perfect shift pays ${rank.pay} from here.`
       : counted && nextTitle && `That was a good shift. ${left} more and you are ${aJob(nextTitle)}.`;
-    const extra = [rush && 'double for the rush', bonus > 1 && `${Math.round((bonus - 1) * 100)}% extra for ${streak} good shifts in a row`].filter(Boolean).join(', ');
-    return message(TITLES[game.kind], [ENDINGS[game.kind](game), `**+${pay} 🍞**${extra ? ` (${extra})` : ''} You have ${balance} 🍞.`, career, line], rank.title, rows);
+    // Every shift says what it was worth, so a small sum does not look like a mistake.
+    const extra = [share < 1 ? `${Math.round(share * 100)}% of a perfect shift` : 'a perfect shift', rush && 'double for the rush', bonus > 1 && `${Math.round((bonus - 1) * 100)}% extra for ${streak} good shifts in a row`].filter(Boolean).join(', ');
+    return message(TITLES[game.kind], [ENDINGS[game.kind](game), `**+${pay} 🍞** (${extra}) You have ${balance} 🍞.`, career, line], rank.title, rows);
   }
 
   /** The last card of the day, with nothing left to press. */
