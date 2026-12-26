@@ -32,6 +32,32 @@ function track(title, identifier, extra = {}) {
 let userCounter = 0;
 const nextUser = () => `user-${++userCounter}`;
 
+test('libraries kept in one row move to a row each, and a like writes only its own', () => {
+  const { getDatabase } = require('../src/state/sqliteStore');
+  const rows = () => Object.fromEntries(getDatabase()
+    .prepare("SELECT store_key, value, updated_at FROM key_value_store WHERE namespace LIKE 'userLibrary%'").all()
+    .map((row) => [row.store_key, row]));
+  const [ann, ben, cat] = [nextUser(), nextUser(), nextUser()];
+  const old = { [ann]: { liked: [], playlists: [{ id: 'p1', name: 'Mine', tracks: [], createdAt: 1, updatedAt: 1 }] }, [ben]: { liked: [] } };
+  library.__testing.resetForTesting();
+  getDatabase().prepare("INSERT INTO key_value_store VALUES ('userLibrary', 'root', ?, 1)").run(JSON.stringify(old));
+
+  assert.deepEqual(library.listPlaylists(ann).map(({ name }) => name), ['Mine']);
+  assert.deepEqual(Object.keys(rows()).sort(), [ann, ben].sort(), 'the shared row is gone');
+
+  getDatabase().prepare("UPDATE key_value_store SET updated_at = 1 WHERE namespace = 'userLibrary:rows'").run();
+  library.toggleLiked(ben, track('One', 'aaaaaaaaaa1'));
+  library.createPlaylist(cat, 'New', []);
+  library.flush();
+  assert.equal(rows()[ann].updated_at, 1, 'nobody else is written again');
+  assert.equal(JSON.parse(rows()[ben].value).liked.length, 1);
+  assert.equal(JSON.parse(rows()[cat].value).playlists.length, 1);
+
+  library.forgetLibrary(ann);
+  library.flush();
+  assert.equal(rows()[ann], undefined);
+});
+
 test('likes toggle per user and survive a restart', () => {
   const alice = nextUser();
   const bob = nextUser();

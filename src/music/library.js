@@ -1,12 +1,13 @@
 // @ts-check
 const crypto = require('crypto');
-const { SqliteStore } = require('../state/sqliteStore');
+const { SqliteRowStore } = require('../state/sqliteStore');
 const { normalizeTrack, isLocalUploadTrack, isStreamTrack } = require('./autoplay/normalize');
 const userTaste = require('./autoplay/userTaste');
 const { normalizeSoundState } = require('./sound');
 
 // Per-user library: a "Liked" list and named playlists. Stored as encoded Lavalink tracks
-// so playing them back needs no search.
+// so playing them back needs no search. Every person has a row of their own: a full playlist
+// is about 400 KB, and one like must not write everybody's again.
 const LIBRARY_LIMITS = {
   liked: 500,
   playlists: 50,
@@ -25,7 +26,7 @@ const lastRemoved = new Map();
 
 // Created lazily so the database path is resolved after tests (or the bot) configure the env.
 function getStore() {
-  if (!store) store = new SqliteStore('userLibrary.json', {});
+  if (!store) store = new SqliteRowStore('userLibrary.json', {});
   return store;
 }
 
@@ -111,7 +112,7 @@ function setLiked(userId, track, liked, now = Date.now()) {
   const library = getUserLibrary(userId, true);
   const without = library.liked.filter((existing) => existing.key !== entry.key);
   library.liked = liked ? [...without, { ...entry, addedAt: now }].slice(-LIBRARY_LIMITS.liked) : without;
-  getStore().save();
+  getStore().touch(userId);
   // Liking a track takes back the person's autoplay dislike of it.
   if (liked) userTaste.removeDislike(userId, entry.key);
   return { liked };
@@ -129,7 +130,7 @@ function removeLiked(userId, key) {
   if (index < 0) return false;
   const [entry] = library.liked.splice(index, 1);
   lastRemoved.set(userId, { listId: LIKED_ID, entry, index });
-  getStore().save();
+  getStore().touch(userId);
   return true;
 }
 
@@ -212,7 +213,7 @@ function createPlaylist(userId, rawName, tracks = [], now = Date.now()) {
     updatedAt: now,
   };
   library.playlists.push(playlist);
-  getStore().save();
+  getStore().touch(userId);
   return { ok: true, playlist: summarize(playlist), added: kept.length, skipped: skipped + entries.length - kept.length };
 }
 
@@ -227,7 +228,7 @@ function addToPlaylist(userId, idOrName, tracks, now = Date.now()) {
   if (kept.length === 0 && fresh.length > 0) return { ok: false, reason: 'full' };
   playlist.tracks.push(...kept.map((entry) => ({ ...entry, addedAt: now })));
   if (kept.length > 0) playlist.updatedAt = now;
-  getStore().save();
+  getStore().touch(userId);
   return { ok: true, playlist: summarize(playlist), added: kept.length, skipped: skipped + entries.length - kept.length };
 }
 
@@ -237,7 +238,7 @@ function removeFromPlaylist(userId, idOrName, index, now = Date.now()) {
   const [entry] = playlist.tracks.splice(index, 1);
   lastRemoved.set(userId, { listId: playlist.id, entry, index });
   playlist.updatedAt = now;
-  getStore().save();
+  getStore().touch(userId);
   return true;
 }
 
@@ -252,7 +253,7 @@ function restoreRemoved(userId, listId, now = Date.now()) {
   tracks.splice(Math.min(removed.index, tracks.length), 0, removed.entry);
   if (playlist) playlist.updatedAt = now;
   lastRemoved.delete(userId);
-  getStore().save();
+  getStore().touch(userId);
   return removed.entry;
 }
 
@@ -264,7 +265,7 @@ function moveInPlaylist(userId, idOrName, key, to, now = Date.now()) {
   const [entry] = playlist.tracks.splice(from, 1);
   playlist.tracks.splice(to, 0, entry);
   playlist.updatedAt = now;
-  getStore().save();
+  getStore().touch(userId);
   return true;
 }
 
@@ -279,7 +280,7 @@ function renamePlaylist(userId, idOrName, rawName, now = Date.now()) {
   if (taken) return { ok: false, reason: 'exists' };
   playlist.name = name;
   playlist.updatedAt = now;
-  getStore().save();
+  getStore().touch(userId);
   return { ok: true, playlist: summarize(playlist) };
 }
 
@@ -312,7 +313,7 @@ function deletePlaylist(userId, idOrName) {
   const playlist = findPlaylist(userId, idOrName);
   if (!library || !playlist) return false;
   library.playlists = library.playlists.filter((existing) => existing.id !== playlist.id);
-  getStore().save();
+  getStore().touch(userId);
   return true;
 }
 
@@ -364,7 +365,7 @@ function setPlaylistShared(userId, idOrName, enabled = true) {
     while (findShared(code)) code = newShareCode();
     playlist.shareCode = code;
   }
-  getStore().save();
+  getStore().touch(userId);
   return { ok: true, playlist: summarize(playlist), code: playlist.shareCode ?? null };
 }
 
@@ -428,7 +429,7 @@ function saveStation(userId, station, now = Date.now()) {
   const without = library.stations.filter((existing) => existing.id !== entry.id);
   if (without.length >= LIBRARY_LIMITS.stations) return { ok: false, reason: 'limit' };
   library.stations = [...without, { ...entry, addedAt: now }];
-  getStore().save();
+  getStore().touch(userId);
   return { ok: true, saved: true };
 }
 
@@ -454,7 +455,7 @@ function removeStation(userId, stationId) {
   const before = library.stations.length;
   library.stations = library.stations.filter((entry) => entry.id !== stationId);
   if (library.stations.length === before) return false;
-  getStore().save();
+  getStore().touch(userId);
   return true;
 }
 
@@ -479,7 +480,7 @@ function saveSound(userId, rawName, sound, now = Date.now()) {
   if (!existing && library.sounds.length >= LIBRARY_LIMITS.sounds) return { ok: false, reason: 'limit' };
   const entry = { id: existing?.id ?? crypto.randomUUID().slice(0, 8), name, sound: normalizeSoundState(sound), createdAt: now };
   library.sounds = [...library.sounds.filter((item) => item !== existing), entry];
-  getStore().save();
+  getStore().touch(userId);
   return { ok: true, entry, replaced: Boolean(existing) };
 }
 
@@ -488,7 +489,7 @@ function removeSound(userId, idOrName) {
   const entry = findSound(userId, idOrName);
   if (!library || !entry) return null;
   library.sounds = library.sounds.filter((item) => item !== entry);
-  getStore().save();
+  getStore().touch(userId);
   return entry;
 }
 
