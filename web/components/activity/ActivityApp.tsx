@@ -7,6 +7,7 @@ import {
   AudioLines,
   Bot,
   CheckCircle2,
+  ChevronRight,
   Disc3,
   Gamepad2,
   GripVertical,
@@ -2101,7 +2102,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
 
             {hasTrack && upNext[0] && (
               <button type="button" className="activity-up-next" onClick={() => activePanel !== 'queue' && togglePanel('queue')} title="Open the queue">
-                <span className="activity-up-next-line"><span>Up next</span> <strong>{upNext[0].title}</strong> <span>{upNext[0].author}</span></span>
+                <span className="activity-up-next-line"><span>Up next</span> <ChevronRight size={13} aria-hidden="true" /><strong>{upNext[0].title}</strong> <span>{upNext[0].author}</span></span>
                 <span className="activity-up-next-cover" aria-hidden="true"><ActivityArtwork src={upNext[0].artwork} /></span>
               </button>
             )}
