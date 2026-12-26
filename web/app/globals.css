@@ -1491,82 +1491,72 @@ html.activity-vt-outage::view-transition-new(root) {
   background: rgba(255, 255, 255, 0.14);
 }
 
+/* A message lies in the header, in the middle of the window: a panel that opens does not move it, and
+   it never lies on the cover. */
 .activity-notice {
-  --notice-color: #aaa4ed;
-  --frost-tint: rgba(31, 30, 48, 0.74);
-  position: relative;
+  --notice-color: #b9b4f5;
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 90;
   display: flex;
-  overflow: hidden;
   align-items: center;
-  gap: 12px;
-  max-width: 1280px;
-  margin: 16px auto 0;
-  padding: 11px 14px;
-  color: var(--notice-color);
-  border-radius: 18px;
+  gap: 10px;
+  width: max-content;
+  max-width: min(520px, calc(100% - 28px));
+  min-height: 40px;
+  padding: 6px 8px 6px 12px;
+  color: #f3f3f6;
+  border-radius: 20px;
   font-size: 13px;
-  animation: activity-notice-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  will-change: transform, opacity, filter;
+  font-weight: 500;
+  line-height: 1.3;
+  transform: translateX(-50%);
+  animation:
+    activity-notice-in 460ms var(--activity-spring-soft) both,
+    activity-notice-fade 220ms ease-out both;
 }
 
-.activity-notice.tone-success {
-  --notice-color: #72dda6;
-  --frost-tint: rgba(20, 44, 34, 0.74);
-}
-
-.activity-notice.tone-error {
-  --notice-color: #ff8e8e;
-  --frost-tint: rgba(56, 23, 28, 0.78);
-}
-
-.activity-notice.tone-warning {
-  --notice-color: #f0c979;
-  --frost-tint: rgba(50, 40, 22, 0.78);
-}
+.activity-notice.tone-success { --notice-color: #72dda6; }
+.activity-notice.tone-error { --notice-color: #ff8e8e; }
+.activity-notice.tone-warning { --notice-color: #f0c979; }
 
 .activity-notice-icon {
   flex: 0 0 auto;
+  color: #17171c;
+  fill: var(--notice-color);
 }
 
 .activity-notice > span {
+  display: -webkit-box;
   min-width: 0;
-  flex: 1 1 auto;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
 .activity-notice.is-closing {
   pointer-events: none;
-  animation: activity-notice-out 180ms cubic-bezier(0.7, 0, 0.84, 0) both;
-}
-
-.activity-notice::after {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 2px;
-  background: var(--notice-color);
-  content: '';
-  transform-origin: left;
-  animation: activity-notice-life 4200ms linear both;
-}
-
-.activity-notice.is-closing::after {
-  opacity: 0;
+  animation: activity-notice-out 260ms cubic-bezier(0.4, 0, 0.6, 1) both;
 }
 
 .activity-notice button {
   display: grid;
+  width: 28px;
+  height: 28px;
   flex: 0 0 auto;
   place-items: center;
-  padding: 3px;
-  color: inherit;
+  color: #a3a4af;
+  border-radius: 50%;
   cursor: pointer;
-  transition: opacity 120ms ease, transform 120ms ease;
+  transition: color 120ms ease, background 120ms ease, transform 120ms ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .activity-notice button:hover {
-    opacity: 0.78;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.1);
   }
 }
 
@@ -1574,19 +1564,25 @@ html.activity-vt-outage::view-transition-new(root) {
   transform: scale(0.9);
 }
 
+/* On a phone there is no room beside the message, so the header steps back for it. */
+@media (max-width: 599px) {
+  .activity-header > * { transition: opacity 180ms ease; }
+  .activity-shell:has(> .activity-notice:not(.is-closing)) .activity-header > * { opacity: 0; }
+}
+
 @keyframes activity-notice-in {
-  from { opacity: 0; transform: translate(-50%, -12px) scale(0.98); filter: blur(4px); }
-  to { opacity: 1; transform: translate(-50%, 0) scale(1); filter: blur(0); }
+  from { transform: translate(-50%, -16px) scale(0.92); }
+  to { transform: translate(-50%, 0) scale(1); }
+}
+
+@keyframes activity-notice-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes activity-notice-out {
-  from { opacity: 1; transform: translate(-50%, 0) scale(1); filter: blur(0); }
-  to { opacity: 0; transform: translate(-50%, -8px) scale(0.985); filter: blur(3px); }
-}
-
-@keyframes activity-notice-life {
-  from { transform: scaleX(1); }
-  to { transform: scaleX(0); }
+  from { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  to { opacity: 0; transform: translate(-50%, -10px) scale(0.96); }
 }
 
 .activity-search-panel {
@@ -2560,16 +2556,6 @@ html.activity-vt-outage::view-transition-new(root) {
   flex: 0 0 auto;
   padding: 0 2px 12px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.activity-notice {
-  position: absolute;
-  top: 70px;
-  left: 50%;
-  z-index: 90;
-  width: min(520px, calc(100% - 28px));
-  margin: 0;
-  transform: translateX(-50%);
 }
 
 .activity-workspace {
@@ -4322,10 +4308,6 @@ html.activity-vt-game .activity-track-swap {
   .activity-karaoke-lines { gap: 5px; padding: 0; }
   .activity-karaoke-lines p { overflow: hidden; color: #92939f; font-size: 12px; line-height: 1.25; }
   .activity-karaoke-lines strong { max-height: 2.4em; font-size: 18px; line-height: 1.15; }
-  .activity-notice {
-    top: 10px;
-    width: calc(100% - 24px);
-  }
 }
 
 
@@ -4655,10 +4637,7 @@ html.activity-vt-game .activity-track-swap {
 
 .activity-shell[data-docked] .activity-drawer-body { padding-bottom: 14px; }
 
-.activity-shell[data-docked]:has(.activity-drawer) .activity-notice {
-  left: calc((100% - var(--panel) - var(--rail)) / 2);
-  width: min(520px, calc(100% - var(--panel) - var(--rail) - 28px));
-}
+.activity-shell[data-docked] .activity-notice { top: calc(10px + env(safe-area-inset-top)); }
 
 .activity-dock {
   position: relative;
@@ -4849,7 +4828,7 @@ html.activity-vt-game .activity-track-swap {
   .activity-shell[data-docked] .activity-stage-area { padding-block: 10px; }
   .activity-shell[data-docked] .activity-panel-nav { gap: 2px; padding-block: 4px; }
   .activity-shell[data-docked] .activity-panel-nav button { height: 50px; gap: 3px; }
-  .activity-shell[data-docked] .activity-notice { top: 52px; }
+  .activity-shell[data-docked] .activity-notice { top: calc(2px + env(safe-area-inset-top)); }
 }
 
 /* No room for the progress bar between the buttons, so it lies over them. */
@@ -4959,13 +4938,6 @@ html.activity-vt-game .activity-track-swap {
 
   .activity-drawer.is-dragging,
   .activity-drawer.is-dragging .activity-drawer-header { cursor: grabbing; }
-
-  /* Over the header, clear of the panel's title and its close button. */
-  .activity-shell[data-docked]:has(.activity-drawer) .activity-notice {
-    top: calc(4px + env(safe-area-inset-top));
-    left: 50%;
-    width: calc(100% - 28px);
-  }
 }
 
 /* ---- Activity motion pass ---- */
@@ -5057,11 +5029,6 @@ html.activity-vt::view-transition-new(root) {
 @keyframes activity-title-swap {
   from { opacity: 0; transform: translateX(18px); filter: blur(3px); }
   to { opacity: 1; transform: translateX(0); filter: blur(0); }
-}
-
-/* Toasts. */
-.activity-notice {
-  animation: activity-notice-in 520ms var(--activity-spring) both;
 }
 
 /* Panels: the first one slides in with its content; changing tabs swaps only the content. */
@@ -5189,7 +5156,6 @@ html.activity-vt::view-transition-new(root) {
 
 @media (prefers-reduced-motion: reduce) {
   .activity-notice,
-  .activity-notice::after,
   .activity-playback-state span.vote::after,
   .activity-compact-badges span.vote::after,
   .activity-player-stage,

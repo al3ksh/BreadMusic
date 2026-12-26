@@ -107,6 +107,13 @@ async function openActivity(page: Page, initial: Track | null = track('one', 'Fi
   return { activity, state, push };
 }
 
+/** A message from the server, the way the player's stream brings it. */
+async function say(page: Page, message: string, tone = 'success') {
+  const frame = page.frames().find((entry) => entry.url().includes('/activity?'))!;
+  await frame.waitForFunction(() => '__push' in window);
+  await frame.evaluate((data) => (window as unknown as { __push: (data: string) => void }).__push(data), JSON.stringify({ notice: { id: message, message, tone } }));
+}
+
 test('a right click on a queued track plays it, moves it up or saves it', async ({ page }) => {
   const { activity, state } = await openActivity(page);
   await activity.getByRole('button', { name: /^Queue/ }).first().click();
@@ -281,6 +288,36 @@ test('the whole queue goes in two clicks, and only when it is asked twice', asyn
   await expect(rows).toHaveCount(0);
   await expect(panel.getByText('Queue is empty')).toBeVisible();
   await expect(panel.locator('.activity-queue-clear')).toHaveCount(0);
+});
+
+test('a message lies in the header and stays put while a panel opens and closes', async ({ page, isMobile }) => {
+  const { activity } = await openActivity(page);
+  await activity.locator('.activity-track-art').first().waitFor();
+  await say(page, 'Added to queue: After Hours');
+  const notice = activity.locator('.activity-notice');
+  await expect(notice).toContainText('After Hours');
+  // Once its own way in is over, any move is the panel's doing.
+  await notice.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+  const seen = notice.evaluate((node) => new Promise<string[]>((resolve) => {
+    const places = new Set<string>();
+    const from = performance.now();
+    const look = () => {
+      const box = node.getBoundingClientRect();
+      places.add([box.left, box.top, box.width].map(Math.round).join());
+      if (performance.now() - from < 1500) requestAnimationFrame(look);
+      else resolve([...places]);
+    };
+    look();
+  }));
+  await activity.getByRole('button', { name: /^Queue/ }).first().click();
+  await expect(activity.getByRole('complementary', { name: 'queue panel' })).toBeVisible();
+  await page.waitForTimeout(450);
+  await page.keyboard.press('Escape');
+  expect(await seen).toHaveLength(1);
+
+  if (isMobile) return;
+  const [box, art] = [(await notice.boundingBox())!, (await activity.locator('.activity-track-art').first().boundingBox())!];
+  expect(box.y + box.height).toBeLessThanOrEqual(art.y);
 });
 
 test('a track that is saved already says so in its menu', async ({ page }) => {

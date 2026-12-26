@@ -1349,7 +1349,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
       noticeQueueRef.current = [];
       setNotice(null);
       setNoticeClosing(false);
-    }, 180);
+    }, 260);
   }, [notice, noticeClosing]);
 
   const handleUploadSelection = useCallback((event: ChangeEvent<HTMLInputElement>) => {
@@ -1910,7 +1910,7 @@ export function ActivityApp({ backend }: { backend?: ActivityBackend } = {}) {
           className={`activity-notice tone-${notice.tone}${noticeClosing ? ' is-closing' : ''}`}
           role={notice.tone === 'error' ? 'alert' : 'status'}
         >
-          <NoticeIcon className="activity-notice-icon" size={17} aria-hidden="true" />
+          <NoticeIcon className="activity-notice-icon" size={20} aria-hidden="true" />
           <span>{notice.message}</span>
           <button type="button" onClick={dismissNotice} aria-label="Dismiss message"><X size={16} /></button>
         </div>
