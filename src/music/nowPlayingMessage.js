@@ -5,6 +5,7 @@ const { formatDuration } = require('../utils/time');
 const { isAutoplayEnabled, getAutoplayNext } = require('./autoplay');
 const { isStreamTrack } = require('./autoplay/normalize');
 const { progressBar } = require('./progressBar');
+const { getSleepTime } = require('./sleepTimer');
 const { formatAuthor, formatTitleLink, resolveArtwork } = require('./trackCards');
 const { BRAND_COLORS } = require('../theme');
 
@@ -40,6 +41,8 @@ function details(player, track) {
   if (Number.isFinite(player.volume) && player.volume !== 100) parts.push(`Volume ${player.volume}%`);
   if (player.repeatMode === 'track') parts.push('Looping this track');
   if (player.repeatMode === 'queue') parts.push('Looping the queue');
+  const sleepAt = getSleepTime(player.guildId);
+  if (sleepAt) parts.push(`Stops <t:${Math.round(sleepAt / 1000)}:R>`);
   return parts.filter(Boolean).join(' · ');
 }
 

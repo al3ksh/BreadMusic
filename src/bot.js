@@ -23,6 +23,7 @@ const { flushPendingSaves, closeDatabases } = require('./state/sqliteStore');
 const { recordTrackPlay, pruneHistory, findOpenPlay, addListenedTime, saveListenedTime, getUserInsights } = require('./state/analyticsStore');
 const { createListening } = require('./music/listening');
 const { VOLUME_DECREMENTER, capLavalinkVolume, syncGainStage } = require('./music/volume');
+const { clearSleep, restoreSleep } = require('./music/sleepTimer');
 const { scheduleIdleLeave, handleVoiceStateUpdate, clearEmptyChannelTimer, clearIdleTimer } = require('./music/idleTracker');
 const { getConfig, listConfigs } = require('./state/guildConfig');
 const { createSelection } = require('./state/searchCache');
@@ -288,6 +289,7 @@ client.once(Events.ClientReady, safeEventHandler('ClientReady', async (readyClie
   // On a cold start Lavalink can take longer to come up than the bot does.
   await nodeRecovery.whenReady();
   await restoreTwentyFourSevenPlayers();
+  restoreSleep(readyClient);
 }));
 
 client.on(Events.InteractionCreate, safeEventHandler('InteractionCreate', async (interaction) => {
@@ -571,7 +573,11 @@ client.lavalink.on('playerDestroy', safeEventHandler('playerDestroy', async (pla
   radioNowPlaying.stop(player.guildId);
   clearEmptyChannelTimer(player.guildId);
   // Players destroyed by a shutdown are restored on start, so their autoplay session is kept.
-  if (!isShuttingDown) clearAutoplayState(player.guildId);
+  // The same goes for /sleep.
+  if (!isShuttingDown) {
+    clearAutoplayState(player.guildId);
+    clearSleep(player.guildId);
+  }
   await clearVoteSkip(player.guildId);
   await clearVoiceTrackStatus(client, player);
   await client.musicUI.clear(player.guildId);

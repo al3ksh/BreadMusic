@@ -61,6 +61,9 @@ function createCrime({
     return next.length && random() < THREAD_CHANCE ? pick(next) : pick(fresh);
   }
 
+  /** When the next story can start; in the past when one is ready. */
+  const readyAt = (userId) => read(userId).nextAt;
+
   function clearCooldown(userId) {
     if (read(userId).nextAt) store.set(userId, { ...read(userId), nextAt: 0 });
   }
@@ -192,7 +195,7 @@ function createCrime({
   const bag = (userId) => Object.entries(read(userId).marks).filter(([id]) => marks[id])
     .map(([id, left]) => ({ id, label: marks[id].label, left: typeof left === 'number' ? left : null }));
 
-  return { deal, choose, expire, clearCooldown, carrying, bag };
+  return { deal, choose, expire, readyAt, clearCooldown, carrying, bag };
 }
 
 /** Who a mark is in a heist: a raccoon with a plan is still a raccoon. @param {string} mark */

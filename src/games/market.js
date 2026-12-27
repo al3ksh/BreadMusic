@@ -4,7 +4,7 @@ const { FileStore } = require('../state/fileStore');
 const { flushPendingSaves } = require('../state/sqliteStore');
 const defaultEconomy = require('./economy');
 const { draws, gaussian } = require('./marketDice');
-const { newcomerAt, settledCompany, weekOf, weekOfKey } = require('./marketNewcomers');
+const { LIFE, newcomerAt, opensAt, settledCompany, weekOf, weekOfKey } = require('./marketNewcomers');
 
 const HOUR = 60 * 60 * 1000;
 const SHARE_LIMIT = 200;
@@ -287,6 +287,25 @@ function createMarket({ store = new FileStore('market.json', {}), economy = defa
     flushPendingSaves();
   }
 
+  /** The newcomers in these holdings whose week is over, and what their shares are worth. */
+  function finished(state, record) {
+    return Object.entries(record.holdings).flatMap(([key, { shares, cost }]) => {
+      const company = key.startsWith('new:') ? settledCompany(seedOfWeek(state, weekOfKey(key)), state.hour, key) : null;
+      if (!company) return [];
+      const total = sellValue(company.price, shares);
+      return [{ key, name: company.name, ending: company.ending, shares, total, profit: total - cost }];
+    });
+  }
+
+  /** What `settle` would pay right now, and when the newcomer this person still holds is decided. */
+  function waiting(userId) {
+    const state = advance();
+    const record = player(userId);
+    const over = finished(state, record);
+    const open = Object.keys(record.holdings).find((key) => key.startsWith('new:') && !over.some((item) => item.key === key));
+    return { over, closesAt: open ? (opensAt(weekOfKey(open)) + LIFE) * HOUR : null };
+  }
+
   /**
    * Pays out newcomers whose week is over. Safe to call at any moment: the shares go in the same step.
    * @returns {Array<{ name: string, ending: string, shares: number, total: number, profit: number }>}
@@ -294,15 +313,11 @@ function createMarket({ store = new FileStore('market.json', {}), economy = defa
   function settle(userId) {
     const state = advance();
     const record = player(userId);
-    const paid = [];
-    for (const [key, { shares, cost }] of Object.entries(record.holdings)) {
-      const company = key.startsWith('new:') ? settledCompany(seedOfWeek(state, weekOfKey(key)), state.hour, key) : null;
-      if (!company) continue;
-      const total = sellValue(company.price, shares);
+    const paid = finished(state, record).map(({ key, ...item }) => {
       delete record.holdings[key];
-      record.realized += total - cost;
-      paid.push({ name: company.name, ending: company.ending, shares, total, profit: total - cost });
-    }
+      record.realized += item.profit;
+      return item;
+    });
     if (!paid.length) return paid;
     const total = paid.reduce((sum, item) => sum + item.total, 0);
     if (total) economy.addBalance(userId, total);
@@ -351,7 +366,7 @@ function createMarket({ store = new FileStore('market.json', {}), economy = defa
     return { ok: true, company: name, price, shares, total, profit: total - basis, held: held.shares - shares, balance };
   }
 
-  return { advance, view, buy, sell, settle, bulletins };
+  return { advance, view, buy, sell, settle, waiting, bulletins };
 }
 
 let instance;

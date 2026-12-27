@@ -141,6 +141,9 @@ function claimHourly(userId) {
   return { success: true, reward, newBalance: data.balance };
 }
 
+/** When /hourly pays again; in the past when it is ready. @param {string} userId */
+const hourlyReadyAt = (userId) => (getUserData(userId).lastHourly || 0) + HOURLY_COOLDOWN;
+
 /** @param {string} userId */
 function clearHourlyCooldown(userId) {
   const data = getUserData(userId);
@@ -216,6 +219,9 @@ module.exports = {
   refundOpenStakes,
   claimHourly,
   clearHourlyCooldown,
+  hourlyReadyAt,
+  HOURLY_MIN,
+  HOURLY_MAX,
   rewardListening,
   getListeningEarned,
   rewardRun,

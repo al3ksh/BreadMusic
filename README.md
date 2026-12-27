@@ -380,6 +380,7 @@ every member counts as a DJ.
 | `/radio <station>` | Live radio by name, genre or country, or a stream / Radio Garden link |
 | `/pause` · `/resume` · `/skip` · `/stop` | The usual |
 | `/back` · `/replay` · `/seek` · `/volume` | Go back, replay, jump, set the level |
+| `/sleep` | Fade the music out and leave after so many minutes, up to 12 hours |
 | `/loop` · `/shuffle` | Change how the queue plays |
 | `/autoplay` | Toggle it, `like`, `dislike`, `next` to reroll, `disliked` to review |
 
@@ -395,6 +396,7 @@ every member counts as a DJ.
 | `/lyrics [query]` | Lyrics for the current track or `artist - title` |
 | `/stats` | Overview, top, monthly recap, sources, rhythm, arcade and recent games as an image |
 | `/slots` · `/roulette` · `/blackjack` · `/rps` · `/dice` · `/coinflip` | The Arcade. Bets take a number or `all`, and slots up to 500 a spin |
+| `/today` | What you can collect right now, and when the rest is back |
 | `/work` · `/hourly` · `/balance` · `/leaderboard` · `/bank` | Your BREAD |
 | `/afterlife` | A shift at the desk where the dead check in: read the file, check the list, stamp up, down or back home. One shift a day with the same list for everybody, up to 1500 BREAD, and one person with no right answer: see how all the other clerks decided |
 | `/rent` | A solo dice game about six months of rent. After every month somebody moves in and bends the rules: 39 of them, from a brother-in-law to a goose. Play as often as you like, the best game in three hours pays |

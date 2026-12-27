@@ -27,6 +27,7 @@ const HELP_CATEGORIES = [
       { group: 'Playing', name: '/nowplaying', value: 'Show current track info.' },
       { group: 'Playing', name: '/stop', value: 'Stop playback and clear queue.' },
       { group: 'Playing', name: '/leave', value: 'Disconnect the bot.' },
+      { group: 'Playing', name: '/sleep', value: 'Fade the music out and leave after so many minutes.' },
       { group: 'Queue', name: '/queue', value: 'Show the queue.' },
       { group: 'Queue', name: '/loop', value: 'Set repeat mode (off/track/queue).' },
       { group: 'Queue', name: '/shuffle', value: 'Shuffle the queue.' },
@@ -72,6 +73,7 @@ const HELP_CATEGORIES = [
     hint: 'Earn BREAD, spend it, lose it',
     description: `Listening with Bread earns BREAD every minute, and the running game in the Activity pays 1 for every ${RUN_POINTS_PER_BREAD} points. Each has its own daily limit.`,
     commands: [
+      { name: '/today', value: 'What you can collect right now, and when the rest is back.' },
       { name: '/hourly', value: 'Claim hourly reward.' },
       { name: '/work', value: 'Shifts at the bakery, each a small game, until you are tired. Good ones get you promoted.' },
       { name: '/afterlife', value: 'Send the dead up, down or back home. One shift a day, and it pays well.' },

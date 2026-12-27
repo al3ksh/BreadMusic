@@ -254,13 +254,20 @@ function createRent({ store = new FileStore('rent.json', {}), economy = defaultE
     return { ok: true, done: false, view: view(record) };
   }
 
+  /** What a game can still pay in these three hours, and when the next three begin. */
+  function status(userId) {
+    const { window: played, paid, open } = read(userId);
+    const window = windowAt(now());
+    return { open: Boolean(open), left: PAY[RENTS.length] - (played === window ? paid : 0), nextAt: windowStart(window + 1) };
+  }
+
   /** The best game of these three hours has not been played yet. */
   function clearCooldown(userId) {
     const record = read(userId);
     if (record.paid) store.set(userId, { ...record, paid: 0 });
   }
 
-  return { start, act, clearCooldown };
+  return { start, act, status, clearCooldown };
 }
 
 /** @type {ReturnType<typeof createRent> | undefined} */

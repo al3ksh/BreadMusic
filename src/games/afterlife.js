@@ -410,7 +410,14 @@ function createAfterlife({ store = new FileStore('afterlife.json', {}), economy 
     if (record.window) store.set(userId, { ...record, window: 0 });
   }
 
-  return { start, act, clearCooldown };
+  /** Whether today's shift is still to do, half done or done, and when the next one starts. */
+  function status(userId) {
+    const { window: worked, open } = read(userId);
+    const window = windowAt(now());
+    return { open: Boolean(open), done: !open && worked === window, nextAt: windowStart(window + 1) };
+  }
+
+  return { start, act, status, clearCooldown };
 }
 
 /** @type {ReturnType<typeof createAfterlife> | undefined} */

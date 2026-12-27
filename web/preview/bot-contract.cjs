@@ -23,6 +23,7 @@ function load(relative) {
     if (name === '../emojis') return { playerEmoji: (icon, fallback) => (icon.startsWith('bar_') ? { name: `bread_${icon}`, id: '0' } : fallback) };
     if (name === './playbackErrors') return {};
     if (name === './idleTracker') return { getLeaveTime: () => null };
+    if (name === './sleepTimer') return { getSleepTime: () => null };
     if (name === '../state/analyticsStore') return { getFavouriteTracks: () => [] };
     if (name === './library') return { canHeartTrack: () => true, isHearted: () => false };
     if (name === './uploadArtworkUrls') return { uploadArtworkUrl: () => null };

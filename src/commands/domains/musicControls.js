@@ -1,6 +1,7 @@
 // @ts-check
 const { likeTrack, dislikeTrack, rerollNext, REROLL_FAILURES } = require('../../music/autoplay');
 const { buildDislikedPanel, handleDislikedComponent } = require('./autoplayDisliked');
+const { MAX_MINUTES, MINUTE, clearSleep, getSleepTime, setSleep } = require('../../music/sleepTimer');
 const { setPlayerVolume } = require('../../music/volume');
 const { withNotice } = require('../../utils/notice');
 const { withoutTopic } = require('../../utils/trackTitles');
@@ -18,6 +19,38 @@ const createMusicControlCommands = (context) => {
     queuePersist,
   } = context;
   return [
+  {
+    data: new SlashCommandBuilder()
+      .setName('sleep')
+      .setDescription('Fade the music out and leave after a while.')
+      .addIntegerOption((option) => option
+        .setName('minutes')
+        .setDescription('How long the music keeps playing. 0 turns the timer off.')
+        .setMinValue(0)
+        .setMaxValue(MAX_MINUTES)),
+    async execute(interaction) {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const { player, config } = await ensurePlayer(interaction, { requireSameChannel: true });
+      const minutes = interaction.options.getInteger('minutes');
+      if (minutes === null) {
+        const at = getSleepTime(player.guildId);
+        await interaction.editReply(at
+          ? `🌙 The music stops <t:${Math.round(at / 1000)}:R>. \`/sleep minutes:0\` keeps it playing.`
+          : '🌙 No timer is set. `/sleep minutes:30` stops the music in half an hour.');
+        return;
+      }
+      assertDJ(interaction, config);
+      if (minutes === 0) {
+        const had = clearSleep(player.guildId);
+        if (had) await interaction.client.musicUI.refresh(player);
+        await interaction.editReply(had ? '☀️ Timer off. The music keeps playing.' : '⚠️ No timer was set.');
+        return;
+      }
+      const at = setSleep(interaction.client, player.guildId, Date.now() + minutes * MINUTE);
+      await interaction.client.musicUI.refresh(player);
+      await interaction.editReply(`🌙 The music fades out and I leave <t:${Math.round(at / 1000)}:R>.`);
+    },
+  },
   {
     data: new SlashCommandBuilder()
       .setName('autoplay')

@@ -148,6 +148,7 @@ const { createSystemCommands } = require('./domains/system');
 const { createHealthCommands } = require('./domains/health');
 const { createPrivacyCommands } = require('./domains/privacy');
 const { createBlackjackCommands } = require('./domains/games');
+const { createTodayCommands } = require('./domains/today');
 const { createBalanceCommands } = require('./domains/balance');
 const { createPlotCommands } = require('./domains/plot');
 const { createEconomyCommands } = require('./domains/economy');
@@ -289,6 +290,7 @@ const commands = [
   ...createPrivacyCommands(commandContext),
   ...createBlackjackCommands(commandContext),
   ...createEconomyCommands(commandContext),
+  ...createTodayCommands(commandContext),
   ...createBalanceCommands(commandContext),
   ...createPlotCommands(commandContext),
   ...createShopCommands(commandContext),
@@ -313,7 +315,7 @@ const commands = [
 // the people on it, and Discord only offers it there.
 const DM_COMMANDS = new Set([
   'help', 'ping', 'health', 'privacy', 'playlist',
-  'balance', 'hourly', 'work', 'afterlife', 'rent', 'crime', 'bakery', 'bank', 'plot', 'shop', 'alley', 'market', 'lottery',
+  'today', 'balance', 'hourly', 'work', 'afterlife', 'rent', 'crime', 'bakery', 'bank', 'plot', 'shop', 'alley', 'market', 'lottery',
   'blackjack', 'slots', 'roulette', 'coinflip', 'rps', '8ball', 'roll',
 ]);
 for (const { data } of commands) data.setDMPermission(DM_COMMANDS.has(data.name));

@@ -12,8 +12,8 @@ const TOKEN_MS = 15 * MINUTE;
 
 const ANSWERS = [
   'help', 'dashboard', 'play', 'skip', 'pause', 'resume', 'stop', 'clearqueue', 'leave', 'queue', 'nowplaying', 'remove', 'move', 'seek', 'skipto',
-  'back', 'replay', 'shuffle', 'radio', 'stats', 'autoplay', 'loop', 'volume', 'sound', 'history', 'playlist', 'liked', 'config', 'ping', 'health',
-  'privacy', 'hourly', 'leaderboard', 'balance', 'plot', 'shop', 'bakery', 'bank', 'alley', 'market', '8ball', 'roll',
+  'back', 'replay', 'shuffle', 'radio', 'stats', 'autoplay', 'loop', 'volume', 'sleep', 'sound', 'history', 'playlist', 'liked', 'config', 'ping', 'health',
+  'privacy', 'today', 'hourly', 'leaderboard', 'balance', 'plot', 'shop', 'bakery', 'bank', 'alley', 'market', '8ball', 'roll',
 ];
 const GAMES = ['work', 'afterlife', 'rent', 'crime', 'slots', 'roulette', 'coinflip', 'rps'];
 /** Other people are part of these, or they close themselves. */
