@@ -11,7 +11,7 @@ const originalCwd = process.cwd();
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bread-afterlife-'));
 process.chdir(tempDir);
 
-const { createAfterlife, judge, rulesAt, windowAt, windowStart, POOLS, SOULS, LOOKS, PAY, GOOD_SHIFT, BRIBE, WINDOW_MS } = require('../src/games/afterlife');
+const { createAfterlife, judge, rulesAt, windowAt, windowStart, POOLS, SOULS, LOOKS, PAY, payFor, GOOD_SHIFT, BRIBE, WINDOW_MS } = require('../src/games/afterlife');
 const { DOWN, UP, OTHER, RULES } = require('../src/games/afterlifeRules');
 const stories = require('../src/games/afterlifeStories');
 const { WORN, THINGS } = require('../src/games/afterlifeArt');
@@ -72,10 +72,13 @@ function play(desk, choose = (soul) => soul.answer || 'up', user = USER) {
   }
 }
 
-test('the list is the same for everybody, changes every three hours, and the same three take months to come back', () => {
-  assert.equal(WINDOW_MS, 3 * 60 * 60 * 1000);
-  // Noon in Warsaw in winter.
-  assert.equal(windowStart(windowAt(Date.UTC(2026, 11, 26, 11))), Date.UTC(2026, 11, 26, 11));
+test('the list is the same for everybody, changes at midnight, and the same three take years to come back', () => {
+  assert.equal(WINDOW_MS, 24 * 60 * 60 * 1000);
+  // Midnight in Warsaw in winter, and the date on the desk is the one over there.
+  assert.equal(windowStart(windowAt(Date.UTC(2026, 11, 26, 11))), Date.UTC(2026, 11, 25, 23));
+  const { desk, clock } = fakes();
+  clock.time = Date.UTC(2026, 11, 26, 23, 30);
+  assert.equal(desk.start(USER).view.today, '27 Dec 2026');
   const cycle = DOWN.length * UP.length * OTHER.length;
   const seen = new Set();
   for (let window = 0; window < cycle; window += 1) {
@@ -173,15 +176,18 @@ test('everything on a file fits in the picture and has one', () => {
 test('a shift is paid once, by how many were right, and a good one gives an energy back', () => {
   const { desk, money, rests, clock } = fakes();
   const perfect = play(desk);
-  assert.deepEqual(money.paid, [PAY]);
+  assert.deepEqual(money.paid, [1500]);
+  assert.equal(payFor(SOULS), 1500);
+  // Blind stamping gets about two right, which has to stay well below a careful shift.
+  assert.ok(payFor(2) <= payFor(SOULS) / 3);
   assert.equal(perfect.result.rested, true);
   assert.equal(desk.act(USER, perfect.view.id, 'up', perfect.view.at).reason, 'gone');
-  assert.deepEqual(desk.start(USER), { ok: false, reason: 'closed', nextAt: windowStart(windowAt(clock.time) + 1) });
+  assert.deepEqual(desk.start(USER), { ok: false, reason: 'closed', nextAt: windowStart(windowAt(clock.time) + 1), poll: { name: perfect.souls.find((soul) => soul.shared).name, all: 1, votes: { up: 1, down: 0, back: 0 } } });
 
   clock.time += WINDOW_MS;
   const awful = play(desk, (soul) => (soul.shared ? 'back' : wrongFor(soul.answer)));
   assert.equal(awful.result.right, 0);
-  assert.equal(awful.result.pay, PAY * 0.2);
+  assert.equal(awful.result.pay, PAY.base);
   assert.equal(awful.result.rested, false);
   assert.equal(rests.count, 1);
 
@@ -293,10 +299,39 @@ test('everybody gets the same one with no right answer, and sees how the others 
   };
   ['up', 'down', 'down'].forEach((verdict, index) => stampShared(verdict, `90000000000000001${index}`));
   assert.equal(new Set(stamps.map(([name]) => name)).size, 1);
-  assert.deepEqual(stamps.map(([, stamped]) => stamped), [{ verdict: 'up', all: 1, share: 100 }, { verdict: 'down', all: 2, share: 50 }, { verdict: 'down', all: 3, share: 67 }]);
-  // The counts of long ago are thrown away.
+  assert.deepEqual(stamps.map(([, stamped]) => stamped), [
+    { verdict: 'up', all: 1, votes: { up: 1, down: 0, back: 0 } },
+    { verdict: 'down', all: 2, votes: { up: 1, down: 1, back: 0 } },
+    { verdict: 'down', all: 3, votes: { up: 1, down: 2, back: 0 } },
+  ]);
+  // The next day opens with how it ended.
+  clock.time += WINDOW_MS;
+  assert.deepEqual(desk.start(USER).view.yesterday, { name: stamps[0][0].split(' '), all: 3, votes: { up: 1, down: 2, back: 0 } });
+  // The counts of long ago are thrown away, and so are the ones from when the list changed every three hours.
+  data.set('window:165433', { up: 1, down: 0, back: 0 });
   for (let turn = 0; turn < 40; turn += 1) { clock.time += WINDOW_MS; play(desk, undefined, OTHER_USER); }
-  assert.ok([...data.keys()].filter((key) => key.startsWith('window:')).length <= 18);
+  assert.ok([...data.keys()].filter((key) => key.startsWith('day:')).length <= 5);
+  assert.ok(!data.has('window:165433'));
+});
+
+test('somebody who meets the person of the day twice has one vote, the later one', () => {
+  const { desk } = fakes();
+  play(desk);
+  desk.clearCooldown(USER);
+  play(desk, (soul) => soul.answer || 'back');
+  assert.deepEqual(desk.start(USER).poll.votes, { up: 0, down: 0, back: 1 });
+});
+
+test('a shift left open from when the list changed every three hours can be finished, and today is open after it', () => {
+  const { desk, data, clock } = fakes();
+  desk.start(USER);
+  const record = data.get(USER);
+  record.window = record.open.window = windowAt(clock.time) * 8 + 4;
+  assert.equal(desk.start(USER).view.changesAt, windowStart(windowAt(clock.time) + 1));
+  assert.equal(play(desk).result.nextAt, null);
+  assert.equal(desk.start(USER).ok, true);
+  play(desk);
+  assert.equal(desk.start(USER).poll.all, 1);
 });
 
 test('the owner can open the desk again at once', () => {
@@ -366,13 +401,19 @@ test('the whole shift on cards: the list, seven files, seven stamps and the repo
       assert.match(textOf(card), soul.shared ? /first clerk/ : /Right\.\*\* Line \d: /);
       if (at < SOULS) await press('Next');
     }
-    assert.match(textOf(card), /Shift over: 6 of 6 right[\s\S]*\+300 🍞/);
+    assert.match(textOf(card), /Shift over: 6 of 6 right[\s\S]*\+1500 🍞/);
     assert.equal(buttonsOf(card).length, 0);
 
     const again = interactionFor();
     await command.execute(again.interaction);
     assert.equal(again.answers[0][0], 'reply');
     assert.match(again.answers[0][1].content, /next one goes up <t:\d+:R>/);
+    assert.match(again.answers[0][1].content, /`█{10} 100%` Back\n-# 1 clerk so far/);
+    clock.time += WINDOW_MS;
+    const tomorrow = interactionFor();
+    await command.execute(tomorrow.interaction);
+    assert.match(textOf(tomorrow.answers.at(-1)[1]), /Yesterday everybody met [\s\S]*`█{10} 100%` Back\n-# 1 clerk decided/);
+    assert.ok(textOf(tomorrow.answers.at(-1)[1]).length <= 4000);
   }
 });
 

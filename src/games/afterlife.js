@@ -1,6 +1,6 @@
 // @ts-check
 // Rules of /afterlife: seven people at the desk, six of them with one right lift, sorted by rules that are the same
-// for everybody and change every three hours. Nothing here has a timer: a shift stays open until it is finished.
+// for everybody and change once a day. Nothing here has a timer: a shift stays open until it is finished.
 const { FileStore } = require('../state/fileStore');
 const { secureRandom } = require('../utils/secureRandom');
 const defaultEconomy = require('./economy');
@@ -12,25 +12,24 @@ const {
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
-/** The rules change at 12:00, 15:00, 18:00... in winter time in Warsaw. */
-const WINDOW_MS = 3 * HOUR;
+/** There is a lot to read in a shift, so there is one a day. A day begins at midnight in Warsaw, in winter time. */
+const WINDOW_MS = DAY;
 const WINDOW_OFFSET = HOUR;
 const VERDICTS = /** @type {const} */ (['up', 'down', 'back']);
 const SOULS = 6;
 const LOOKS = 3;
-const PAY = 300;
-/** Turning up and getting everything wrong still pays this share. */
-const BASE_SHARE = 0.2;
+/** For turning up, for every right one, and on top for getting everybody right. Stamping blindly should not be a salary. */
+const PAY = { base: 100, each: 200, perfect: 200 };
 /** This many right ones are a good shift, which gives back one energy at the bakery. */
 const GOOD_SHIFT = 4;
-const BRIBE = { chance: 0.45, min: 40, max: 80, caught: 0.3, fine: 2 };
+const BRIBE = { chance: 0.45, min: 200, max: 400, caught: 0.3, fine: 2 };
 const LATE_CHANCE = 0.75;
 const SPECIAL_CHANCE = 0.15;
 const NEAR_CHANCE = 0.55;
 /** A line comes back only after this share of its list has been used on somebody. */
 const REMEMBERED = 0.6;
-const VOTES_KEPT = 16;
-/** What the rules of this many windows ahead are about stays out of ordinary files, so it is still new when they come. */
+const VOTES_KEPT = 3;
+/** What the rules of this many days ahead are about stays out of ordinary files, so it is still new when they come. */
 const SAVED = 4;
 const BREADS = ['toast', 'butter', 'rye', 'bagel', 'croissant', 'mouldy', 'pretzel', 'french', 'cinnamon', 'donut', 'pizza'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -69,11 +68,12 @@ const POOLS = {
 
 const windowAt = (time) => Math.floor((time + WINDOW_OFFSET) / WINDOW_MS);
 const windowStart = (window) => window * WINDOW_MS - WINDOW_OFFSET;
+const payFor = (right) => PAY.base + PAY.each * right + (right === SOULS ? PAY.perfect : 0);
 const inTurn = (list, turn) => list[((turn % list.length) + list.length) % list.length];
 
 /**
- * The three rules of a window, the strongest first. The lists have 17, 11 and 13 rules, so the same three
- * come back together after 2431 windows, which is ten months.
+ * The three rules of a day, the strongest first. The lists have 17, 11 and 13 rules, so the same three
+ * come back together after 2431 days, which is more than six years.
  * @param {number} window
  * @returns {Rule[]}
  */
@@ -129,7 +129,7 @@ function createAfterlife({ store = new FileStore('afterlife.json', {}), economy 
 
   function read(userId) {
     const record = store.get(userId) || {};
-    return { window: record.window || 0, shifts: record.shifts || 0, good: record.good || 0, seen: { ...record.seen }, letter: record.letter || null, open: record.open || null };
+    return { window: record.window || 0, shifts: record.shifts || 0, good: record.good || 0, seen: { ...record.seen }, letter: record.letter || null, open: record.open || null, voted: record.voted || null };
   }
 
   /** One nobody has shown this person lately. When all of them have been, the one that was longest ago. */
@@ -234,7 +234,7 @@ function createAfterlife({ store = new FileStore('afterlife.json', {}), economy 
 
   /** Six files that between them need every rule in force, and the one that needs none. */
   function deal(seen, rules, window) {
-    const time = now();
+    const time = now() + WINDOW_OFFSET;
     const ahead = Array.from({ length: SAVED }, (_, index) => rulesAt(window + 1 + index)).flat().filter((rule) => !rules.includes(rule));
     const taken = new Set(ahead.flatMap(({ hits }) => hits.filter((fact) => !rules.some((rule) => fallsUnder(fact, rule)))));
     const souls = rules.map((rule) => makeSoul(seen, rules, taken, { plant: [rule] }));
@@ -261,7 +261,7 @@ function createAfterlife({ store = new FileStore('afterlife.json', {}), economy 
     }
     // Only somebody who needs it would pay for it.
     const rich = calm.find((soul) => judge(soul, rules).answer !== 'up');
-    if (rich && random() < BRIBE.chance) Object.assign(rich, { says: draw(seen, 'bribe'), bribe: BRIBE.min + 5 * below((BRIBE.max - BRIBE.min) / 5 + 1) });
+    if (rich && random() < BRIBE.chance) Object.assign(rich, { says: draw(seen, 'bribe'), bribe: BRIBE.min + 10 * below((BRIBE.max - BRIBE.min) / 10 + 1) });
 
     const breads = shuffle(BREADS);
     const files = shuffle(souls).map((soul, index) => ({
@@ -285,10 +285,18 @@ function createAfterlife({ store = new FileStore('afterlife.json', {}), economy 
     return files;
   }
 
+  /** Everybody's answers to the one nobody can get wrong. Null when nobody has met them. */
+  function pollOf(window) {
+    const votes = store.get(`day:${window}`);
+    const all = votes ? votes.up + votes.down + votes.back : 0;
+    return all ? { name: inTurn(SHARED, window).name, all, votes } : null;
+  }
+
   const view = ({ open }) => ({
     id: open.id, at: open.at, soul: open.souls[open.at] || null, count: open.souls.length, rules: open.rules.map(ruleOf).filter(Boolean),
     looks: open.looks, looked: open.looked, stamped: open.stamped, letter: open.letter, today: open.today, serving: open.serving + open.at,
-    changesAt: windowStart(open.window + 1),
+    // A shift left open since the list changed every three hours counted its windows differently.
+    changesAt: windowStart(Math.min(open.window, windowAt(now())) + 1), yesterday: open.at < 0 ? pollOf(open.window - 1) : null,
   });
 
   /** Opens the desk, or the shift that was left in the middle. @param {string} userId */
@@ -296,12 +304,12 @@ function createAfterlife({ store = new FileStore('afterlife.json', {}), economy 
     const record = read(userId);
     if (record.open) return { ok: true, resumed: true, view: view(record) };
     const window = windowAt(now());
-    if (record.window === window) return { ok: false, reason: 'closed', nextAt: windowStart(window + 1) };
+    if (record.window === window) return { ok: false, reason: 'closed', nextAt: windowStart(window + 1), poll: pollOf(window) };
     const rules = rulesAt(window);
     record.window = window;
     record.shifts += 1;
     record.open = {
-      id: `${window.toString(36)}-${record.shifts}`, window, rules: rules.map(({ id }) => id), today: dateOf(now()), serving: 4_000_000 + below(900_000),
+      id: `${window.toString(36)}-${record.shifts}`, window, rules: rules.map(({ id }) => id), today: dateOf(now() + WINDOW_OFFSET), serving: 4_000_000 + below(900_000),
       souls: deal(record.seen, rules, window), at: -1, looks: LOOKS, looked: false, stamped: null, right: 0, bribes: 0, wrong: [], letter: record.letter,
     };
     record.letter = null;
@@ -309,18 +317,22 @@ function createAfterlife({ store = new FileStore('afterlife.json', {}), economy 
     return { ok: true, view: view(record) };
   }
 
-  /** Everybody's answers to the one nobody can get wrong, as shares of a hundred. */
-  function vote(window, verdict) {
-    const key = `window:${window}`;
+  /** One vote each: somebody who meets the same person twice in a day has changed their mind. */
+  function vote(record, verdict) {
+    const { window } = record.open;
+    const key = `day:${window}`;
     if (!store.get(key)) {
-      const old = [...store.entries()].map(([name]) => name).filter((name) => name.startsWith('window:') && Number(name.slice(7)) < window - VOTES_KEPT);
+      const today = windowAt(now());
+      // Counts of long ago, and the ones from when the list changed every three hours.
+      const old = [...store.entries()].map(([name]) => name).filter((name) => name.startsWith('window:') || (name.startsWith('day:') && Math.abs(Number(name.slice(4)) - today) > VOTES_KEPT));
       for (const name of old) store.delete(name);
     }
     const votes = { up: 0, down: 0, back: 0, ...store.get(key) };
+    if (record.voted?.window === window && votes[record.voted.verdict] > 0) votes[record.voted.verdict] -= 1;
     votes[verdict] += 1;
+    record.voted = { window, verdict };
     store.set(key, votes);
-    const all = votes.up + votes.down + votes.back;
-    return { all, share: Math.round((votes[verdict] / all) * 100) };
+    return { all: votes.up + votes.down + votes.back, votes };
   }
 
   // One synchronous stretch from the last stamp to the payment, so two presses cannot both be paid.
@@ -328,7 +340,7 @@ function createAfterlife({ store = new FileStore('afterlife.json', {}), economy 
     const { open } = record;
     const seen = record.seen;
     const good = open.right >= GOOD_SHIFT;
-    const pay = Math.round(PAY * (BASE_SHARE + (1 - BASE_SHARE) * (open.right / SOULS)));
+    const pay = payFor(open.right);
     const caught = open.bribes > 0 && random() < BRIBE.caught;
     const wrong = open.wrong.length ? pick(open.wrong) : null;
     const letter = wrong && { name: wrong.name, text: draw(seen, `letter_${wrong.kind}`) };
@@ -352,7 +364,7 @@ function createAfterlife({ store = new FileStore('afterlife.json', {}), economy 
   function stamp(userId, record, verdict, taken = 0) {
     const { open } = record;
     const soul = open.souls[open.at];
-    if (soul.shared) open.stamped = { verdict, ...vote(open.window, verdict) };
+    if (soul.shared) open.stamped = { verdict, ...vote(record, verdict) };
     else {
       const right = verdict === soul.answer;
       if (right) open.right += 1;
@@ -406,4 +418,4 @@ let shared;
 // Made on first use, so tests that build their own never open the bot's database.
 const getAfterlife = () => (shared ||= createAfterlife());
 
-module.exports = { createAfterlife, getAfterlife, judge, rulesAt, windowAt, windowStart, POOLS, SOULS, LOOKS, PAY, GOOD_SHIFT, BRIBE, WINDOW_MS };
+module.exports = { createAfterlife, getAfterlife, judge, rulesAt, windowAt, windowStart, POOLS, SOULS, LOOKS, PAY, payFor, GOOD_SHIFT, BRIBE, WINDOW_MS };

@@ -4,11 +4,15 @@
 const { FileStore } = require('../state/fileStore');
 const defaultEconomy = require('./economy');
 const { secureRandom } = require('../utils/secureRandom');
-const { windowAt, windowStart } = require('./afterlife');
 const { HANDS, HELPERS, RAISES, EVICTED, SURVIVED } = require('./rentHelpers');
 
 /** Somebody who keeps pairs and rerolls the rest gets past the second month in nineteen games out of twenty. */
 const RENTS = [60, 120, 220, 390, 680, 1100];
+/** A new three hours begins at 12:00, 15:00, 18:00... in winter time in Warsaw. */
+const WINDOW_MS = 3 * 60 * 60 * 1000;
+const WINDOW_OFFSET = 60 * 60 * 1000;
+const windowAt = (time) => Math.floor((time + WINDOW_OFFSET) / WINDOW_MS);
+const windowStart = (window) => window * WINDOW_MS - WINDOW_OFFSET;
 /** What a game pays, by the months that were paid in it. */
 const PAY = [0, 30, 70, 130, 210, 320, 500];
 const DICE = 5;
@@ -264,4 +268,4 @@ let shared;
 // Made on first use, so tests that build their own never open the bot's database.
 const getRent = () => (shared ||= createRent());
 
-module.exports = { createRent, getRent, handOf, scoreOf, throwsWith, rerollsWith, rentWith, tinWith, RENTS, PAY, DICE, THROWS, REROLLS, OFFERED, LINES };
+module.exports = { WINDOW_MS, windowAt, windowStart, createRent, getRent, handOf, scoreOf, throwsWith, rerollsWith, rentWith, tinWith, RENTS, PAY, DICE, THROWS, REROLLS, OFFERED, LINES };

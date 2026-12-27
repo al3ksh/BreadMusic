@@ -10,9 +10,8 @@ const originalCwd = process.cwd();
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bread-rent-'));
 process.chdir(tempDir);
 
-const { createRent, getRent, handOf, scoreOf, throwsWith, rerollsWith, rentWith, tinWith, RENTS, PAY, LINES } = require('../src/games/rent');
+const { createRent, getRent, handOf, scoreOf, throwsWith, rerollsWith, rentWith, tinWith, RENTS, PAY, LINES, windowStart, windowAt, WINDOW_MS } = require('../src/games/rent');
 const economy = require('../src/games/economy');
-const { windowStart, windowAt, WINDOW_MS } = require('../src/games/afterlife');
 const { HANDS, HELPERS } = require('../src/games/rentHelpers');
 const { createRentCommands } = require('../src/commands/domains/rent');
 const { __testing: { emojiIds } } = require('../src/emojis');

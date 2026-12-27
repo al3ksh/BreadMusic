@@ -1,7 +1,7 @@
 // @ts-check
 const { ComponentType } = require('discord.js');
 const { card, clearing, divider, row, text } = require('../../cards');
-const { getAfterlife, LOOKS, SOULS, GOOD_SHIFT } = require('../../games/afterlife');
+const { getAfterlife, LOOKS, SOULS, PAY, GOOD_SHIFT } = require('../../games/afterlife');
 const { renderDeskImage } = require('../../games/afterlifeRenderer');
 const { sceneCard } = require('../../games/sceneCard');
 const { withNotice } = require('../../utils/notice');
@@ -25,6 +25,15 @@ const linesOf = (rules) => [
   ...rules.map(({ to, words }) => `**${to ? SIDES[to] : 'Counting'}:** ${words}`),
   '**Everybody else:** More good than bad goes up. The rest goes down.',
 ];
+/** How everybody stamped the one person of the day who has no right answer. */
+function pollLines({ all, votes }, mine = '') {
+  const lines = Object.entries(SIDES).map(([side, label]) => {
+    const share = votes[side] / all;
+    const bar = '█'.repeat(Math.round(share * 10)).padEnd(10, '░');
+    return `\`${bar} ${String(Math.round(share * 100)).padStart(3)}%\` ${label}${side === mine ? ' **(you)**' : ''}`;
+  });
+  return [...lines, `-# ${many(all, 'clerk', 'clerks')} so far`].join('\n');
+}
 const listOf = (rules) => linesOf(rules).map((line, index) => `${index + 1}. ${line}`).join('\n');
 
 const createAfterlifeCommands = (context) => {
@@ -40,16 +49,17 @@ const createAfterlifeCommands = (context) => {
   const buttonFor = (userId, { id, at }) => (action, label, style) => new ButtonBuilder().setCustomId(`${PREFIX}${userId}:${id}:${action}:${at}`).setLabel(label).setStyle(style);
 
   function opening(userId, view) {
-    const { rules, letter, today, count, changesAt } = view;
+    const { rules, letter, today, count, changesAt, yesterday } = view;
     return sceneCard('afterlife', [
       text([
         '## The afterlife desk',
         `${count} people died and two lifts are working. Read the file, check the list, bring down the stamp.`,
       ].join('\n')),
       letter && text(`**A letter on the desk, from last time**\n${quoted(letter.text.replace('{name}', `*${letter.name}*`))}`),
+      yesterday && text(`**Yesterday everybody met ${nameOf(yesterday)}**\n${pollLines(yesterday).replace(' so far', ' decided')}`),
       divider(),
       text(`### The list for ${today}\n${listOf(rules)}`),
-      text(`-# The first line that fits decides. It changes ${soon(changesAt)} and is the same for every clerk.\n-# You get ${LOOKS} closer looks at what people have on them. Keep them for whoever is nervous, or claims something the file cannot show.`),
+      text(`-# The first line that fits decides. The list is the same for every clerk. There is one shift a day, and the next list goes up ${soon(changesAt)}.\n-# You get ${LOOKS} closer looks at what people have on them. Keep them for whoever is nervous, or claims something the file cannot show.`),
       row(buttonFor(userId, view)('next', 'Call the first one', ButtonStyle.Primary)),
     ]);
   }
@@ -99,11 +109,14 @@ const createAfterlifeCommands = (context) => {
 
   function verdictLines({ soul, stamped, rules, looked }) {
     if (soul.shared) {
-      const { all, share, verdict } = stamped;
+      const { all, votes, verdict } = stamped;
       return [
         `## ${nameOf(soul)}, ${WENT[verdict]}`,
-        all === 1 ? 'You are the first clerk to decide this one today. The others will be measured against you.' : `**${share}%** of the ${all} clerks who had this file did the same.`,
-      ];
+        all === 1 && 'You are the first clerk to decide this one today. The others will be measured against you.',
+        // A stamp from before the counts were kept in it has none to show.
+        votes && pollLines(stamped, verdict),
+        '-# Once your shift is over, `/afterlife` shows how the count is going.',
+      ].filter(Boolean);
     }
     const { right, verdict, taken, text: words } = stamped;
     const why = `Line ${soul.line + 1}: ${linesOf(rules)[soul.line].replace(/^\*\*.*?\*\* /, '')}`;
@@ -123,7 +136,7 @@ const createAfterlifeCommands = (context) => {
       `**+${pay} 🍞**${bribes ? ` and **+${bribes} 🍞** in an envelope` : ''}. You have ${balance} 🍞.`,
       bribes > 0 && `${inspection}${fine ? ` The fine is **${fine} 🍞**.` : ''}`,
       rested && '⚡ You leave in a good mood, which is worth one more shift at `/work`.',
-      !rested && right < GOOD_SHIFT && `-# ${GOOD_SHIFT} right ones make a good shift.`,
+      !rested && right < GOOD_SHIFT && `-# Every right one is worth ${PAY.each} 🍞, and ${GOOD_SHIFT} make a good shift.`,
       nextAt ? `-# New list, new people ${soon(nextAt)}.` : '-# The list has changed in the meantime. `/afterlife` opens the desk again.',
     ].filter(Boolean);
   }
@@ -147,13 +160,17 @@ const createAfterlifeCommands = (context) => {
     {
       data: new SlashCommandBuilder()
         .setName('afterlife')
-        .setDescription('Up, down or back home: a shift at the desk where the dead check in. New rules every three hours.'),
+        .setDescription('Up, down or back home: a shift at the desk where the dead check in. One shift a day.'),
       componentPrefix: PREFIX,
       async execute(interaction) {
         const userId = interaction.user.id;
         const started = desk().start(userId);
         if (!started.ok) {
-          await whisper(interaction, `You have done your shift for this list. The next one goes up ${soon(started.nextAt)}, with new people. They do not know it yet.`);
+          const { poll, nextAt } = started;
+          await whisper(interaction, [
+            `🛗 You have done your shift for today. The next one goes up ${soon(nextAt)}, with new people. They do not know it yet.`,
+            poll && `\n**${nameOf(poll)}, as everybody stamped them today**\n${pollLines(poll)}`,
+          ].filter(Boolean).join('\n'));
           return;
         }
         // Drawing a file can wait for its turn behind other pictures, and Discord waits three seconds for an answer.

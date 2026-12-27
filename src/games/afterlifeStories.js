@@ -294,7 +294,7 @@ const SPECIALS = [
 ];
 
 /**
- * One of these comes to everybody's desk in the same three hours. No rule covers them, and no answer is wrong.
+ * One of these comes to everybody's desk on the same day. No rule covers them, and no answer is wrong.
  * @type {{ name: [string, string], job: string, worn: string, how: string[], text: string, says: string, had: string }[]}
  */
 const SHARED = [
