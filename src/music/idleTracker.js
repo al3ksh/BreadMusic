@@ -142,6 +142,7 @@ function clearAllTimers(guildId) {
 }
 
 module.exports = {
+  channelHasListeners,
   getLeaveTime,
   scheduleIdleLeave,
   scheduleEmptyChannelLeave,

@@ -7,6 +7,11 @@ const { artworkPath, uploadArtworkUrl } = require('../music/uploadArtworkUrls');
 const { setPlayerVolume } = require('../music/volume');
 
 const queueStore = new FileStore('queues.json', {});
+// What was playing when the bot went down. Kept for every server, saved queue or not, and read once.
+const restartStore = new FileStore('restart.json', {});
+
+const START_TIMEOUT_MS = 5_000;
+const START_CHECK_MS = 100;
 
 function packTrack(track) {
   if (!track || !track.encoded) return null;
@@ -134,7 +139,11 @@ async function savePlayerState(player) {
     return;
   }
 
-  const payload = {
+  queueStore.set(player.guildId, packPlayer(player));
+}
+
+function packPlayer(player) {
+  return {
     voiceChannelId: player.voiceChannelId,
     textChannelId: player.textChannelId,
     current: packTrack(player.queue.current),
@@ -147,15 +156,31 @@ async function savePlayerState(player) {
     filterPreset: player.filterManager?.activePreset || null,
     timestamp: Date.now(),
   };
-
-  queueStore.set(player.guildId, payload);
 }
 
-async function hydratePlayer(player, client) {
-  const config = getConfig(player.guildId);
-  if (!config.persistentQueue) return;
+/** Writes down a player that a restart is about to cut off. @param {any} player @param {object} [extra] */
+function saveRestart(player, extra = {}) {
+  restartStore.set(player.guildId, { ...packPlayer(player), ...extra });
+}
 
-  const payload = queueStore.get(player.guildId);
+/** Everything saved by the last shutdown, and forgets it. @returns {Array<[string, any]>} */
+function takeRestarts() {
+  const saved = [...restartStore.entries()];
+  for (const [guildId] of saved) restartStore.delete(guildId);
+  return saved;
+}
+
+/** The library marks a player as playing when its song starts, whatever it was told before that. */
+async function pauseOnceStarted(player) {
+  for (let waited = 0; !player.playing && waited < START_TIMEOUT_MS; waited += START_CHECK_MS) {
+    await new Promise((resolve) => { setTimeout(resolve, START_CHECK_MS); });
+  }
+  if (player.playing) await player.pause();
+}
+
+/** Fills a new player from the saved queue, or from `saved` when a restart is being undone. */
+async function hydratePlayer(player, client, saved = null) {
+  const payload = saved ?? (getConfig(player.guildId).persistentQueue ? queueStore.get(player.guildId) : null);
   if (!payload) return;
 
   const requester = client.user ?? { id: '0', username: 'Bot' };
@@ -174,12 +199,15 @@ async function hydratePlayer(player, client) {
   if (current) {
     const duration = Number(current.info?.duration ?? current.info?.length ?? 0);
     const requestedPosition = Number(payload.position) || 0;
-    const startTime = duration > 0 ? Math.min(duration, Math.max(0, requestedPosition)) : Math.max(0, requestedPosition);
+    // A live stream has no place to go back to.
+    const position = current.info?.isStream ? 0 : Math.max(0, duration > 0 ? Math.min(duration - 1_000, requestedPosition) : requestedPosition);
     // Continues a play the stats already know about.
-    if (startTime > 0) current.resumed = true;
+    if (position > 0) current.resumed = true;
     await player.play({
       clientTrack: current,
-      startTime,
+      position,
+      // Silent from the first moment, not after half a second of music.
+      ...(payload.paused && { paused: true }),
     });
   } else if (player.queue.tracks.length > 0) {
     await player.play();
@@ -191,9 +219,7 @@ async function hydratePlayer(player, client) {
   if (['off', 'track', 'queue'].includes(payload.repeatMode)) {
     await player.setRepeatMode(payload.repeatMode);
   }
-  if (payload.paused && player.playing) {
-    await player.pause();
-  }
+  if (payload.paused && player.queue.current) await pauseOnceStarted(player);
 }
 
 function clearStoredQueue(guildId) {
@@ -202,7 +228,7 @@ function clearStoredQueue(guildId) {
 
 function getStoredLocalUploadPaths() {
   const paths = new Set();
-  for (const [, payload] of queueStore.entries()) {
+  for (const [, payload] of [...queueStore.entries(), ...restartStore.entries()]) {
     const tracks = [payload?.current, ...(payload?.tracks || []), ...(payload?.previous || [])];
     for (const track of tracks) {
       const filePath = track?.localUpload?.filePath;
@@ -213,11 +239,13 @@ function getStoredLocalUploadPaths() {
 }
 
 function flushQueueStore() {
-  return queueStore.flush();
+  return Promise.all([queueStore.flush(), restartStore.flush()]);
 }
 
 module.exports = {
   savePlayerState,
+  saveRestart,
+  takeRestarts,
   hydratePlayer,
   refreshLocalUploadTrack,
   clearStoredQueue,

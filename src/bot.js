@@ -24,6 +24,7 @@ const { recordTrackPlay, pruneHistory, findOpenPlay, addListenedTime, saveListen
 const { createListening } = require('./music/listening');
 const { VOLUME_DECREMENTER, capLavalinkVolume, syncGainStage } = require('./music/volume');
 const { clearSleep, restoreSleep } = require('./music/sleepTimer');
+const { comeBackAfterRestart, rememberPlayers } = require('./music/comeback');
 const { scheduleIdleLeave, handleVoiceStateUpdate, clearEmptyChannelTimer, clearIdleTimer } = require('./music/idleTracker');
 const { getConfig, listConfigs } = require('./state/guildConfig');
 const { createSelection } = require('./state/searchCache');
@@ -288,6 +289,8 @@ client.once(Events.ClientReady, safeEventHandler('ClientReady', async (readyClie
   monitor.start().catch((error) => console.warn('[Alerts] Could not start:', error?.message ?? error));
   // On a cold start Lavalink can take longer to come up than the bot does.
   await nodeRecovery.whenReady();
+  const back = await comeBackAfterRestart(readyClient, (guildId) => isGuildAllowed(config.guildAccess, guildId));
+  if (back) console.log(`Picked the music up again in ${back} server${back === 1 ? '' : 's'}.`);
   await restoreTwentyFourSevenPlayers();
   restoreSleep(readyClient);
 }));
@@ -883,6 +886,12 @@ async function gracefulShutdown(signal) {
   const players = [...(client.lavalink?.players?.values() ?? [])];
   for (const player of players) {
     await savePlayerState(player).catch(() => {});
+  }
+  try {
+    // A crash right after the start may well be the song itself, and it should not get another go.
+    if (signal !== 'uncaughtException' || process.uptime() > 60) rememberPlayers(players);
+  } catch (error) {
+    console.error('Could not write down what was playing:', error);
   }
   await flushQueueStore().catch((error) => {
     console.error('Failed to flush queue store:', error);

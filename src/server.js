@@ -53,7 +53,7 @@ const { createServerExtensionHost } = require('./extensions/serverExtensions');
 const { findLyrics, trackToLyricsQuery } = require('./music/lyrics');
 const { handleSkipRequest, clearVoteSkip } = require('./music/skipManager');
 const { queueRequestedTracks } = require('./music/queueInsert');
-const { markPlayerStopping } = require('./music/playerLifecycle');
+const { markPlayerStopping, waitForPlayerVoice } = require('./music/playerLifecycle');
 const { buildAccessDeniedMessage, isGuildAllowed } = require('./access/guildAccess');
 const { acquireGuildMutex } = require('./music/guildMutex');
 const {
@@ -136,7 +136,6 @@ const FILTER_PRESET_CHOICES = SOUND_PRESET_CHOICES;
 const DASHBOARD_ACTION_INTERVAL_MS = 250;
 const DASHBOARD_JOIN_INTERVAL_MS = 750;
 const ACTIVITY_VOICE_RECONNECT_DELAY_MS = 250;
-const ACTIVITY_VOICE_READY_TIMEOUT_MS = 5_000;
 const dashboardActionTimestamps = new Map();
 const playerSearchCache = new Map();
 const PLAYER_SEARCH_CACHE_TTL_MS = 5 * 60_000;
@@ -167,28 +166,6 @@ function prunePlayerSearchCache(now = Date.now()) {
     cachedPlaylistTracks -= oldest?.playlistTracks?.length || 0;
     playerSearchCache.delete(oldestKey);
   }
-}
-
-function waitForPlayerVoice(player, timeoutMs = ACTIVITY_VOICE_READY_TIMEOUT_MS) {
-  if (player?.voice?.sessionId && player.voice.token && player.voice.endpoint) {
-    return Promise.resolve(true);
-  }
-
-  return new Promise((resolve) => {
-    const startedAt = Date.now();
-    const check = () => {
-      if (player?.voice?.sessionId && player.voice.token && player.voice.endpoint) {
-        resolve(true);
-        return;
-      }
-      if (Date.now() - startedAt >= timeoutMs) {
-        resolve(false);
-        return;
-      }
-      setTimeout(check, 100).unref?.();
-    };
-    check();
-  });
 }
 
 function createApiServer(client) {

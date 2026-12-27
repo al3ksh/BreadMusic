@@ -162,7 +162,7 @@ too, for anyone who catches enough falling bread.
 | **Synced lyrics** | LRCLIB lyrics that follow the track, with autoscroll and a karaoke view in the Activity and dashboard. |
 | **Web dashboard** | Live player and queue, your library, the sound panel, history, uploads, server settings, DJ roles and the economy, updated over SSE. |
 | **Shared control** | Dashboard access levels, a DJ role, vote skip that stays in sync across Discord, the Activity and the web. |
-| **Survives restarts** | Queues, history, settings and taste profiles live in SQLite and come back after a redeploy. |
+| **Survives restarts** | After a restart or a redeploy Bread rejoins and carries on from the same second, with the queue, volume, loop and sound as they were. History, settings and taste profiles live in SQLite. |
 | **Waits out an outage** | When the internet drops, the queue is held instead of burnt through, and the music carries on from the same second once the connection is back. |
 
 ---
