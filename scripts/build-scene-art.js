@@ -474,6 +474,72 @@ const scenes = {
     bread(c, 'mouldy', 118, 64, { scale: 1 });
     plate(c, 'Bread Bank', 100, 2, { back: '#1f3a34' });
   },
+  // Six in the morning. The list is up, the coffee is up, one of the three is not.
+  today(c) {
+    c.fade(0, 0, WIDTH, 62, ['#4a3f7a', '#6a5596', '#8c6ca4']);
+    for (let x = 8; x < WIDTH; x += 16) for (let y = 0; y < 56; y += 1) if (y % 4 < 2) c.dot(x, y, '#7d67a6');
+    c.rect(0, 56, WIDTH, 6, '#efe2cc');
+    c.rect(0, 56, WIDTH, 1, INK);
+    c.rect(0, 60, WIDTH, 2, '#c4b196');
+    for (let y = 62; y < HEIGHT; y += 1) for (let x = 0; x < WIDTH; x += 1) c.dot(x, y, (y - 62) % 6 === 5 || (x + Math.floor((y - 62) / 6) * 23) % 46 === 0 ? '#7a4428' : '#a8683e');
+    c.rect(0, 62, WIDTH, 1, INK);
+    // The window, with the sun halfway through its own alarm.
+    c.box(9, 7, 46, 38, '#f0e4d0', INK);
+    c.fade(12, 10, 40, 32, ['#4f7fc0', '#ffb08a', '#ffe0a0']);
+    disc(c, 32, 38, 9, '#fff0b0');
+    disc(c, 32, 38, 7, '#ffd84d');
+    for (const [x, y, w] of [[15, 16, 9], [18, 14, 5], [40, 22, 9], [42, 20, 4]]) c.rect(x, y, w, 2, '#fff3e6');
+    for (const [x, h] of [[12, 7], [18, 4], [40, 5], [46, 9]]) c.rect(x, 42 - h, 6, h, '#5a4a86');
+    c.rect(31, 10, 2, 32, '#f0e4d0');
+    c.rect(12, 25, 40, 2, '#f0e4d0');
+    c.box(6, 44, 52, 4, '#fff6e6', INK);
+    c.glow(32, 40, 44, '#ffd98a', 0.35);
+    // The list: four things done and one that has been looking at everybody since Monday.
+    c.box(68, 10, 64, 46, '#7a4a2c', INK);
+    c.rect(69, 11, 62, 1, '#c98a57');
+    c.rect(71, 13, 58, 40, '#d9a066');
+    for (let y = 14; y < 53; y += 3) for (let x = 72 + (y % 5); x < 129; x += 7) c.dot(x, y, '#b97f48');
+    const note = (x, y, paper, pin, done) => {
+      c.box(x, y, 16, 15, paper, INK);
+      c.rect(x + 7, y - 1, 3, 3, pin);
+      c.rect(x + 3, y + 10, 10, 1, mix(paper, INK, 0.45));
+      c.rect(x + 3, y + 12, 6, 1, mix(paper, INK, 0.45));
+      const [mark, color] = done ? [['......#', '.....##', '#...##.', '##.##..', '.###...', '..#....'], '#2f8a5a'] : [['.###.', '#...#', '...#.', '..#..', '.....', '..#..'], '#c8372f'];
+      c.sprite(x + (done ? 5 : 6), y + 3, mark, { palette: { '#': color } });
+    };
+    note(74, 19, '#fff6d8', '#e0483f', true);
+    note(92, 18, '#cfe8ff', '#ffd84d', true);
+    note(110, 20, '#ffd3dc', '#7be0a5', true);
+    note(82, 36, '#d8f5dc', '#8fd0ff', true);
+    note(102, 37, '#fff6d8', '#e0483f', false);
+    // Up already, and unbearable about it.
+    for (let y = 0; y < 13; y += 1) { const half = Math.round(34 * Math.sqrt(1 - ((y - 6) / 6.6) ** 2)); c.rect(36 - half, 69 + y, half * 2, 1, INK); c.rect(37 - half, 69 + y, half * 2 - 2, 1, y > 1 && y < 11 && Math.abs(y - 6) === 3 ? '#ffe0a0' : '#3f7f8a'); }
+    bread(c, 'croissant', 20, 50);
+    c.box(48, 62, 9, 9, '#fffdf6', INK);
+    c.rect(49, 63, 7, 2, '#5a3420');
+    c.rect(57, 64, 2, 1, INK);
+    c.rect(58, 65, 1, 3, INK);
+    c.rect(57, 68, 1, 1, INK);
+    for (const [x, y] of [[50, 54], [51, 53], [50, 52], [50, 51], [54, 53], [53, 52], [54, 51], [54, 50]]) c.dot(x, y, '#fff3e6');
+    // Not up. The blanket goes all the way to the eyes.
+    c.box(188, 30, 9, 45, '#7a4a2c', INK);
+    c.rect(189, 31, 2, 43, '#b0733c');
+    c.box(137, 52, 5, 23, '#7a4a2c', INK);
+    c.box(140, 62, 50, 9, '#efe2cc', INK);
+    c.box(164, 48, 25, 15, '#fff6e6', INK);
+    bread(c, 'toast', 163, 40, { left: true });
+    for (const x of [169, 179]) { c.rect(x, 48, 2, 4, c.at(x, 54)); c.rect(x - 1, 50, 4, 1, INK); }
+    c.box(140, 57, 49, 13, '#4f8fc8', INK);
+    c.rect(141, 58, 47, 2, '#8fd0ff');
+    for (let x = 145; x < 187; x += 8) for (const y of [62, 66]) if (y === 62 || x < 180) c.rect(x + (y === 66 ? 4 : 0), y, 2, 2, '#ffd84d');
+    write(c, 'z', 158, 40, { font: 'small', color: '#fff3d6', shade: INK });
+    write(c, 'z', 152, 32, { font: 'small', color: '#fff3d6', shade: INK });
+    write(c, 'Z', 143, 21, { color: '#fff3d6', shade: INK });
+    // The alarm clock is not electric.
+    c.sprite(112, 61, flip(GOOSE), { palette: GOOSE_COLORS });
+    plate(c, 'Today', 100, 1);
+    for (const [x, y] of [[66, 74], [73, 76], [80, 73]]) coin(c, x, y);
+  },
   // One winner, one toast with a bow tie, and a very full front row.
   lottery(c) {
     c.fade(0, 0, WIDTH, STAGE, ['#1d1538', '#3a2458', '#5a2f62']);

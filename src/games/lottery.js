@@ -10,13 +10,16 @@ const WEEKLY_LIMIT = 10;
 const HOUSE_PER_PLAYER = 100;
 const HOUSE_LIMIT = 500;
 const WINNER_SHARE = 0.9;
-const MIN_PLAYERS = 2;
+// The house plays too, so there is a draw even with one player. What it wins stays in the pot.
+const HOUSE_TICKETS = 5;
 const DRAW_WEEKDAY = 0;
-const DRAW_HOUR = 18;
+// Before the evening paper, which prints the result.
+const DRAW_HOUR = 15;
+const HOUR = 60 * 60 * 1000;
 const RESULTS_KEPT = 5;
 const CHECK_INTERVAL = 60 * 1000;
 
-/** The first Sunday 18:00 UTC strictly after the given moment. */
+/** The first Sunday 15:00 UTC strictly after the given moment. */
 function nextDraw(time) {
   const date = new Date(time);
   const days = (DRAW_WEEKDAY - date.getUTCDay() + 7) % 7;
@@ -27,20 +30,38 @@ function nextDraw(time) {
 const houseFor = (players) => Math.min(HOUSE_LIMIT, HOUSE_PER_PLAYER * Math.max(1, players));
 const sum = (counts) => Object.values(counts).reduce((total, count) => total + count, 0);
 
+/** Who holds the drawn ticket, or null when it is one of the house's. @returns {string | null} */
 function pickWinner(entries, random) {
-  let ticket = Math.floor(random() * sum(entries));
+  let ticket = Math.floor(random() * (sum(entries) + HOUSE_TICKETS));
   for (const [userId, count] of Object.entries(entries)) {
     ticket -= count;
     if (ticket < 0) return userId;
   }
-  return Object.keys(entries).at(-1);
+  return null;
 }
 
-function createLottery({ store = new FileStore('lottery.json', {}), economy = defaultEconomy, now = Date.now, random = secureRandom } = {}) {
+const defaultTell = (guildId, event) => require('./town').getTown().record(guildId, event);
+
+/** What the paper says about the draw, without names. Two of each, so two weeks in a row read differently. */
+const HEADLINES = {
+  won: ['The lottery paid out {amount} BREAD. The winner has stopped answering the door.', 'Somebody won {amount} BREAD in the lottery and suddenly has cousins.'],
+  kept: ['Nobody won the lottery. {amount} BREAD waits for next Sunday.', 'The lottery drew its own ticket. {amount} BREAD stays in the pot, and so does the smirk.'],
+  soon: ['The lottery is drawn on Sunday. {amount} BREAD in the pot, and one ticket is enough.', 'Tickets for Sunday are still on sale. The pot is at {amount} BREAD and so is the shouting.'],
+};
+
+/**
+ * @param {{ store?: any, economy?: any, now?: () => number, random?: () => number, tell?: (guildId: string, event: any) => unknown }} [options]
+ *   `tell` takes a player's result to the paper of the server they play on.
+ */
+function createLottery({ store = new FileStore('lottery.json', {}), economy = defaultEconomy, now = Date.now, random = secureRandom, tell = defaultTell } = {}) {
   function currentRound() {
     const saved = store.get('round');
-    if (saved) return { ...saved, entries: { ...saved.entries }, bought: { ...saved.bought } };
-    const round = { drawAt: nextDraw(now()), pot: houseFor(0), house: houseFor(0), entries: {}, bought: {} };
+    if (saved) {
+      // Rounds opened while the draw was still in the evening move to the new hour of the same day.
+      const drawAt = Math.floor(saved.drawAt / (24 * HOUR)) * 24 * HOUR + DRAW_HOUR * HOUR;
+      return { ...saved, drawAt, entries: { ...saved.entries }, bought: { ...saved.bought }, places: { ...saved.places } };
+    }
+    const round = { drawAt: nextDraw(now()), pot: houseFor(0), house: houseFor(0), entries: {}, bought: {}, places: {} };
     store.set('round', round);
     return round;
   }
@@ -57,30 +78,62 @@ function createLottery({ store = new FileStore('lottery.json', {}), economy = de
     const round = currentRound();
     if (now() < round.drawAt) return null;
     const players = Object.keys(round.entries).length;
-    const next = { drawAt: nextDraw(now()), pot: houseFor(0), house: houseFor(0), entries: {}, bought: {} };
+    const next = { drawAt: nextDraw(now()), pot: houseFor(0), house: houseFor(0), entries: {}, bought: {}, places: {} };
+    /** @type {any} */
     let result = null;
 
-    if (players < MIN_PLAYERS) {
-      // The same pot waits another week, tickets and all. The house does not add to it twice.
+    if (!players) {
+      // Nobody came: the same pot waits another week, and the house does not add to it twice.
       next.pot = round.pot;
       next.house = round.house ?? HOUSE_LIMIT;
-      next.entries = round.entries;
-      if (players) {
-        result = { drawAt: round.drawAt, winnerId: null, prize: 0, pot: round.pot };
-        addResult(result);
-      }
     } else {
       const winnerId = pickWinner(round.entries, random);
-      const prize = Math.floor(round.pot * WINNER_SHARE);
-      result = { drawAt: round.drawAt, winnerId, prize, pot: round.pot };
-      economy.addBalance(winnerId, prize);
+      const prize = winnerId ? Math.floor(round.pot * WINNER_SHARE) : 0;
+      result = { drawAt: round.drawAt, winnerId, prize, pot: round.pot, ...(winnerId ? {} : { house: true }) };
+      if (winnerId) economy.addBalance(winnerId, prize);
+      else next.pot += round.pot;
       addResult(result);
-      store.set(`news:${winnerId}`, [...(store.get(`news:${winnerId}`) ?? []), { drawAt: round.drawAt, prize }]);
+      for (const [userId, tickets] of Object.entries(round.entries)) {
+        const item = { drawAt: round.drawAt, prize: userId === winnerId ? prize : 0, tickets, house: !winnerId };
+        store.set(`news:${userId}`, [...(store.get(`news:${userId}`) ?? []), item].slice(-RESULTS_KEPT));
+      }
     }
 
     store.set('round', next);
-    if (players) flushPendingSaves();
+    if (result) {
+      flushPendingSaves();
+      report(round, result);
+    }
     return result;
+  }
+
+  /** The winner makes the paper where they play. When the house wins, one player from each server does. @param {any} round @param {any} result */
+  function report(round, { winnerId, prize, pot }) {
+    const told = new Set();
+    for (const [userId, { guildId, name }] of Object.entries(round.places)) {
+      if (winnerId ? userId !== winnerId : told.has(guildId)) continue;
+      told.add(guildId);
+      tell(guildId, { type: 'lottery', userId, name, ok: Boolean(winnerId), amount: winnerId ? prize : pot });
+    }
+  }
+
+  /** Where somebody with a ticket plays, and under what name, for the paper there. */
+  function remember(userId, place) {
+    const round = currentRound();
+    if (!place?.guildId || !round.entries[userId] || round.places[userId]?.guildId === place.guildId) return;
+    round.places[userId] = { guildId: place.guildId, name: place.name };
+    store.set('round', round);
+  }
+
+  /** One line for the paper: the last draw, or the one tomorrow. Empty on every other day. */
+  function headline() {
+    draw();
+    const DAY_AND_A_BIT = 27 * HOUR;
+    const round = currentRound();
+    const [last] = store.get('results') ?? [];
+    const say = (kind, amount) => HEADLINES[kind][Math.floor(round.drawAt / (7 * 24 * HOUR)) % 2].replace('{amount}', amount.toLocaleString('en-US'));
+    if (last && now() - last.drawAt < DAY_AND_A_BIT) return last.winnerId ? say('won', last.prize) : say('kept', round.pot);
+    return round.drawAt - now() < DAY_AND_A_BIT ? say('soon', round.pot) : '';
   }
 
   /** What one player sees. Winner ids are for the caller to check against its own server only. */
@@ -93,7 +146,7 @@ function createLottery({ store = new FileStore('lottery.json', {}), economy = de
       prize: Math.floor(round.pot * WINNER_SHARE),
       tickets: round.entries[userId] ?? 0,
       bought: round.bought[userId] ?? 0,
-      totalTickets: sum(round.entries),
+      totalTickets: sum(round.entries) + HOUSE_TICKETS,
       players: Object.keys(round.entries).length,
       results: store.get('results') ?? [],
       news: store.get(`news:${userId}`) ?? [],
@@ -146,7 +199,7 @@ function createLottery({ store = new FileStore('lottery.json', {}), economy = de
     return () => clearInterval(timer);
   }
 
-  return { draw, view, buy, markNewsSeen, start };
+  return { draw, view, buy, remember, headline, markNewsSeen, start };
 }
 
 let instance;
@@ -161,5 +214,6 @@ module.exports = {
   WEEKLY_LIMIT,
   HOUSE_PER_PLAYER,
   HOUSE_LIMIT,
+  HOUSE_TICKETS,
   WINNER_SHARE,
 };

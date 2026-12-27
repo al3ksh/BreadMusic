@@ -30,11 +30,11 @@ const EVENING = Date.parse('2026-03-10T18:05:00+01:00');
 const DAY = 24 * 60 * 60 * 1000;
 
 let files = 0;
-function setup({ channel = 'paper', file = `town-${files += 1}.json`, bulletins = () => [] } = {}) {
+function setup({ channel = 'paper', file = `town-${files += 1}.json`, bulletins = () => [], lotteryNews = () => '' } = {}) {
   const clock = { at: MORNING };
   const config = { townChannelId: channel };
   const store = new FileStore(file, {});
-  const options = { store, getConfig: () => config, now: () => clock.at, outfitOf: () => 'toast', bulletins };
+  const options = { store, getConfig: () => config, now: () => clock.at, outfitOf: () => 'toast', bulletins, lotteryNews };
   return { clock, config, store, options, town: createTown(options) };
 }
 
@@ -128,6 +128,8 @@ test('every kind of news makes a lead with no placeholder left and no dash', () 
     heistOk: { ...crime, type: 'heist', jobLabel: 'the bank', haul: 900, crew: 3, ok: true },
     heistFail: { ...crime, type: 'heist', jobLabel: 'the bank', haul: 0, crew: 3, ok: false },
     jackpot: { ...crime, type: 'jackpot', game: 'slots' },
+    lotteryOk: { ...crime, type: 'lottery', ok: true },
+    lotteryFail: { ...crime, type: 'lottery', ok: false },
     bailiff: { ...crime, type: 'bailiff', item: 'toaster' },
   };
   assert.deepEqual(Object.keys(events).sort(), Object.keys(DESKS).filter((kind) => kind !== 'notice').sort());
@@ -197,6 +199,18 @@ test('big market news gets into the paper, but never makes one or stops one', ()
   const broken = setup({ bulletins: () => { throw new Error('market closed'); } }).town;
   broken.record('g', crime);
   assert.ok(broken.edition('g').paper);
+});
+
+test('the lottery is in every paper, once, and with a name when somebody here played', () => {
+  const line = 'Nobody won the lottery. 700 BREAD waits for next Sunday.';
+  const { town } = setup({ lotteryNews: () => line });
+  assert.equal(town.edition('g'), null, 'a quiet town stays quiet');
+  town.record('g', crime);
+  assert.ok(town.edition('g').paper.elsewhere.includes(line));
+  town.record('g', { type: 'lottery', userId: 'u9', name: 'Ola', ok: true, amount: 5400 });
+  const { paper } = town.edition('g');
+  assert.ok(paper.story[0].includes('Ola won 5,400 BREAD'));
+  assert.ok(!paper.elsewhere.includes(line));
 });
 
 test('the front page is repeated only from another channel, six posts a day at most', async () => {

@@ -9,7 +9,8 @@ const { getLottery } = require('../../games/lottery');
 const { getMarket } = require('../../games/market');
 const { getRent } = require('../../games/rent');
 const { getWork } = require('../../games/work');
-const { card, divider, text } = require('../../cards');
+const { divider, text } = require('../../cards');
+const { sceneCard } = require('../../games/sceneCard');
 const { createMentions } = require('../help');
 
 const at = (time) => `<t:${Math.round(time / 1000)}:R>`;
@@ -30,8 +31,8 @@ const createTodayCommands = (context) => {
 
     const { over, closesAt } = game('market', getMarket).waiting(userId);
     if (over.length) ready.push(['/market', `${over.map(({ name }) => `**${name}**`).join(' and ')} closed while you held shares. Open it to settle up`]);
-    const { news, tickets, drawAt } = game('lottery', getLottery).view(userId);
-    if (news.length) ready.push(['/lottery', '**you won a draw**']);
+    const { news, tickets, drawAt, prize } = game('lottery', getLottery).view(userId);
+    if (news.length) ready.push(['/lottery', news.some((item) => item.prize) ? '**you won the draw**' : 'your draw has a result']);
 
     const hourlyAt = hourlyReadyAt(userId);
     if (hourlyAt <= now()) ready.push(['/hourly', `${HOURLY_MIN} to ${HOURLY_MAX} BREAD for one click`]);
@@ -59,7 +60,7 @@ const createTodayCommands = (context) => {
     else later.push(['/crime', at(crimeAt)]);
 
     if (closesAt) later.push(['/market', `your newcomer is decided ${at(closesAt)}`]);
-    if (!news.length) later.push(['/lottery', `the draw is ${at(drawAt)}, ${tickets ? `you hold ${tickets} ${tickets === 1 ? 'ticket' : 'tickets'}` : 'and you have no ticket'}`]);
+    if (!news.length) later.push(['/lottery', `${prize} BREAD drawn ${at(drawAt)}, ${tickets ? `you hold ${tickets} ${tickets === 1 ? 'ticket' : 'tickets'}` : 'and you have no ticket'}`]);
     return { ready, later };
   }
 
@@ -74,7 +75,7 @@ const createTodayCommands = (context) => {
         const { ready, later } = lists(id);
         const lines = (list) => list.map(([name, says]) => `${mention(name)} · ${says}`).join('\n');
         const goods = game('alley', getAlley).today().map(({ emoji, name }) => `${emoji} ${name}`).join(', ');
-        await interaction.editReply(card([
+        await interaction.editReply(sceneCard('today', [
           text(`### Ready now\n${ready.length ? lines(ready) : 'Nothing. You have cleaned the place out.'}`),
           divider(),
           text(`### Later\n${lines(later)}`),

@@ -5,6 +5,7 @@ const { card } = require('../cards');
 
 /** What the ready-made pictures show, for whoever cannot see them. Drawn once by scripts/build-scene-art.js. */
 const SCENES = {
+  today: 'A bedroom at sunrise: a board of notes with one left to do, a croissant with coffee, a goose, and a toast still in bed',
   heist: 'Three breads in masks outside a museum at night, a fourth on a rope, and a van that says Only Jam',
   rob: 'A masked slice of bread sneaking up on somebody with a full bag on Safe Street, watched by a bush in a police hat',
   crime: 'A police line-up: four breads and a goose called Honk',

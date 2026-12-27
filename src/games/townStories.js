@@ -271,6 +271,61 @@ const DESKS = {
     ],
     total: '{amount} BREAD, won fairly',
   },
+  lotteryOk: {
+    h: [
+      '{NAME} WINS THE LOTTERY', 'LOTTERY WINNER {NAME} "WILL NOT CHANGE", BUYS HAT', 'SIX NUMBERS FALL FOR {NAME}',
+      '{NAME} QUITS JOB IN SONG FORM', 'WINNING TICKET FOUND IN POCKET OF {NAME}', 'MATHEMATICIANS ASK {NAME} TO LEAVE THE ROOM',
+      '{NAME} HAS NEVER BEEN MORE RELATED', 'LOTTERY PAYS {NAME}, REGRETS IT', 'LOCAL TICKET TURNS OUT TO WORK',
+    ],
+    big: ['{NAME} WINS ENOUGH TO BE SUED', 'TOWN RENAMES BENCH AFTER {NAME}', '{NAME} NOW A FINANCIAL INSTITUTION'],
+    s: [
+      'The numbers were picked by a cat, says the winner', 'Eleven people have remembered lending {name} money', 'The winner asked for privacy and a parade',
+      'Runners-up are described as "fine about it", loudly', 'A financial adviser was seen climbing the fence', 'The cheque did not fit through the door',
+    ],
+    fact: '{name} won {amount} BREAD in the Sunday lottery. The drum has been checked, twice, by people who also had tickets.',
+    color: [
+      '"Money will not change me," said {name}, from inside a second hat.',
+      'A former classmate describes the winner as a close friend, and has asked how the surname is spelled.',
+      'The winner plans to give a part of it to charity, once charity stops calling.',
+      'Experts put the odds at very low. The winner puts them at "obviously".',
+      'Neighbours held a small party in the hope of being noticed.',
+    ],
+    items: [
+      '{name} won {amount} BREAD in the lottery and cannot come to the phone.',
+      'The Sunday draw made {name} {amount} BREAD richer and much taller.',
+      'Lottery: {amount} BREAD to {name}. Everybody else gets the experience.',
+      '{name} holds the winning ticket, {amount} BREAD and eye contact.',
+      'After the draw, {name} has {amount} BREAD more and nine new cousins.',
+    ],
+    total: '{amount} BREAD, taxed by relatives',
+  },
+  lotteryFail: {
+    h: [
+      'LOTTERY WINS LOTTERY', 'HOUSE DRAWS OWN TICKET, ACTS SURPRISED', '{NAME} WAS ONE NUMBER OFF, SIX TIMES',
+      'WINNING TICKET BELONGED TO THE DRUM', '{NAME} HAD "A FEELING", FEELING WRONG', 'POT STAYS PUT, {NAME} DOES NOT',
+      'DREAMS POSTPONED UNTIL SUNDAY', '{NAME} RETURNS BOAT CATALOGUE', 'NOBODY WINS, ORGANISER HAPPY FOR THEM',
+    ],
+    s: [
+      'The organiser called it "a win for lotteries everywhere"', '{name} had already told the boss what they thought', 'The same numbers will be tried again, for justice',
+      'A resignation letter is being unposted', 'The drum denies any personal connection to the drum', 'The pot is described as resting',
+    ],
+    fact: 'The Sunday lottery drew one of its own tickets, not the one {name} was holding. {amount} BREAD stays in the pot.',
+    color: [
+      '"It is about taking part," said the lottery, putting the money back in the drum.',
+      'The losing ticket will be framed, burned, or used as a bookmark, depending on the evening.',
+      'Statisticians say this was the likeliest result. They were asked to leave as well.',
+      '{name} maintains that the numbers were right and the draw was wrong.',
+      'Plans for the money included a boat, a second boat, and an apology to nobody.',
+    ],
+    items: [
+      'The lottery kept its {amount} BREAD. {name} kept the ticket.',
+      'No luck for {name} on Sunday. {amount} BREAD is still in the drum.',
+      '{name} did not win the lottery and would like to speak to the balls.',
+      'The house won its own draw. {name} clapped, slowly.',
+      'Still in the pot: {amount} BREAD. Still in denial: {name}.',
+    ],
+    total: '{amount} BREAD, still in the drum',
+  },
   bailiff: {
     h: [
       'BAILIFF TAKES {ITEM} FROM {NAME}', '{NAME} LOSES {ITEM} TO DUE PROCESS', '{ITEM} REMOVED IN DAYLIGHT',

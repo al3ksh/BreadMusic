@@ -25,7 +25,7 @@ const REMEMBERED = 120;
 const NO_PERMISSION = new Set([50001, 50013]);
 
 // How loudly each kind of news asks to be the lead; the sum involved is added on top.
-const WEIGHT = { miracle: 900, heistOk: 700, bailiff: 600, heistFail: 550, jackpot: 500, debt: 450, robberyOk: 350, robberyFail: 300, crimeLoss: 220, crimeWin: 200 };
+const WEIGHT = { miracle: 900, heistOk: 700, bailiff: 600, heistFail: 550, jackpot: 500, lotteryOk: 650, lotteryFail: 250, debt: 450, robberyOk: 350, robberyFail: 300, crimeLoss: 220, crimeWin: 200 };
 
 const dayKey = (at) => `${currentMonthKey(at)}-${monthClock(at).day}`;
 const number = (value) => Math.abs(Math.trunc(Number(value) || 0)).toLocaleString('en-US');
@@ -48,7 +48,7 @@ const fill = (text, facts) => text.replace(/\{(\w+)\}/g, (whole, key) => {
 
 function kindOf(event) {
   if (event.type === 'crime') return event.miracle ? 'miracle' : event.amount > 0 ? 'crimeWin' : 'crimeLoss';
-  if (event.type === 'robbery' || event.type === 'heist') return `${event.type}${event.ok ? 'Ok' : 'Fail'}`;
+  if (['robbery', 'heist', 'lottery'].includes(event.type)) return `${event.type}${event.ok ? 'Ok' : 'Fail'}`;
   return event.type;
 }
 
@@ -67,6 +67,7 @@ function tidy(event, at) {
     return { ...base, jobLabel: clean(event.jobLabel, 42) || 'somewhere', amount: Math.trunc(Number(event.haul) || 0), crew: Math.trunc(Number(event.crew) || 0), ok: Boolean(event.ok) };
   }
   if (type === 'jackpot') return { ...base, amount, game: clean(event.game, 20) || 'the tables' };
+  if (type === 'lottery') return { ...base, amount, ok: Boolean(event.ok) };
   if (type === 'bailiff') return { ...base, item: clean(event.item, 22) || 'thing' };
   return null;
 }
@@ -83,7 +84,7 @@ const factsOf = (event) => ({
 
 /**
  * @param {{ store?: { get: Function, set: Function, saveImmediate?: Function }, getConfig?: (guildId: string) => any,
- *   now?: () => number, random?: () => number, outfitOf?: (userId: string) => string, bulletins?: () => string[] }} [options]
+ *   now?: () => number, random?: () => number, outfitOf?: (userId: string) => string, bulletins?: () => string[], lotteryNews?: () => string }} [options]
  */
 function createTown({
   store = new FileStore('town.json', {}),
@@ -92,6 +93,7 @@ function createTown({
   random = secureRandom,
   outfitOf = (userId) => require('./shop').defaultShop.outfit(userId),
   bulletins = () => require('./market').getMarket().bulletins(),
+  lotteryNews = () => require('./lottery').getLottery().headline(),
 } = {}) {
   const channelOf = (guildId) => (guildId ? getConfig(guildId)?.townChannelId || null : null);
   const read = (guildId) => ({ events: [], notices: [], noticed: {}, recent: [], posts: { day: '', count: 0 }, sentAt: 0, doneDay: '', ...store.get(String(guildId)) });
@@ -126,14 +128,19 @@ function createTown({
     }
   }
 
-  /** The market's big news of the last day. A paper without a business page is still a paper. */
-  function business() {
-    try {
-      return bulletins().slice(0, 2);
-    } catch (error) {
-      console.warn('[Town] No news from the market:', error?.message ?? error);
-      return [];
-    }
+  /** The lottery and the market's big news of the last day. A paper without a business page is still a paper. */
+  function business(news) {
+    const ask = (from, desk) => {
+      try {
+        return from();
+      } catch (error) {
+        console.warn(`[Town] No news from the ${desk}:`, error?.message ?? error);
+        return [];
+      }
+    };
+    // Already on the page, with a name on it.
+    const drawn = news.some((event) => event.type === 'lottery') ? [] : ask(lotteryNews, 'lottery');
+    return [drawn, ask(bulletins, 'market').slice(0, 2)].flat().filter(Boolean);
   }
 
   /**
@@ -158,7 +165,7 @@ function createTown({
     const facts = factsOf(lead);
 
     const seen = new Set(top ? [`${top.userId}:${kind}`] : []);
-    const others = business();
+    const others = business(news);
     for (const event of news.slice(1)) {
       const key = `${event.userId}:${kindOf(event)}`;
       if (seen.has(key) || others.length === ITEMS) continue;

@@ -16,7 +16,7 @@ const { opensAt, weekOf, LIFE } = require('../src/games/marketNewcomers');
 const { createRent } = require('../src/games/rent');
 const { createTodayCommands } = require('../src/commands/domains/today');
 const { closeDatabases } = require('../src/state/sqliteStore');
-const { textOf } = require('./helpers/cards');
+const { sceneOf, textOf } = require('./helpers/cards');
 
 after(() => {
   closeDatabases();
@@ -38,6 +38,7 @@ async function say(userId, over = {}) {
   const [command] = createTodayCommands({ ...discord, ...economy, mentions: async () => (name) => name, ...over });
   let reply;
   await command.execute({ user: { id: userId }, client: {}, deferReply: async () => {}, editReply: async (payload) => { reply = payload; } });
+  assert.equal(sceneOf(reply), 'attachment://today.png');
   const said = textOf(reply);
   const [ready, later] = said.split('### Later');
   return { said, ready, later };
@@ -46,7 +47,7 @@ async function say(userId, over = {}) {
 test('somebody new sees what pays right away', async () => {
   const { ready, later } = await say('today-new');
   for (const name of ['/hourly', '/work', '/afterlife', '/rent', '/crime']) assert.match(ready, new RegExp(name));
-  assert.match(later, /\/lottery · the draw is <t:\d+:R>, and you have no ticket/);
+  assert.match(later, /\/lottery · 90 BREAD drawn <t:\d+:R>, and you have no ticket/);
   assert.doesNotMatch(ready + later, /\/bakery|\/market|undefined|NaN/);
 });
 

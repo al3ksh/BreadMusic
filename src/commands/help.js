@@ -92,7 +92,7 @@ const HELP_CATEGORIES = [
       { name: '/notice', value: 'Pay for a notice in The Daily Crumb, about yourself or somebody else here.' },
       { name: '/prank', value: 'A goose on their card, a sign on their plot, or an invoice for nothing. `/rob peace` keeps you out of it.' },
       { name: '/market', value: 'Trade shares in five companies, plus a new one every week that goes to the moon or bust.' },
-      { name: '/lottery', value: 'Buy tickets for the Sunday draw.' },
+      { name: '/lottery', value: 'Buy tickets for the Sunday draw. The house plays too, so one player is enough.' },
     ],
   },
   {

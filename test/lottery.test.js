@@ -8,7 +8,7 @@ const discord = require('discord.js');
 const originalCwd = process.cwd();
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bread-lottery-'));
 process.chdir(tempDir);
-const { createLottery, nextDraw } = require('../src/games/lottery');
+const { createLottery, nextDraw, HOUSE_TICKETS } = require('../src/games/lottery');
 const { createLotteryCommands, winnerLabel } = require('../src/commands/domains/lottery');
 const { closeDatabases } = require('../src/state/sqliteStore');
 
@@ -19,7 +19,7 @@ after(() => {
 });
 
 const WEDNESDAY = Date.parse('2026-06-10T12:00:00Z');
-const SUNDAY = Date.parse('2026-06-14T18:00:00Z');
+const SUNDAY = Date.parse('2026-06-14T15:00:00Z');
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const A = '900000000000000001';
 const B = '900000000000000002';
@@ -43,18 +43,19 @@ function setup({ balance, roll = 0 } = {}) {
   const clock = { time: WEDNESDAY };
   const store = memoryStore();
   const economy = wallet(balance);
-  const options = { store, economy, now: () => clock.time, random: () => roll };
-  return { clock, store, economy, options, lottery: createLottery(options) };
+  const told = [];
+  const options = { store, economy, now: () => clock.time, random: () => roll, tell: (guildId, event) => told.push([guildId, event]) };
+  return { told, clock, store, economy, options, lottery: createLottery(options) };
 }
 
-test('draws fall on Sundays at 18:00 UTC', () => {
+test('draws fall on Sundays at 15:00 UTC', () => {
   assert.equal(nextDraw(WEDNESDAY), SUNDAY);
   assert.equal(nextDraw(SUNDAY - 1), SUNDAY);
   assert.equal(nextDraw(SUNDAY), SUNDAY + WEEK);
 });
 
 test('one winner takes 90% of the pot, once, however late the draw', () => {
-  const { clock, economy, options, lottery } = setup({ roll: 0.99 });
+  const { clock, economy, options, lottery } = setup({ roll: 0.4 });
   lottery.buy(A, 3);
   lottery.buy(B, 1);
   assert.equal(lottery.view(A).pot, 600);
@@ -72,25 +73,83 @@ test('one winner takes 90% of the pot, once, however late the draw', () => {
   const view = restarted.view(B);
   assert.equal(view.pot, 100);
   assert.equal(view.drawAt, SUNDAY + 4 * WEEK);
-  assert.deepEqual(view.news, [{ drawAt: SUNDAY, prize: 540 }]);
+  assert.deepEqual(view.news, [{ drawAt: SUNDAY, prize: 540, tickets: 1, house: false }]);
   restarted.markNewsSeen(B);
   assert.deepEqual(restarted.view(B).news, []);
 });
 
-test('a lone player rolls over with their tickets, and the house adds only once', () => {
+test('one player is enough to win', () => {
   const { clock, economy, lottery } = setup();
+  lottery.buy(A, 1);
+  assert.equal(lottery.view(A).totalTickets, 1 + HOUSE_TICKETS);
+  clock.time = SUNDAY;
+  assert.equal(lottery.draw().winnerId, A);
+  assert.equal(economy.getBalance(A), 5000 - 100 + 180);
+});
+
+test('when the house wins the tickets are gone and the pot stays and grows', () => {
+  const { clock, economy, lottery } = setup({ roll: 0.99 });
   lottery.buy(A, 10);
   clock.time = SUNDAY;
-  assert.equal(lottery.draw().winnerId, null);
-  let view = lottery.view(A);
-  assert.deepEqual([view.pot, view.tickets, view.bought], [1100, 10, 0]);
+  assert.deepEqual(lottery.draw(), { drawAt: SUNDAY, winnerId: null, prize: 0, pot: 1100, house: true });
+  const view = lottery.view(A);
+  assert.deepEqual([view.pot, view.tickets, view.bought], [1200, 0, 0]);
+  assert.deepEqual(view.news, [{ drawAt: SUNDAY, prize: 0, tickets: 10, house: true }]);
+  assert.equal(economy.getBalance(A), 4000);
   clock.time = SUNDAY + WEEK;
-  lottery.draw();
-  assert.equal(lottery.view(A).pot, 1100);
-  lottery.buy(B, 1);
-  clock.time = SUNDAY + 2 * WEEK;
-  assert.equal(lottery.draw().prize, 1170);
-  assert.equal(economy.getBalance(A), 5000 - 1000 + 1170);
+  assert.equal(lottery.draw(), null);
+  assert.equal(lottery.view(A).pot, 1200, 'a week without players adds nothing');
+});
+
+test('the odds are the ones on the card', () => {
+  let wins = 0;
+  for (let index = 0; index < 60; index += 1) {
+    const { clock, lottery } = setup({ roll: index / 60 });
+    lottery.buy(A, 5);
+    clock.time = SUNDAY;
+    if (lottery.draw().winnerId === A) wins += 1;
+  }
+  assert.equal(wins, 30);
+});
+
+test('a round from when the draw was in the evening moves to the new hour with its tickets', () => {
+  const { store, lottery } = setup();
+  store.set('round', { drawAt: SUNDAY + 3 * 60 * 60 * 1000, pot: 600, house: 500, entries: { [A]: 1 }, bought: {} });
+  const view = lottery.view(A);
+  assert.deepEqual([view.drawAt, view.tickets, view.pot], [SUNDAY, 1, 600]);
+});
+
+test('the result goes to the paper of the server where the player is, once for each server', () => {
+  const won = setup();
+  won.lottery.remember(A, { guildId: 'g', name: 'Ola' });
+  won.lottery.buy(A, 1);
+  won.lottery.buy(B, 1);
+  won.lottery.remember(A, { guildId: 'g', name: 'Ola' });
+  won.lottery.remember(B, { guildId: 'g', name: 'Jan' });
+  won.clock.time = SUNDAY;
+  won.lottery.draw();
+  assert.deepEqual(won.told, [['g', { type: 'lottery', userId: A, name: 'Ola', ok: true, amount: 360 }]]);
+
+  const lost = setup({ roll: 0.99 });
+  for (const [id, guildId] of [[A, 'g'], [B, 'g'], ['c', 'h']]) {
+    lost.lottery.buy(id, 1);
+    lost.lottery.remember(id, { guildId, name: id });
+  }
+  lost.clock.time = SUNDAY;
+  lost.lottery.draw();
+  assert.deepEqual(lost.told.map(([guildId, { ok, amount }]) => [guildId, ok, amount]), [['g', false, 600], ['h', false, 600]]);
+});
+
+test('the paper hears about the draw the day before and the day after, never with a name', () => {
+  const { clock, lottery } = setup({ roll: 0.99 });
+  lottery.buy(A, 1);
+  assert.equal(lottery.headline(), '');
+  clock.time = SUNDAY - 20 * 60 * 60 * 1000;
+  assert.match(lottery.headline(), /200 BREAD/);
+  clock.time = SUNDAY + 60 * 60 * 1000;
+  assert.match(lottery.headline(), /300 BREAD (waits|stays)/);
+  clock.time = SUNDAY + 2 * 24 * 60 * 60 * 1000;
+  assert.equal(lottery.headline(), '');
 });
 
 test('an empty week leaves the pot as it was and records nothing', () => {
@@ -118,7 +177,7 @@ test('the house adds for players, not for tickets, and only up to its limit', ()
 });
 
 test('ten a week, no credit, and a ticket bought at the draw goes to the next one', () => {
-  const { clock, economy, lottery } = setup({ balance: 1050 });
+  const { clock, economy, lottery } = setup({ balance: 1050, roll: 0.99 });
   assert.equal(lottery.buy(A, 11).reason, 'limit');
   assert.equal(lottery.buy(A, 10).ok, true);
   assert.equal(lottery.buy(A, 1).reason, 'limit');

@@ -400,7 +400,8 @@ every member counts as a DJ.
 | `/work` · `/hourly` · `/balance` · `/leaderboard` · `/bank` | Your BREAD |
 | `/afterlife` | A shift at the desk where the dead check in: read the file, check the list, stamp up, down or back home. One shift a day with the same list for everybody, up to 1500 BREAD, and one person with no right answer: see how all the other clerks decided |
 | `/rent` | A solo dice game about six months of rent. After every month somebody moves in and bends the rules: 39 of them, from a brother-in-law to a goose. Play as often as you like, the best game in three hours pays |
-| `/shop` · `/bakery` · `/market` · `/lottery` | Ways to spend it, grow it or lose it slowly |
+| `/shop` · `/bakery` · `/market` | Ways to spend it, grow it or lose it slowly |
+| `/lottery` | Drawn every Sunday at 15:00 UTC, even with one player: the house holds five tickets of its own, and when it wins the pot stays and grows. The result is in The Daily Crumb |
 | `/heist` | Two to eight people rob a bank together: secret pieces of the code, a shared alarm, and the front page of The Daily Crumb at the end. Three sizes, from 100 to 2,000 BREAD to join, and nobody knows how full the vault is |
 | `/plot` | A piece of land behind the town and 24 things to put on it, from plastic flamingos to a second moon. None of them does anything. Stay in debt for three days and the bailiff takes one until you pay |
 | `/alley` | A black market with three things a day: a lawyer, a blueprint, a goose for hire. Each one helps once |
