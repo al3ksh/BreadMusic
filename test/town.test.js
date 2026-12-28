@@ -11,8 +11,9 @@ process.env.STATS_TIME_ZONE = 'Europe/Warsaw';
 const { FileStore } = require('../src/state/fileStore');
 const { closeDatabases } = require('../src/state/sqliteStore');
 const { createTown, createTownScheduler, EVENTS_PER_DAY } = require('../src/games/town');
-const { DESKS, NOTICES } = require('../src/games/townStories');
-const { buildHeistPaperSvg } = require('../src/games/heistPaperRenderer');
+const { ADVERTS, DESKS, EDITIONS, FILLERS, FOOTERS, MONEY, NOTICES, QUIET, STRANGERS } = require('../src/games/townStories');
+const { PRICES, WEATHER } = require('../src/games/heistStories');
+const { buildHeistPaperSvg, widthOf, wrap } = require('../src/games/heistPaperRenderer');
 const { createNoticeCommands } = require('../src/commands/domains/notice');
 const { createHeistCommands } = require('../src/commands/domains/heist');
 const { createCrimeCommands } = require('../src/commands/domains/crime');
@@ -84,8 +85,9 @@ test('the paper comes once, in the evening, and not again after a restart', asyn
   world.clock.at = EVENING + DAY;
   assert.equal(await scheduler(restarted, client).check(), 1, 'yesterday evening is in the next one');
   world.clock.at = EVENING + 2 * DAY;
-  assert.equal(await scheduler(restarted, client).check(), 0, 'nothing happened');
-  assert.equal(posts.length, 2);
+  assert.equal(await scheduler(restarted, client).check(), 1, 'a dead day has a paper too');
+  assert.equal(await scheduler(restarted, client).check(), 0);
+  assert.equal(posts.length, 3);
 });
 
 test('a failed post is tried again, and missing permission is quiet', async (t) => {
@@ -150,6 +152,50 @@ test('every kind of news makes a lead with no placeholder left and no dash', () 
   }
 });
 
+test('on dead days every story is told once before any comes back', () => {
+  const { town } = setup();
+  const days = Array.from({ length: QUIET.length * 2 }, () => town.edition('g'));
+  assert.equal(new Set(days.slice(0, QUIET.length).map(({ paper }) => paper.headline)).size, QUIET.length);
+  days.forEach(({ paper }, day) => {
+    if (day) assert.notEqual(paper.headline, days[day - 1].paper.headline);
+    assert.equal(paper.elsewhere.length, 4);
+    assert.equal(new Set(paper.elsewhere).size, 4);
+    assert.doesNotMatch(JSON.stringify(paper), /undefined|\{[a-zA-Z]+\}/);
+  });
+});
+
+test('a busy day makes the page longer, a normal one does not', () => {
+  const heightOf = ({ paper, members, at }) => Number(buildHeistPaperSvg({ paper, members, now: at }).match(/height="(\d+)"/)[1]);
+  const { town } = setup();
+  town.record('g', crime);
+  assert.equal(heightOf(town.edition('g')), 900);
+  for (let player = 0; player < 6; player += 1) {
+    town.record('g', { ...crime, userId: `p${player}`, name: `Player ${player}` });
+    town.record('g', { ...crime, userId: `p${player}`, name: `Player ${player}`, type: 'debt', amount: -300 });
+  }
+  const busy = town.edition('g');
+  assert.equal(busy.paper.elsewhere.length, 4);
+  assert.equal(busy.paper.more.length, 6);
+  const height = heightOf(busy);
+  assert.ok(height > 1050 && height < 1400, String(height));
+});
+
+test('every text fits its place on the page', () => {
+  for (const text of WEATHER) assert.ok(wrap(text, 15, 184).length <= 2, text);
+  for (const text of PRICES) assert.ok(widthOf(text, 16) <= 190, text);
+  for (const text of EDITIONS) assert.ok(widthOf(text, 13, 0.75) + text.length * 2 <= 192, text);
+  for (const text of ADVERTS) assert.ok(wrap(text, 16, 400).length <= 4, text);
+  for (const text of FOOTERS) assert.ok(widthOf(text, 17) <= 650, text);
+  for (const text of STRANGERS) assert.ok(widthOf(text, 16) <= 640, text);
+  for (const { h, s, story, total } of QUIET) {
+    assert.ok(wrap(h, 46, 1110, 0.82).length <= 2, h);
+    assert.ok(s.length <= 92 && story.length === 2 && total.length <= 36, h);
+  }
+  const all = [WEATHER, PRICES, EDITIONS, ADVERTS, FOOTERS, FILLERS, STRANGERS].flat();
+  assert.equal(new Set(all).size, all.length);
+  assert.doesNotMatch(JSON.stringify([all, QUIET, MONEY]), /\u2014|\u2013/);
+});
+
 test('names are cut down and escaped, and cannot rewrite a template', () => {
   const { town } = setup();
   town.record('g', { ...crime, name: '<b>"$&{amount}\n@everyone' + 'x'.repeat(80) });
@@ -159,7 +205,7 @@ test('names are cut down and escaped, and cannot rewrite a template', () => {
   assert.ok(paper.story[0].startsWith(members[0].name));
   const svg = buildHeistPaperSvg({ paper, members });
   assert.doesNotMatch(svg, /<b>/);
-  assert.match(svg, /DAILY EDITION/);
+  assert.match(svg, /The Daily Crumb/);
   assert.doesNotMatch(svg, />\?</, 'a portrait has no question mark over it');
 });
 
@@ -181,7 +227,6 @@ test('one notice per person per day and three waiting per server', () => {
 
 test('a waiting notice alone is enough for a paper, which prints it', () => {
   const { town } = setup();
-  assert.equal(town.edition('g'), null);
   const { text } = town.placeNotice('g', 'u1', { template: 'denial', byName: 'Ola' });
   const made = town.edition('g');
   assert.equal(made.paper.advert, text);
@@ -189,10 +234,13 @@ test('a waiting notice alone is enough for a paper, which prints it', () => {
   assert.equal(town.nextNotice('g'), null);
 });
 
-test('big market news gets into the paper, but never makes one or stops one', () => {
+test('big market news gets into the paper, leads it on a dead day and never stops one', () => {
   const headline = 'Vat four has eaten the accounts department.';
   const { town } = setup({ bulletins: () => [headline] });
-  assert.equal(town.edition('g'), null, 'a quiet town stays quiet');
+  const alone = town.edition('g').paper;
+  assert.equal(alone.story[0], headline);
+  assert.ok(MONEY.market.h.includes(alone.headline));
+  assert.ok(!alone.elsewhere.includes(headline));
   town.record('g', crime);
   assert.ok(JSON.stringify(town.edition('g').paper).includes(headline));
 
@@ -204,7 +252,9 @@ test('big market news gets into the paper, but never makes one or stops one', ()
 test('the lottery is in every paper, once, and with a name when somebody here played', () => {
   const line = 'Nobody won the lottery. 700 BREAD waits for next Sunday.';
   const { town } = setup({ lotteryNews: () => line });
-  assert.equal(town.edition('g'), null, 'a quiet town stays quiet');
+  const alone = town.edition('g').paper;
+  assert.equal(alone.story[0], line);
+  assert.ok(MONEY.lottery.h.includes(alone.headline));
   town.record('g', crime);
   assert.ok(town.edition('g').paper.elsewhere.includes(line));
   town.record('g', { type: 'lottery', userId: 'u9', name: 'Ola', ok: true, amount: 5400 });

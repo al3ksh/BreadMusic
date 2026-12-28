@@ -83,7 +83,40 @@ function photo(members) {
 }
 
 /**
- * @param {{ paper: { headline: string, sub: string, story: string[], haul: string, advert: string, weather: string, price: string, footer: string, elsewhere: string[], edition?: string, caption?: string }, members: any[], now?: number }} input
+ * Short pieces side by side, three to a row.
+ * @param {{ title: string, text: string }[]} pieces
+ * @param {number} from where the section starts
+ */
+function belowTheFold(pieces, from) {
+  if (!pieces.length) return { svg: '', height: 0 };
+  const gap = 32;
+  const parts = [rule(from, 2), line('ALSO IN TOWN TODAY', WIDTH / 2, from + 26, 14, 'text-anchor="middle" font-weight="700" letter-spacing="4"')];
+  let y = from + 44;
+  // Four pieces read better as two and two than as three and a lonely one.
+  const perRow = pieces.length === 4 ? 2 : 3;
+  for (let start = 0; start < pieces.length; start += perRow) {
+    const row = pieces.slice(start, start + perRow);
+    const width = (WIDTH - 80 - gap * (row.length - 1)) / row.length;
+    if (start) parts.push(rule(y - 10, 1));
+    const heights = row.map(({ title, text }, index) => {
+      const x = 40 + index * (width + gap);
+      let at = y;
+      for (const words of wrap(title, 19, width, 0.82)) parts.push(line(words, x, at += 23, 19, 'font-weight="700"'));
+      at += 4;
+      for (const words of wrap(text, 16, width)) parts.push(line(words, x, at += 21, 16));
+      return at;
+    });
+    const bottom = Math.max(...heights);
+    for (let index = 1; index < row.length; index += 1) {
+      parts.push(`<rect x="${40 + index * (width + gap) - gap / 2}" y="${y + 6}" width="1" height="${bottom - y - 4}" fill="${INK}"/>`);
+    }
+    y = bottom + 28;
+  }
+  return { svg: parts.join(''), height: Math.round(y - 8 - from) };
+}
+
+/**
+ * @param {{ paper: { headline: string, sub: string, story: string[], haul: string, advert: string, weather: string, price: string, footer: string, elsewhere: string[], more?: { title: string, text: string }[], edition?: string, caption?: string }, members: any[], now?: number }} input
  */
 function buildHeistPaperSvg({ paper, members, now = Date.now() }) {
   const day = new Date(now);
@@ -154,15 +187,18 @@ function buildHeistPaperSvg({ paper, members, now = Date.now() }) {
     at += 8;
   }
 
-  const foot = HEIGHT - 150;
+  // A busy day gets a second half under the first, and the page grows by exactly that much.
+  const more = belowTheFold(paper.more ?? [], HEIGHT - 150);
+  const height = HEIGHT + more.height;
+  const foot = height - 150;
   const under = (row) => {
     if (portrait) return line(caption, 40 + photoWidth / 2, top + photoHeight + 22, 16, 'text-anchor="middle" font-style="italic"');
-    return row < foot - 8 ? line(caption, 40, row, 15, 'font-style="italic"') : '';
+    return row < HEIGHT - 158 ? line(caption, 40, row, 15, 'font-style="italic"') : '';
   };
   // A paid notice can be longer than the house adverts, and nobody pays to have it cut short.
   const advertSize = [18, 16].find((one) => wrap(paper.advert, one, 400).length <= 4) || 14;
   const advert = wrap(paper.advert, advertSize, 400).slice(0, 4);
-  return `<svg width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
+  return `<svg width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <pattern id="print" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="0.9" fill="${INK}" opacity="0.16"/></pattern>
       <linearGradient id="fold" x1="0" y1="0" x2="0" y2="1">
@@ -172,7 +208,7 @@ function buildHeistPaperSvg({ paper, members, now = Date.now() }) {
       </linearGradient>
       <style>text { font-family: ${SERIF}; fill: ${INK}; }</style>
     </defs>
-    <rect width="${WIDTH}" height="${HEIGHT}" fill="${PAPER}"/>
+    <rect width="${WIDTH}" height="${height}" fill="${PAPER}"/>
     ${line('The Daily Crumb', WIDTH / 2, 96, 70, 'text-anchor="middle" font-weight="700" letter-spacing="1"')}
     <rect x="40" y="36" width="196" height="76" fill="none" stroke="${INK}" stroke-width="2"/>
     ${line('WEATHER', 138, 60, 13, 'text-anchor="middle" font-weight="700" letter-spacing="2"')}
@@ -192,12 +228,13 @@ function buildHeistPaperSvg({ paper, members, now = Date.now() }) {
     ${names}
     ${under(photoHeight + top + (crowded ? 66 : 48))}
     ${body.join('')}
+    ${more.svg}
     ${rule(foot, 2)}
     <rect x="40" y="${foot + 20}" width="440" height="104" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="6 5"/>
     ${advert.map((text, index) => line(text, 260, foot + 78 - (advert.length - 1) * 12 + index * 24, advertSize, 'text-anchor="middle"')).join('')}
     ${line(paper.haul, 510, foot + 66, Math.min(38, (38 * 640) / widthOf(paper.haul, 38, 0.7)).toFixed(1), 'font-weight="700"')}
     ${line(paper.footer, 510, foot + 100, 17, 'font-style="italic"')}
-    <rect width="${WIDTH}" height="${HEIGHT}" fill="url(#fold)"/>
+    <rect width="${WIDTH}" height="${height}" fill="url(#fold)"/>
   </svg>`;
 }
 
@@ -205,4 +242,4 @@ async function renderHeistPaper(input) {
   return toPng(buildHeistPaperSvg(input));
 }
 
-module.exports = { buildHeistPaperSvg, renderHeistPaper };
+module.exports = { widthOf, wrap, buildHeistPaperSvg, renderHeistPaper };

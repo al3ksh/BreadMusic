@@ -7,7 +7,7 @@ const { FileStore } = require('../state/fileStore');
 const guildConfig = require('../state/guildConfig');
 const { renderHeistPaper } = require('./heistPaperRenderer');
 const { ADVERTS: HEIST_ADVERTS, ELSEWHERE, PRICES, WEATHER } = require('./heistStories');
-const { ADVERTS, CAPTIONS, DESKS, FILLERS, FOOTERS, NOTICES } = require('./townStories');
+const { ADVERTS, CAPTIONS, DESKS, EDITIONS, FILLERS, FOOTERS, MONEY, NOTICES, QUIET, STRANGERS, STRANGER_LOOKS } = require('./townStories');
 
 const HOUR = 60 * 60 * 1000;
 const CHECK_INTERVAL_MS = 10 * 60 * 1000;
@@ -20,7 +20,9 @@ const NOTICE_PRICE = 300;
 const NOTABLE_CRIME = 250;
 const BIG = 1000;
 const ITEMS = 4;
-const REMEMBERED = 120;
+// What a busy day adds below the fold, which makes the page longer.
+const MORE_ITEMS = 6;
+const REMEMBERED = 240;
 // Discord's codes for a channel the bot cannot see or write in.
 const NO_PERMISSION = new Set([50001, 50013]);
 
@@ -96,7 +98,7 @@ function createTown({
   lotteryNews = () => require('./lottery').getLottery().headline(),
 } = {}) {
   const channelOf = (guildId) => (guildId ? getConfig(guildId)?.townChannelId || null : null);
-  const read = (guildId) => ({ events: [], notices: [], noticed: {}, recent: [], posts: { day: '', count: 0 }, sentAt: 0, doneDay: '', ...store.get(String(guildId)) });
+  const read = (guildId) => ({ events: [], notices: [], noticed: {}, recent: [], told: [], posts: { day: '', count: 0 }, sentAt: 0, doneDay: '', ...store.get(String(guildId)) });
   const write = (guildId, state) => store.set(String(guildId), state);
   const pick = (list) => list[Math.floor(random() * list.length)];
 
@@ -128,7 +130,7 @@ function createTown({
     }
   }
 
-  /** The lottery and the market's big news of the last day. A paper without a business page is still a paper. */
+  /** The lottery and the market's big news of the last day, the lottery first. A paper without a business page is still a paper. */
   function business(news) {
     const ask = (from, desk) => {
       try {
@@ -140,13 +142,50 @@ function createTown({
     };
     // Already on the page, with a name on it.
     const drawn = news.some((event) => event.type === 'lottery') ? [] : ask(lotteryNews, 'lottery');
-    return [drawn, ask(bulletins, 'market').slice(0, 2)].flat().filter(Boolean);
+    return [
+      ...[drawn].flat().filter(Boolean).map((text) => ({ about: /** @type {const} */ ('lottery'), text })),
+      ...ask(bulletins, 'market').slice(0, 2).map((text) => ({ about: /** @type {const} */ ('market'), text })),
+    ];
+  }
+
+  /** The front of a paper about nobody here: big money news, or else a story from further away. */
+  function strangerFront(state, money) {
+    const picture = { userId: '', name: '', bread: pick(STRANGER_LOOKS), caption: fresh(state, STRANGERS) };
+    if (money) {
+      const desk = MONEY[money.about];
+      const color = [fresh(state, desk.color), fresh(state, desk.color)];
+      return { ...picture, headline: fresh(state, desk.h), sub: fresh(state, desk.s), story: [money.text, ...color], haul: fresh(state, desk.total) };
+    }
+    const waiting = QUIET.filter(({ h }) => !state.told.includes(h));
+    const tale = waiting.length ? pick(waiting) : QUIET.find(({ h }) => h === state.told[0]) ?? QUIET[0];
+    // One short of all of them, so there is always one to tell.
+    state.told = [...state.told.filter((h) => h !== tale.h), tale.h].slice(-(QUIET.length - 1));
+    return { ...picture, headline: tale.h, sub: tale.s, story: [...tale.story], haul: tale.total };
+  }
+
+  /** The front of a paper about somebody here. */
+  function localFront(state, lead, kind, busy) {
+    const desk = DESKS[kind];
+    const facts = factsOf(lead);
+    const headlines = desk.big && Math.abs(lead.amount) >= BIG && desk.big.some((text) => !state.recent.includes(text)) ? desk.big : desk.h;
+    const story = [fill(desk.fact, facts)];
+    if (lead.line) story.push(`Our source's account, word for word: "${lead.line.replaceAll('"', "'")}"`);
+    // A busy day has its items to show, so the lead is told more briefly.
+    while (story.length < (busy ? 2 : 3)) {
+      const next = fill(fresh(state, desk.color), facts);
+      if (!story.includes(next)) story.push(next);
+    }
+    return {
+      userId: lead.userId, name: lead.name, bread: outfitOf(lead.userId), caption: fill(fresh(state, CAPTIONS), facts),
+      headline: fill(fresh(state, headlines), facts), sub: fill(fresh(state, desk.s), facts), story, haul: fill(desk.total, facts),
+    };
   }
 
   /**
-   * The paper as it would be printed now, or null when there is nothing to print. The notice stays
-   * queued until `printed` is told the paper went out.
-   * @returns {{ at: number, paper: any, members: any[], notice: any } | null}
+   * The paper as it would be printed now. There is always one: people first, then a paid notice, the lottery or
+   * the market, and on a dead day a story from nowhere. The notice stays queued until `printed` is told the
+   * paper went out.
+   * @returns {{ at: number, paper: any, members: any[], notice: any }}
    */
   function edition(guildId) {
     const at = now();
@@ -156,31 +195,29 @@ function createTown({
     const score = (event) => WEIGHT[kindOf(event)] + Math.min(600, Math.abs(event.amount || 0) / 10);
     const news = state.events.filter((event) => event.at > since).sort((one, two) => score(two) - score(one) || two.at - one.at);
     const notice = state.notices[0] || null;
-    if (!news.length && !notice) return null;
 
     const [top] = news;
-    const lead = top || { userId: notice.userId, name: notice.byName, amount: NOTICE_PRICE };
+    const lead = top || (notice && { userId: notice.userId, name: notice.byName, amount: NOTICE_PRICE });
     const kind = top ? kindOf(top) : 'notice';
-    const desk = DESKS[kind];
-    const facts = factsOf(lead);
+    const money = business(news);
+    const moneyLead = lead ? null : money.shift();
 
     const seen = new Set(top ? [`${top.userId}:${kind}`] : []);
-    const others = business(news);
+    const others = money.map(({ text }) => text);
+    /** @type {{ title: string, text: string }[]} */
+    const more = [];
     for (const event of news.slice(1)) {
       const key = `${event.userId}:${kindOf(event)}`;
-      if (seen.has(key) || others.length === ITEMS) continue;
+      if (seen.has(key) || more.length === MORE_ITEMS) continue;
       seen.add(key);
-      others.push(fill(fresh(state, DESKS[kindOf(event)].items), factsOf(event)));
+      const desk = DESKS[kindOf(event)];
+      const facts = factsOf(event);
+      const text = fill(fresh(state, desk.items), facts);
+      if (others.length < ITEMS) others.push(text);
+      else more.push({ title: fill(fresh(state, desk.h), facts), text });
     }
 
-    const headlines = desk.big && Math.abs(lead.amount) >= BIG && desk.big.some((text) => !state.recent.includes(text)) ? desk.big : desk.h;
-    const story = [fill(desk.fact, facts)];
-    if (top?.line) story.push(`Our source's account, word for word: "${top.line.replaceAll('"', "'")}"`);
-    // A busy day has its items to show, so the lead is told more briefly.
-    while (story.length < (others.length > 2 ? 2 : 3)) {
-      const next = fill(fresh(state, desk.color), facts);
-      if (!story.includes(next)) story.push(next);
-    }
+    const front = lead ? localFront(state, lead, kind, others.length > 2) : strangerFront(state, moneyLead);
     const elsewhere = [...others];
     const fillers = [...FILLERS, ...ELSEWHERE];
     while (elsewhere.length < ITEMS) {
@@ -189,20 +226,21 @@ function createTown({
     }
 
     const paper = {
-      headline: fill(fresh(state, headlines), facts),
-      sub: fill(fresh(state, desk.s), facts),
-      story,
-      haul: fill(desk.total, facts),
+      headline: front.headline,
+      sub: front.sub,
+      story: front.story,
+      haul: front.haul,
       advert: notice ? notice.text : fresh(state, [...ADVERTS, ...HEIST_ADVERTS]),
-      weather: pick(WEATHER),
-      price: pick(PRICES),
+      weather: fresh(state, WEATHER),
+      price: fresh(state, PRICES),
       footer: fresh(state, FOOTERS),
       elsewhere,
-      edition: 'DAILY EDITION',
-      caption: fill(fresh(state, CAPTIONS), facts),
+      more,
+      edition: fresh(state, EDITIONS),
+      caption: front.caption,
     };
     write(guildId, state);
-    const members = [{ userId: lead.userId, name: lead.name, jailed: false, portrait: true, bread: outfitOf(lead.userId) }];
+    const members = [{ userId: front.userId, name: front.name, jailed: false, portrait: true, bread: front.bread }];
     return { at, paper, members, notice };
   }
 
@@ -324,11 +362,6 @@ function createTownScheduler({ client, listConfigs, isAllowed = () => true, now 
 
   async function publish(guildId, channel) {
     const made = town.edition(guildId);
-    // A quiet day stays quiet: what happens this evening goes into tomorrow's paper.
-    if (!made) {
-      town.close(guildId);
-      return 0;
-    }
     if (!town.claimPost(guildId)) return 0;
     try {
       const image = await render({ paper: made.paper, members: made.members, now: made.at });

@@ -228,6 +228,17 @@ const ADVERTS = [
 const WEATHER = [
   'Crumbs, clearing later', 'Overcast with a chance of butter', 'Dense fog, or the oven', 'Yes', 'Look up', 'Worse than your ex said',
   'Sunny, but not for you', 'Rain. The weatherman is not okay', 'Hot. It is not a compliment', 'Dark, mostly at night',
+  'Rain until you step outside', 'Mild, with a chance of regret', 'Fog thick enough to avoid exes',
+  'Sunny, but emotionally overcast', 'Cloudy with scattered apologies', 'Hail the size of bad decisions',
+  'Dry until you hang out washing', 'Cold enough to forgive your coat', 'Thunder, then an awkward silence',
+  'Clear skies, zero clarity', 'Frost on windscreens and hearts', 'Breezy. Hold onto your excuses',
+  'Grey. Just grey all the way down', 'Snowflake seen. Trains cancelled', 'Partly sunny, fully suspicious',
+  'Sleet: snow that gave up early', 'Overcast until the pub closes', 'Bright spells, brief like hope',
+  'Lightning strikes your car only', 'Chilly, with gusts of gossip', 'Still air. Nobody is moving on',
+  'High pressure, low expectations', 'Low cloud, lower morale today', 'Damp. Your salt will not pour',
+  'Blizzard of unsolicited advice', 'Pollen count: personally hostile', 'Black ice. Act like it is fine',
+  'Calm before a very dull storm', 'Spitting rain, holding a grudge', 'Unseasonably bitter, like Ian',
+  'Visibility poor, excuses good', 'Cool breeze, colder shoulder', 'Tomorrow: same sky, older you',
 ];
 // Small news under the article, when the job itself does not fill the column.
 const ELSEWHERE = [
@@ -246,7 +257,15 @@ const ELSEWHERE = [
   'Last week we called Mr Hall a thief and a liar. We are sorry. He is not a liar.',
   'Escape room open for third week. Families asked to stop knocking.',
 ];
-const PRICES = ['Price: one crumb', 'Price: your dignity', 'Price: stolen', 'Free, and worth it', 'Price: do not ask'];
+const PRICES = [
+  'Price: one crumb', 'Price: your dignity', 'Price: stolen', 'Free, and worth it', 'Price: do not ask',
+  'Price: one cold chip', 'Free if you lie', '50p or a deep sigh', 'Too much, honestly', 'Price: two bad jokes',
+  'Free with low hopes', 'Cost: one favour', 'Price: eye contact', 'Pay in silence', '£1, or £2 if keen',
+  'Free until Tuesday', 'Price: your alibi', 'Cost: mild regret', '80p if you fold it', 'Price: a white lie',
+  'Half off, full guilt', '20p or a firm nod', 'Sold to your aunt', 'Free, no refunds', '£3, mostly for ink',
+  'Price: one secret', '£1.50 and a prayer', '99p, rounded to £5', 'Pay on your way out', 'Free if stolen well',
+  'Cost: one good pen', '5p, sorry about it', 'Price: one apology', 'Cost: quiet shame', 'Price: read it fast',
+];
 const FOOTERS = [
   'The bank asks anyone who saw anything to have seen less.',
   'The bank is fine. The bank is just going for a long walk.',

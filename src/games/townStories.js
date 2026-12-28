@@ -433,6 +433,37 @@ const ADVERTS = [
   'PARISH MEETING moved to the shed. Bring your own grievance.',
   'FOR HIRE: man to sigh at your brickwork. Day rate.',
   'WOULD whoever took the roundabout sign please explain why.',
+  'FOR SALE: wedding dress. Worn once by mistake. Cash only, no stories.',
+  'LOST: small brass key. If it opens your flat, we need to talk.',
+  'FOUND: notebook full of apologies to strangers. Pick up after lunch.',
+  'WANTED: someone to nod firmly during a phone call with my bank. £15.',
+  'FOR HIRE: guest who leaves parties early so everyone else feels brave.',
+  'NOTICE: the communal kettle is not a soup pot. Trevor knows why.',
+  'FOR SALE: mirror that flatters only on weekdays. No returns on Sundays.',
+  'LOST: left slipper. Still warm at 8am, which worries the family.',
+  'FREE TO GOOD HOME: collection of jars saved for a day that never came.',
+  'NOTICE: whoever keeps watering the plastic fern, please stop. It is thriving.',
+  'LOST: gold ring near the canal. If found, tell Gary you saw nothing.',
+  'FOR SALE: tent. Sleeps four optimists or one realistic adult.',
+  'WANTED: witness to prove I attended the charity walk. Mud photo provided.',
+  'FOR SALE: second-hand umbrella. Turns inside out as a cry for help.',
+  'FOR HIRE: calm voice to read your electricity bill out loud. Bring tea.',
+  'WANTED: flatmate who pays rent, locks the door, and dislikes eye contact.',
+  'FOR SALE: piano. Heavy enough to end two friendships during the move.',
+  'NOTICE: do not feed the swans on South Path. They remember faces.',
+  'FOR HIRE: relative to attend your graduation and clap at the wrong time.',
+  'FOR SALE: running shoes. Never run in. Worn only to answer the door.',
+  'FOR SALE: encyclopaedia set, 1984. Missing V because of an argument.',
+  'OFFER: fake phone calls during awkward dates. Ring twice for emergency.',
+  'WANTED: someone tall to reach the top shelf and lie about my height.',
+  'FOUND: dentures beside the park bench. Owner may bite to claim them.',
+  'FOR SALE: bedside lamp. Flickers softly whenever you tell a small lie.',
+  'FOR HIRE: friend to sit in your passenger seat and warn you about kerbs.',
+  'FOR SALE: lawnmower. Starts on the ninth pull or after strong swearing.',
+  'WANTED: pen pal who replies within six weeks and never asks about work.',
+  'FOUND: silver locket containing a cut-out photo of a nicer kitchen.',
+  'FOR SALE: canoe. Small hole easily fixed by paddling slightly faster.',
+  'FREE: half a tin of beige paint. Match it to your personality.',
 ];
 
 // Small news that needs nobody to have done anything.
@@ -449,6 +480,44 @@ const FILLERS = [
   'Local bin voted bin of the year. Other bins demand a recount.',
   'Ghost at the town hall complains about the heating.',
   'Police recover stolen traffic cone and hold a press conference.',
+  'Town fountain switched off after too many people wished for fewer bills.',
+  'Dog walker reports her poodle only judges cyclists from the left kerb.',
+  'Town\'s only traffic light stayed red for an hour to collect its thoughts.',
+  'Man fined for littering after dropping a receipt for his littering fine.',
+  'Council replaces rusted sign reading \'Mind the gap\' with a slightly larger gap.',
+  'Book club celebrates five years of talking about everything except the book.',
+  'Local runner finishes fourth in a three-person race after getting lost twice.',
+  'Memorial sundial updated to read: \'He hated bright afternoons too\'.',
+  'Local man spends Tuesday apologising to automatic doors that opened too soon.',
+  'Charity shop stops accepting jigsaw puzzles with a note saying \'almost complete\'.',
+  'Bus stop bench repaired using tape that politely asks you not to sit.',
+  'Local theatre cancels murder mystery after someone guessed it in the queue.',
+  'Town noticeboard now has more pins than notices, mostly pinned to each other.',
+  'School sports day awards medals for \'trying to find the exit politely\'.',
+  'Bridge closed for two days while engineers decide if that crack is new.',
+  'Community garden bans mint after it tried to conquer the car park.',
+  'Pedestrian crossing beeps aggressively to rush people who were already running.',
+  'Ice cream van plays its jingle at 6am to remind residents of lost youth.',
+  'Parking meter eats a pound coin, displays a smiley face, and goes dark.',
+  'Man claims his satnav hates him after it directed him into a ditch.',
+  'Window cleaner admits he mainly stares in to check which lamps are nice.',
+  'Town pond drained for cleaning, revealing seven bikes and one golf trolley.',
+  'Pet shop puts a sign on the goldfish tank saying \'they remember last week\'.',
+  'Cinema stops showing trailers after three regulars cheered at the adverts.',
+  'High street cash machine refuses to give money before 9am out of principle.',
+  'Woman keeps receiving postcards from a holiday she definitely never booked.',
+  'Roundabout renamed after the fifth driver drove straight across the grass.',
+  'Town hall door sticks in winter, trapping complaints neatly outside.',
+  'Survey finds most residents would rather move out than move the bins.',
+  'Man buys binoculars to watch birds, ends up judging the neighbours\' blinds.',
+  'Harbour seagull steals a meat pie and circles slowly to maintain dominance.',
+  'Furniture shop labels a wobbly table \'rustic tilt\' and doubles the price.',
+  'Man builds treehouse for his kids, then installs a lock on the ladder.',
+  'Woman leaves one-star review of the sunset for ending far too quickly.',
+  'Antique shop puts \'do not touch\' on everything, including the doorbell.',
+  'Queue outside the bank turns out to be three people just avoiding rain.',
+  'Supermarket self-checkout sighs audibly when asked to weigh a single lime.',
+  'Annual town photo delayed because nobody could agree who looks cheerful.',
 ];
 
 const FOOTERS = [
@@ -458,6 +527,435 @@ const FOOTERS = [
   'No geese were consulted in the making of this edition.',
   'Printed on paper the council cannot account for.',
   'Our lawyer has read this page. She has not stopped.',
+  'All names changed to protect the mildly guilty.',
+  'Errors will be denied until proven twice.',
+  'Do not use this paper to wrap fish. Fish deserve better.',
+  'Our editor is off today. So are our standards.',
+  'If you see yourself here, please keep it to yourself.',
+  'Funded by small ads and pure stubbornness.',
+  'The Daily Crumb apologises in advance for page two.',
+  'Corrections appear next year in very tiny print.',
+  'One printer broke to bring you these headlines.',
+  'Verified by a man who nodded twice.',
+  'Our sources remain anonymous, even to us.',
+  'Delivered damp since 1974.',
+  'Still cheaper than learning the truth.',
+  'Ink may rub off on your hands and your morals.',
+  'Any likeness to real towns is deeply unfortunate.',
+  'Please pass this paper on. We cannot afford reprints.',
+  'Sub-editors work by candlelight and spite.',
+  'Not responsible for sudden sighs at breakfast.',
+  'Fact-checked during a fire drill.',
+  'The crossword has no answers. Neither do we.',
+  'Best read while pretending to be busy.',
+  'Letters to the editor are shredded warmly.',
+  'If this page is blank, you got the good one.',
+  'We asked for comment. Everyone hung up.',
+  'Do not believe the horoscope. It holds grudges.',
+  'The Daily Crumb: news you almost needed.',
+  'Missing pages are sold separately for a fee.',
+  'Thank you for reading past the useful parts.',
 ];
 
-module.exports = { DESKS, NOTICES, CAPTIONS, ADVERTS, FILLERS, FOOTERS };
+// The small box beside the title.
+const EDITIONS = [
+  'DAILY EDITION', 'LATE EDITION', 'SOBER EDITION', 'FINAL WARNING',
+  'DAMP EDITION', 'RUDE EDITION', 'TIRED EDITION', 'BLURRY PRINT', 'LOUD EDITION',
+  'WRONG PAPER', 'STILL HERE', 'NO COMMENT', 'RUSHED COPY', 'BAD TIMING',
+  'USED EDITION', 'LAST ATTEMPT', 'BLAME STEVE', 'SAD EDITION', 'ONLY EDITION',
+  'SOUR EDITION', 'DRAFT THREE', 'NO APOLOGIES', 'FINE I GUESS', 'READ QUICKLY',
+  'DO NOT FOLD', 'MOSTLY TRUE', 'ZERO SOURCES', 'QUIET ISSUE', 'WE TRIED',
+];
+
+// The lead on a day when nobody here did anything. Told in turn, so none comes back before all the others.
+/** @type {{ h: string, s: string, story: string[], total: string }[]} */
+const QUIET = [
+  {
+    h: 'MAN WHO SAID "NO RUSH" MEANT IT',
+    s: 'He has been waiting for a plumber since spring',
+    story: [
+      'A resident who told a plumber there was no rush has now been in the bath for seven months.',
+      'The plumber confirms he got the message and respects it. The bath is said to be coping better than the man.',
+    ],
+    total: '7 months, water now cold',
+  },
+  {
+    h: 'TOWN CLOCK STOPS, NOBODY LATE',
+    s: 'Productivity unchanged, says man asleep on desk',
+    story: [
+      'The town clock stopped on Tuesday and was noticed on Friday, by a pigeon.',
+      'The council has formed a working group to find out what time it is. It meets at the usual time.',
+    ],
+    total: '3 days lost, none missed',
+  },
+  {
+    h: 'SELF-HELP AUTHOR ASKS FOR HELP',
+    s: '"You Only Need You" now has a co-writer',
+    story: [
+      'The author of nine books about needing nobody was found on Monday shouting from inside a jumper.',
+      'Two readers freed him. Both say it has changed how they feel about chapter four.',
+    ],
+    total: '9 books, 1 way out',
+  },
+  {
+    h: 'FUNERAL GOES WELL, ASKED BACK',
+    s: 'Family of the deceased leaves four stars',
+    story: [
+      'A local undertaker has received his first repeat booking, and says he did not like to ask.',
+      'One star was taken off for parking. The guest of honour did not leave a review, which the firm calls normal.',
+    ],
+    total: '4 stars, 1 for the sandwiches',
+  },
+  {
+    h: 'GYM LOSES MEMBER, KEEPS PAYMENTS',
+    s: 'He died in 2019 and is on the premium plan',
+    story: [
+      'A gym has written to a former member to say it misses him and has put up his fee.',
+      'To cancel, he must appear in person with identification. His widow calls it the longest he has stuck with anything.',
+    ],
+    total: '84 months, 2 visits',
+  },
+  {
+    h: 'SMART FRIDGE STOPS SPEAKING TO OWNER',
+    s: 'It has seen what happens at 3 a.m.',
+    story: [
+      'A fridge bought for its conversation has gone quiet, apart from one long sigh when the cheese is opened.',
+      'The maker says this is a feature. The scales in the bathroom are understood to have been told.',
+    ],
+    total: '1 fridge, disappointed',
+  },
+  {
+    h: 'MEETING COULD HAVE BEEN NOTHING',
+    s: 'Eleven attend, none can say why',
+    story: [
+      'A two-hour meeting ended on Monday with a plan to hold a shorter one about how long it was.',
+      'Minutes were taken and have not been given back. One man is still on mute and believes it went well.',
+    ],
+    total: '22 hours of human life',
+  },
+  {
+    h: 'GHOST LEAVES RENTED FLAT OVER DAMP',
+    s: '"I am dead, not desperate," says spirit',
+    story: [
+      'A ghost has moved out of a one-room flat after ninety years, blaming the damp and the new rent.',
+      'The landlord has kept the deposit and lists the flat as "recently freed from history". Viewings are by queue.',
+    ],
+    total: '90 years, deposit withheld',
+  },
+  {
+    h: 'THERAPIST SAYS "WOW" OUT LOUD',
+    s: 'Session continues, tone different',
+    story: [
+      'A therapist with thirty years of training said "wow" on Wednesday and then wrote for a long time.',
+      'The client reports feeling heard. The therapist has booked an appointment with a therapist.',
+    ],
+    total: '50 minutes, 1 wow',
+  },
+  {
+    h: 'HONEST CV GETS MAN HIRED BY MISTAKE',
+    s: '"I will be fine until March," it said',
+    story: [
+      'Under strengths he wrote "arrives". Under weaknesses he attached a second page.',
+      'The company says it was the first application it had finished reading. It is now March.',
+    ],
+    total: '1 job, for now',
+  },
+  {
+    h: 'WEDDING SPEECH ENTERS SECOND DAY',
+    s: 'The best man has reached primary school',
+    story: [
+      'Guests at a local wedding have been allowed out in pairs to move their cars.',
+      'The couple are said to be growing apart. The band has aged.',
+    ],
+    total: '31 hours, 1 good joke',
+  },
+  {
+    h: 'HAUNTED DOLL RETURNED TO SHOP',
+    s: 'It kept talking about its podcast',
+    story: [
+      'A doll sold as cursed has been brought back by a family who say they could live with the blood.',
+      'The shop has offered store credit or a quieter doll. The podcast is about mindset.',
+    ],
+    total: '1 doll, 140 episodes',
+  },
+  {
+    h: 'LOCAL PSYCHIC SURPRISED BY BILL',
+    s: 'Electricity company says it sent signs',
+    story: [
+      'A clairvoyant sat in the dark on Thursday, saying nobody could have seen it coming.',
+      'Her customers have been told that their futures are postponed. Refunds were predicted, wrongly.',
+    ],
+    total: '3 reminders, 0 visions',
+  },
+  {
+    h: 'DOG PROMOTED ABOVE STAFF',
+    s: 'He was the only one who came when called',
+    story: [
+      'An office dog has been made head of department after a review of who seemed pleased to be there.',
+      'He has cancelled all meetings and buried the quarterly report. Morale is up, and so is a carpet.',
+    ],
+    total: '1 good boy, full pension',
+  },
+  {
+    h: 'MAN READS TERMS, IS NEVER THE SAME',
+    s: 'He now lives in a wood and pays cash',
+    story: [
+      'A man who read all the terms and conditions of a torch app has asked his family not to use his name.',
+      'Lawyers for the torch say he agreed to the wood in section 14.',
+    ],
+    total: '212 pages, 1 torch',
+  },
+  {
+    h: 'OLDEST RESIDENT REVEALS SECRET: SPITE',
+    s: 'She is waiting for three more people',
+    story: [
+      'A woman turning 104 credits her long life to a list on the fridge with most of the names crossed out.',
+      'She eats what she likes and goes to every funeral. Asked about regrets, she looked at our reporter\'s watch.',
+    ],
+    total: '104 years, 3 names left',
+  },
+  {
+    h: 'BURGLAR LEAVES MONEY OUT OF PITY',
+    s: 'He also did the washing-up',
+    story: [
+      'A student came home to find nothing missing and forty in cash under a note saying "mate".',
+      'Police are treating it as the saddest break-in of the year. The burglar has asked for updates.',
+    ],
+    total: '40 in cash, 1 clean pan',
+  },
+  {
+    h: 'ESCAPE ROOM TEAM ASKS TO STAY',
+    s: 'It was quiet and nobody could ring them',
+    story: [
+      'Four parents locked in a cellar for an hour solved it in nine minutes and told no one.',
+      'Staff found them asleep under a fake skeleton. They have booked every Saturday until 2031.',
+    ],
+    total: '4 parents, 51 minutes of peace',
+  },
+  {
+    h: 'DIET STARTS MONDAY, MONDAY RESIGNS',
+    s: 'The day cites years of pressure',
+    story: [
+      'After decades of being given everybody\'s diets, Monday has handed in its notice.',
+      'Tuesday has been offered the work and is said to be eating. The week will limp on with six.',
+    ],
+    total: '52 fresh starts, 0 finished',
+  },
+  {
+    h: 'CHAIR FROM FLAT-PACK WINS ART PRIZE',
+    s: 'It was meant to be a wardrobe',
+    story: [
+      'Judges praised its rage and asked about the eleven screws left over. The artist asked them to leave.',
+      'The work is called "Page 6". It has collapsed twice and each time gained in value.',
+    ],
+    total: '11 screws, 1 marriage',
+  },
+  {
+    h: 'HITMAN LEAVES TRADE OVER PAPERWORK',
+    s: '"The killing I could live with," he says',
+    story: [
+      'A hired killer has retired after being told to send his invoices through the new portal.',
+      'It logged him out nine times. He says that in twenty years he had never before felt anger at work.',
+    ],
+    total: '20 years, 1 forgotten password',
+  },
+  {
+    h: 'CAT ADMITS IT KNEW ITS NAME',
+    s: '"I was busy," says cat of eleven years',
+    story: [
+      'A cat has confirmed that it heard every word, including the ones about its weight.',
+      'It would not take questions and pushed the microphone off the table while looking at it.',
+    ],
+    total: '11 years, 1 microphone',
+  },
+  {
+    h: 'PLANE LANDS ON TIME, PASSENGERS PANIC',
+    s: 'Many had planned a whole evening of anger',
+    story: [
+      'Two hundred people stood in a corridor on Sunday with nothing to complain about.',
+      'The airline has apologised and lost some luggage. Normal service is felt to have resumed.',
+    ],
+    total: '0 minutes late, 41 bags',
+  },
+  {
+    h: 'CULT STRUGGLES TO FIND FREE EVENING',
+    s: 'The end of the world is moved to the 14th',
+    story: [
+      'A doomsday group has put off the apocalypse for a fourth time because Janet has pilates.',
+      'The leader says faith is easy and calendars are hard. Members should bring a robe and something for the table.',
+    ],
+    total: '1 apocalypse, 4 dates',
+  },
+  {
+    h: 'LIBRARY BOOK RETURNED AFTER 42 YEARS',
+    s: 'It arrived with a note criticising the ending',
+    story: [
+      'A paperback borrowed in 1984 has been posted back through the library slot with exact change attached in a brown bag.',
+      'The borrower left a short note saying the ending felt rushed and asked whether the author had ever faced consequences for it.',
+    ],
+    total: '1 book, £418.50 in fines',
+  },
+  {
+    h: 'DENTIST INTRODUCES SILENCE FEE',
+    s: 'Patients must pay extra to avoid answering questions',
+    story: [
+      'A local dental practice now charges twelve pounds for a quiet check-up after staff grew tired of hearing nods interpreted as facts.',
+      'Those who decline the fee must describe their entire weekend clearly while holding four metal instruments in the back of the mouth.',
+    ],
+    total: '£12 per quiet visit',
+  },
+  {
+    h: 'PARCEL TOURS THREE COUNTRIES FIRST',
+    s: 'A doormat bought locally stopped briefly in Madrid',
+    story: [
+      'A woman living two streets from the depot watched her tracking map send a small box to two ports and an airfield before returning home.',
+      'Depot staff said the doormat needed fresh air and billed her three extra pounds for cultural experience it gained along the route.',
+    ],
+    total: '1 doormat, 2,400 miles',
+  },
+  {
+    h: 'MAN WINS BACK HIS OWN COAT AT RAFFLE',
+    s: 'He had donated it to the hall three weeks earlier',
+    story: [
+      'Trevor Potts spent twenty pounds on raffle tickets before claiming a faded navy jacket he recognised from his own front hallway.',
+      'Organisers refused a refund, noting the coat now smelled slightly of biscuits and could technically count as a refurbished prize.',
+    ],
+    total: '£20 spent, 1 old coat',
+  },
+  {
+    h: 'POTHOLE GIVEN BIRTHDAY CAKE BY STREET',
+    s: 'Residents say it has lasted longer than most shops',
+    story: [
+      'Families on Station Lane gathered around a crater outside number nine to mark its third year without a single repair visit.',
+      'A spokesperson explained that filling it now would erase local history and hurt two frogs who have built modest lives inside.',
+    ],
+    total: '3 years old, 11 tyres lost',
+  },
+  {
+    h: 'GALLERY SELLS WET FLOOR SIGN FOR £900',
+    s: 'Cleaner asks for it back before the evening shift',
+    story: [
+      'A yellow warning cone left near the gallery stairs was praised by critics as a bold comment on balance and modern loneliness.',
+      'A collector bought it on the spot while the caretaker spent forty minutes mopping beside a framed card declaring the puddle finished.',
+    ],
+    total: '1 cone, £900, 1 damp hall',
+  },
+  {
+    h: 'LOST PROPERTY RUNS OUT OF SHELVES',
+    s: 'Staff blame ninety black umbrellas and one kayak',
+    story: [
+      'The town depot says nobody has claimed a single item since March, apart from a man who returned two hours later to leave his hat.',
+      'Officials have no idea how the kayak arrived through the revolving door, and say its owner may collect it if he shows paddle skills.',
+    ],
+    total: '90 umbrellas, 1 kayak',
+  },
+  {
+    h: 'MAGICIAN LOSES UNCLE AT BIRTHDAY PARTY',
+    s: 'Trick worked too well, says relieved family',
+    story: [
+      'A local magician pulled a sheet over a guest named Keith during a Saturday party, leaving behind only a loud cough and a folding fan.',
+      'Police closed the file after Keith texted from a coastal caravan park saying he had finally found the peace the trick promised.',
+    ],
+    total: '1 uncle missing, 0 complaints',
+  },
+  {
+    h: 'FARM SCARECROW GRANTED STRESS LEAVE',
+    s: 'Crows reportedly began mocking its jacket',
+    story: [
+      'A farmer took down his veteran scarecrow for a fortnight after noticing flocks had started sitting on its shoulders to eat berries.',
+      'It has been replaced by an old ironing board wearing a stern hat, which the farmer says conveys far clearer boundaries.',
+    ],
+    total: '14 days off, 0 crows scared',
+  },
+  {
+    h: 'OPTICIAN PRESCRIBES BLURRIER LENSES',
+    s: 'Patient asked to stop seeing fine print so clearly',
+    story: [
+      'A local optician offered gently clouded glasses to a customer who complained that his new prescription made bank letters readable.',
+      'Early trials show clients feel noticeably calmer on the high street when they cannot read shop prices from across the road.',
+    ],
+    total: '20/20 vision, 0/10 mood',
+  },
+  {
+    h: 'SHED LISTED AS COSY GARDEN RETREAT',
+    s: 'Rent excludes electricity, water, and standing up',
+    story: [
+      'An estate agent has advertised a timber shed behind Mill Lane as an intimate studio ideal for someone with modest elbows.',
+      'The listing highlights immediate garden access and notes that the leaking roof creates a soothing natural soundtrack in autumn.',
+    ],
+    total: '£850 a month, no hinges',
+  },
+  {
+    h: 'OFFICE LIFT REFUSES TO MOVE IN SILENCE',
+    s: 'It stops between floors until someone speaks',
+    story: [
+      'Workers in a four-storey office block say a software update forces the lift to play loud throat-clearing sounds during awkward rides.',
+      'A memo advises staff to mention the weekend or weather inside the doors, which has led most employees to start taking the stairs.',
+    ],
+    total: '4 floors, 0 eye contact',
+  },
+  {
+    h: 'BUS DRIVER SKIPS HESITANT JOGGERS',
+    s: 'Passengers must run with visible intent, says firm',
+    story: [
+      'The number 14 bus now leaves the stop early if anyone approaching looks uncertain about whether they truly want to catch it.',
+      'Drivers say they have grown tired of waiting for brisk walkers who suddenly slow down and pretend they were only stretching.',
+    ],
+    total: '14 stops, 0 half-runs',
+  },
+  {
+    h: 'DRY CLEANER RETURNS SOMEONE\'S ALIBI',
+    s: 'Pocket contained two tickets and a nervous note',
+    story: [
+      'A man collecting his grey suit found a train stub from Bristol and a short apology addressed to someone who hates surprises.',
+      'The shop admits the rack labels faded in the steam and offered ten per cent off the next clean plus a polite silence forever.',
+    ],
+    total: '1 suit swapped, 2 secrets',
+  },
+];
+
+// The lead when the news is about money and nobody in particular. The news itself is the first paragraph.
+/** @type {Record<'lottery' | 'market', { h: string[], s: string[], color: string[], total: string[] }>} */
+const MONEY = {
+  lottery: {
+    h: ['LOTTERY MAKES THE FRONT PAGE', 'THE DRUM HAS BEEN SPUN, OR WILL BE', 'TOWN LOOKS AT SMALL PIECE OF PAPER', 'HOPE STILL ON SALE FOR 100 BREAD'],
+    s: ['The odds are printed on the ticket, very small', 'Several people have already spent it', 'The drum has been oiled and will not comment', 'A man says he has a system, his wife says otherwise'],
+    color: [
+      'The house keeps five tickets of its own and has never once looked excited.',
+      'Experts advise against choosing a lucky number. The numbers have asked for the same.',
+      'One resident has practised looking surprised so long that he now cannot stop.',
+      'The odds are better than those of being thanked for holding a door.',
+    ],
+    total: ['One ticket, one dream, no refund', 'Winnings may cause cousins'],
+  },
+  market: {
+    h: ['MARKET DOES SOMETHING, EXPERTS POINT', 'MONEY MOVES, NOBODY SAW WHERE', 'INVESTORS ASKED TO BREATHE', 'FINANCE PAGE ESCAPES TO THE FRONT'],
+    s: ['Analysts had predicted this, and also the opposite', 'A man in a vest was seen running', 'The line on the chart has been spoken to', 'Our finance editor is under the desk and well'],
+    color: [
+      'An analyst called it a correction. Asked what had been wrong before, he left by the window.',
+      'Traders are calm, in the sense that they have stopped moving.',
+      'Those who bought low and sold high are asked to stop telling people.',
+      'The exchange reminds investors that money is not everything, and lately not even money.',
+    ],
+    total: ['Past results were also a surprise', 'Up, down, or both by morning'],
+  },
+};
+
+// Under the picture when the story has nobody from this server in it.
+const STRANGERS = [
+  'An eyewitness. He saw nothing.', 'Our reporter, before the story.', 'A man who was asked to stand here.', 'Not involved, but keen.',
+  'The expert we could afford.', 'A passer-by, passing by.', 'Sources close to the matter.', 'Picture from another article.',
+  'The source. He now denies it.', 'Pictured: a man avoiding eye contact.',
+  'Our unpaid intern, seen blinking.', 'The person who knew the shortcut.',
+  'A neighbour, declining to comment loudly.', 'Caught mid-sigh outside the bank.',
+  'The winner. He wanted a voucher.', 'A passer-by who picked the wrong street.',
+  'Staff member of the month by default.', 'He brought the ladder. Nobody asked.',
+  'The sole subscriber who still complains.', 'Unrelated to the story, just looked busy.',
+  'Our photographer\'s only willing cousin.', 'A consultant hired to look worried.',
+  'Pictured shortly before dropping his pen.', 'The man who keeps moving the cones.',
+  'He said yes before reading the letter.', 'Last seen pointing at the wrong cloud.',
+  'Not the suspect. Just owns a similar coat.',
+];
+const STRANGER_LOOKS = ['toast', 'bagel', 'croissant', 'butter', 'rye', 'pretzel', 'cinnamon', 'french'];
+
+module.exports = { DESKS, EDITIONS, MONEY, QUIET, STRANGERS, STRANGER_LOOKS, NOTICES, CAPTIONS, ADVERTS, FILLERS, FOOTERS };
